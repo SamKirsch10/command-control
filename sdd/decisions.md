@@ -44,6 +44,21 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-038 | Job editor | Forms plus a YAML tab | Decided |
 | D-039 | Hosting | `github.com/samkirsch10/command-control`, GHCR images | Decided |
 | D-040 | Worker enrollment | Join token, then a certificate from the server's built-in CA | Decided |
+| D-041 | RBAC | 5 fixed roles with a documented permission matrix, no custom roles | Decided |
+| D-042 | Multi-node step order | `step-first` (default) and `node-first` | Decided |
+| D-043 | Node failure | `stop` (default) or `continue`, no percentage threshold | Decided |
+| D-044 | Node filter syntax | Boolean DSL (`tags:web && env=prod`) | Decided |
+| D-045 | Resource YAML | K8s-style apiVersion/kind/metadata/spec envelope | Decided |
+| D-046 | v1 step types | `command`, `script`, `ansible` only | Decided |
+| D-047 | Option types | string, int, bool, enum, multi-enum, secret, node-list | Decided |
+| D-048 | Privilege escalation | Become settings on the credential, `become` override per job or step | Decided |
+| D-049 | Credential types | ssh-key, ssh-password, ansible-vault, git, registry, generic | Decided |
+| D-050 | Schedule misfire | `skip` default, `run-once` with a grace window opt-in | Decided |
+| D-051 | Git layout and sync | `.command-control/` directory, push-webhook sync | Decided |
+| D-052 | Worker disconnect | Keep running, buffer to disk, `lost` after 5m grace | Decided |
+| D-053 | CLI and API conventions | `apply`, `/api/docs`, single-server CLI, simple JSON error envelope | Decided |
+| D-054 | Performance | Proposed targets adopted as v1 release gates | Decided |
+| D-055 | Package layout | Proposed layout adopted as the starting structure | Decided |
 
 ---
 
@@ -226,3 +241,55 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Admins create short-lived, single- or multi-use join tokens that embed the CA fingerprint. Workers send a CSR with the token and receive a short-lived client certificate from the server's built-in CA, which auto-renews and can be revoked in the UI. The CA key is stored encrypted in the DB so HA replicas share it. Bring-your-own PKI is not in v1.
 - **Alternatives:** bring your own PKI; both.
 - **See:** [execution.md](execution.md#worker-enrollment-d-040).
+
+## D-041: Five fixed RBAC roles (review R-01)
+- **Decision:** `admin` (global), plus `project-admin`, `editor`, `operator` and `viewer` per project, with the permission matrix in [security.md](security.md#authorization-rbac). There are no custom roles in v1. `adhoc:run` and credential management are excluded from operator and editor respectively.
+- **Alternatives:** 4 roles (merging editor into project-admin); 5 roles plus custom roles.
+
+## D-042: Step-first by default, node-first optional (review R-02)
+- **Decision:** `strategy.order: step-first` (default, with a barrier between steps, like Ansible's linear strategy) or `node-first` (each node runs the whole job on its own, which suits rolling restarts).
+
+## D-043: Node failure `stop` or `continue` (review R-02)
+- **Decision:** `stop` (default) or `continue`. Failed nodes drop out of later steps. There is no `max_fail_percentage` in v1.
+- **Alternatives:** adding a percentage threshold; defaulting to continue.
+
+## D-044: Boolean node filter DSL (review R-04)
+- **Decision:** `name:`/`hostname:`/`tags:` terms, `key=value`/`key!=value` attribute terms with globs, combined with `&&`, `||`, `!` and parentheses. A hand-written parser with fuzz tests. Grammar in [inventory.md](inventory.md#node-filters).
+- **Alternatives:** Kubernetes label selectors; Rundeck syntax; Ansible patterns.
+
+## D-045: Kubernetes-style resource envelope (review R-03)
+- **Decision:** All YAML resources use `apiVersion: command-control/v1`, `kind`, `metadata` and `spec`, with multiple documents per file allowed. The same format serves Git sync and `apply`.
+
+## D-046: Three step types in v1 (review R-03)
+- **Decision:** `command`, `script` and `ansible` only. Sub-job, worker-local, HTTP and approval steps are deferred, and reuse goes through chaining.
+- **Consequences:** Every job needs targets. Templating rules only concern node-scoped and Ansible steps.
+
+## D-047: Option types (review R-03)
+- **Decision:** string, int, bool, enum, multi-enum, secret, plus `node-list`. A `node-list` narrows the job's targets at run time and can never widen them. At most one per job.
+- **Deferred:** options whose choices are fetched remotely, and file upload options.
+
+## D-048: Become on the credential with job and step overrides (review R-05)
+- **Decision:** The credential holds `become_method` and `become_password`. A job or step sets `become` and `become_user`. The worker wraps commands (`sudo -S`, with the password on stdin), and Ansible steps map to the `--become*` flags.
+
+## D-049: Credential types (review R-05)
+- **Decision:** ssh-key, ssh-password, ansible-vault, git, registry, generic. Cloud credentials are `generic` with documented env var names. Typed cloud credentials are deferred.
+
+## D-050: Schedule misfire policy (review R-06)
+- **Decision:** `misfire: skip` by default. `misfire: run-once` runs a single catch-up if the miss is within `misfire_grace` (default 1h). Missed fire times are always recorded.
+
+## D-051: Git resource directory and push-webhook sync (review R-07)
+- **Decision:** Resources are discovered under `.command-control/` (configurable per repository). Syncs are triggered by the interval, manually, or by a push webhook with GitHub, Gitea or GitLab authentication, debounced, with other branches ignored.
+
+## D-052: Workers keep running when disconnected (review R-08)
+- **Decision:** Keep executing and buffer logs and results to disk (512 MiB cap per execution). Flush on reconnect. The execution is marked `lost` after a 5-minute heartbeat grace period. Late results after `lost` are kept as annotations.
+- **Alternatives:** abort locally after the grace period.
+
+## D-053: CLI and API conventions (review R-09)
+- **Decision:** `command-control apply -f` (with `--dry-run` and `--diff`, no prune) and an interactive API reference at `/api/docs` are in v1. The CLI targets one server (`login` stores the URL and token, with env vars and flags overriding). Errors use a simple `{"error": {code, message, details[]}}` envelope.
+- **Not adopted:** named CLI contexts (deferred), RFC 9457 problem+json.
+
+## D-054: Performance targets are release gates (review R-10)
+- **Decision:** UI p95 < 300 ms, worker-to-browser log latency p95 < 1 s, scheduler fires within 5 s, dispatch < 2 s, ≥ 5 MB/s log ingest. Checked by a load test before each minor release.
+
+## D-055: Package layout (review R-11)
+- **Decision:** The layout in [architecture.md](architecture.md#package-layout-d-055) is the starting structure. Changes are recorded there.

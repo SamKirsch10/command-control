@@ -19,11 +19,14 @@ The milestones are ordered so that each one is usable on its own *(proposed)*.
 - Notifications (Slack, email, webhook).
 - HashiCorp Vault secret provider.
 - OpenTelemetry tracing.
+- Candidate step types (D-046): worker-local commands, HTTP request steps, inline sub-job steps.
+- CLI named contexts for multiple servers, and `apply --prune` (D-053).
+- Typed cloud credential types (D-049).
 
 ## v2
 - DAG workflows: fan-out and join, success and failure edges, workflow-level options (D-009).
 - Custom dynamic inventory scripts. (Ansible inventory plugins moved into v1, D-029.)
-- Approvals (a manual gate step).
+- Approvals and pause steps (a manual gate step).
 - Windows targets (D-035): `shell: powershell` steps over OpenSSH, and a native WinRM executor (NTLM/Kerberos/certificate auth) behind the executor interface.
 - Possibly an agent executor behind the same interface.
 - Organizations / multi-tenancy above projects (D-032 keeps v1 to projects only).

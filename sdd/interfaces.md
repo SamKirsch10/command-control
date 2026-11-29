@@ -6,12 +6,17 @@
 - API-2: The API is **spec-first** (D-031). `api/openapi.yaml` (OpenAPI 3.0.x, hand-written) is the source of truth.
   - `oapi-codegen` generates the server interfaces (strict server, `net/http` with Go 1.22+ `ServeMux` routing), the request and response types, and a Go **client** that the CLI uses.
   - Generated code is committed. CI fails if regenerating produces a diff.
-  - The spec is served at `/api/v1/openapi.yaml` and `/api/v1/openapi.json`, with optional API docs UI at `/api/docs` *(proposed)*.
+  - The spec is served at `/api/v1/openapi.yaml` and `/api/v1/openapi.json`, plus an interactive API reference at `/api/docs` (D-053), using a vendored, pre-built static bundle (for example Redoc or Scalar), with no build step.
   - The web UI does **not** call the REST API over HTTP. UI handlers and API handlers share the same internal service layer.
 - API-3: Auth uses a bearer API token or the session cookie (for the UI).
 - API-4: Resources are project-scoped: `/api/v1/projects/{project}/jobs/{job}` and so on.
 - API-5: Lists use cursor pagination, filtering and sorting.
-- API-6: Errors use a consistent shape, for example RFC 9457 `application/problem+json` *(proposed)*.
+- API-6: Errors use one simple JSON envelope (D-053), with the HTTP status carrying the class:
+  ```json
+  {"error": {"code": "validation_failed", "message": "job spec is invalid",
+             "details": [{"field": "spec.steps[0].command", "message": "required"}]}}
+  ```
+  `code` is a stable, documented machine-readable string. The envelope is defined once in the OpenAPI spec.
 - API-7: Live output is available at `GET /api/v1/executions/{id}/output/stream` (SSE).
 - API-8: Ad-hoc commands: `POST /api/v1/projects/{project}/adhoc` with `{inventory, filter, command, credential, parallelism}` returns an execution (D-021).
 - API-9: Git-sourced resources reject `PUT`/`PATCH`/`DELETE` with `409 Conflict` and a pointer to the source repo and file (D-018).
@@ -20,7 +25,7 @@ Main resource groups: `projects`, `inventories`, `nodes`, `host-keys`, `credenti
 
 ## CLI
 
-The same binary acts as a client. Config lives in `~/.config/command-control/config.yaml` with named contexts (server URL plus token) *(proposed)*.
+The same binary acts as a client. It targets one server at a time (D-053): `command-control login <url>` stores the server URL and token in `~/.config/command-control/cli.yaml`. `COMMAND_CONTROL_SERVER` / `COMMAND_CONTROL_TOKEN` and the `--server` / `--token` flags override it. Named multi-server contexts are not in v1.
 
 ```
 command-control login https://command-control.example.com
@@ -32,12 +37,13 @@ command-control exec cancel <id>
 command-control run -p web -i production --filter 'tags:web' -- uptime   # ad-hoc (D-021)
 command-control node list -p web --filter 'tags:web'
 command-control repo sync -p web infra-playbooks
-command-control apply -f job.yaml            # proposed: kubectl-style apply
+command-control apply -f ./resources/ --dry-run --diff   # kubectl-style apply (D-053)
 command-control worker token create          # join token for new workers
 ```
 
 - CLI-1: Every command has `-o json|yaml|table` output.
 - CLI-2: `run --follow` exits with a non-zero code if the execution failed, so it is usable in CI.
+- CLI-3: `apply -f <file|dir>` creates or updates **local** resources from D-045 YAML. `--dry-run` validates only, and `--diff` shows what would change. Applying a resource whose existing copy is Git-sourced fails (D-018). `apply` never deletes. Pruning is deferred.
 
 ## Web UI (D-006)
 

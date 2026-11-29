@@ -14,10 +14,12 @@ All triggers create an execution with resolved, validated options. Each executio
 
 - TRG-S1: A schedule has a cron expression (5-field standard, plus `@hourly`-style macros), an IANA time zone, option values, and an enabled flag.
 - TRG-S2: Exactly one scheduler evaluates schedules across the cluster. With Postgres this is done through leader election (advisory lock or lease row). With SQLite there is only a single server.
-- TRG-S3: Misfire policy: if the scheduler was down at a fire time, `skip` (default) or `run-once` on recovery *(proposed)*.
+- TRG-S3: Misfire policy (D-050), for when the scheduler was down at a fire time:
+  - `misfire: skip` (default): missed fire times are recorded as `missed` schedule events and are not run.
+  - `misfire: run-once`: on recovery, a **single** catch-up execution runs (never one per missed slot) if the most recent missed fire time is within `misfire_grace` (default `1h`). Older misses are skipped and recorded.
 - TRG-S4: The job's concurrency policy applies (allow, skip or queue).
 - TRG-S5: The UI shows the next N fire times.
-- TRG-S6: Schedules can be defined in Git YAML alongside, or embedded in, a job *(proposed)*.
+- TRG-S6: Schedules can be defined in Git YAML (`kind: Schedule`, D-045) or in the UI and API.
 
 ## Webhooks
 

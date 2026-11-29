@@ -8,21 +8,21 @@ All questions raised so far have been answered. New questions get the next ID (`
 
 ## Review backlog: proposed defaults
 
-These defaults were drafted while writing the spec (marked *(proposed)* inline) and haven't been confirmed. They're grouped by theme for review.
+R-01 to R-11 have been reviewed and are recorded as D-041 to D-055. Smaller defaults that are still marked *(proposed)* inline are intentionally left to be settled during implementation. They include ULID ids, argon2id, the token TTL and certificate lifetime, the EE image contents, the inventory plugin refresh interval, the `su` PTY handling, and the late-result annotation. Anything that turns out to matter gets a `Q-` entry.
 
-| ID | Theme | What to confirm | Where |
-|----|-------|-----------------|-------|
-| R-01 | RBAC | The five roles (`admin`, `project-admin`, `editor`, `operator`, `viewer`), their permission matrix, `adhoc:run` excluded from operator, plugin inventories requiring project-admin | [security.md](security.md#authorization-rbac) |
-| R-02 | Execution model | `strategy.order` (step-first / node-first), `node_failure`, the concurrency policy `allow/skip/queue`, the least-loaded worker choice | [jobs.md](jobs.md#targeting-and-strategy), [execution.md](execution.md#dispatch) |
-| R-03 | Job format | YAML shape (`apiVersion`/`kind`/`metadata`/`spec`), step types `job` (sub-job) and `local-command`, the option type set, job versioning and history | [jobs.md](jobs.md) |
-| R-04 | Node filters | Filter expression syntax (`tags:web && env=prod`) | [inventory.md](inventory.md#node-filters) |
-| R-05 | Credentials | Credential type list, become/sudo handling, typed cloud credentials | [security.md](security.md#credential-types-proposed) |
-| R-06 | Scheduling | Misfire policy, schedules defined in Git, re-run semantics | [triggers.md](triggers.md) |
-| R-07 | Git sync | `.command-control/` discovery directory, the detach flow, push-webhook sync | [git-sync.md](git-sync.md) |
-| R-08 | Worker resilience | Log buffering while disconnected, certificate lifetimes (30d) and token TTL (1h), CA key in DB | [execution.md](execution.md#worker-enrollment-d-040) |
-| R-09 | CLI and API | CLI contexts file, `command-control apply`, RFC 9457 errors, `/api/docs` | [interfaces.md](interfaces.md) |
-| R-10 | Performance | Latency and throughput targets | [non-functional.md](non-functional.md#performance-proposed) |
-| R-11 | Layout | Go package layout | [architecture.md](architecture.md#package-layout-proposed) |
+| ID | Theme | Resolution |
+|----|-------|------------|
+| ~~R-01~~ | RBAC | [D-041](decisions.md#d-041-five-fixed-rbac-roles-review-r-01) |
+| ~~R-02~~ | Execution model | [D-042](decisions.md#d-042-step-first-by-default-node-first-optional-review-r-02), [D-043](decisions.md#d-043-node-failure-stop-or-continue-review-r-02) |
+| ~~R-03~~ | Job format | [D-045](decisions.md#d-045-kubernetes-style-resource-envelope-review-r-03), [D-046](decisions.md#d-046-three-step-types-in-v1-review-r-03), [D-047](decisions.md#d-047-option-types-review-r-03) |
+| ~~R-04~~ | Node filters | [D-044](decisions.md#d-044-boolean-node-filter-dsl-review-r-04) |
+| ~~R-05~~ | Credentials | [D-048](decisions.md#d-048-become-on-the-credential-with-job-and-step-overrides-review-r-05), [D-049](decisions.md#d-049-credential-types-review-r-05) |
+| ~~R-06~~ | Scheduling | [D-050](decisions.md#d-050-schedule-misfire-policy-review-r-06) |
+| ~~R-07~~ | Git sync | [D-051](decisions.md#d-051-git-resource-directory-and-push-webhook-sync-review-r-07) |
+| ~~R-08~~ | Worker resilience | [D-052](decisions.md#d-052-workers-keep-running-when-disconnected-review-r-08) |
+| ~~R-09~~ | CLI and API | [D-053](decisions.md#d-053-cli-and-api-conventions-review-r-09) |
+| ~~R-10~~ | Performance | [D-054](decisions.md#d-054-performance-targets-are-release-gates-review-r-10) |
+| ~~R-11~~ | Layout | [D-055](decisions.md#d-055-package-layout-review-r-11) |
 
 ## Resolved
 

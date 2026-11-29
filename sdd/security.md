@@ -23,9 +23,27 @@ Projects are the only tenancy level in v1 (D-032). There are no organizations. R
 | `operator` | project | Run jobs, cancel executions, view everything in the project |
 | `viewer` | project | Read-only, including execution output |
 
-*(proposed role set)*.
+These five built-in roles are fixed in v1. There are no custom roles (D-041).
 
-- SEC-R1: Running ad-hoc commands (`adhoc:run`, D-021) is a separate permission, because it allows arbitrary commands. It is granted to `project-admin` and `editor` by default and **not** to `operator` *(proposed)*. A custom binding can grant it to operators.
+**Permission matrix**
+
+| Permission | admin | project-admin | editor | operator | viewer |
+|------------|:-----:|:-------------:|:------:|:--------:|:------:|
+| View project resources and execution output | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Run jobs, cancel and retry executions | ✓ | ✓ | ✓ | ✓ | |
+| `adhoc:run` (ad-hoc commands) | ✓ | ✓ | ✓ | | |
+| Create and edit jobs, schedules, webhooks, chain rules | ✓ | ✓ | ✓ | | |
+| Create and edit static and `ansible-file` inventories | ✓ | ✓ | ✓ | | |
+| Reference credentials in jobs and inventories | ✓ | ✓ | ✓ | (only by running jobs) | |
+| Create, replace and delete credentials | ✓ | ✓ | | | |
+| Create `ansible-plugin` inventories | ✓ | ✓ | | | |
+| Accept changed SSH host keys | ✓ | ✓ | | | |
+| Manage repositories | ✓ | ✓ | | | |
+| Manage project role bindings | ✓ | ✓ | | | |
+| Create and delete projects | ✓ | | | | |
+| Workers, join tokens, users, groups, settings, audit log | ✓ | | | | |
+
+- SEC-R1: Running ad-hoc commands (`adhoc:run`, D-021) is gated separately because it allows arbitrary commands. Operators don't have it. To allow it, bind the user as `editor`.
 - SEC-R2: Accepting a changed SSH host key (D-020) requires `project-admin`.
 
 Credential secrets are never readable by any role. Roles only allow *using* a credential in a job, or managing (replacing) it.
@@ -46,7 +64,7 @@ type SecretProvider interface {
 ```
 v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x or v2.
 
-### Credential types *(proposed)*
+### Credential types (D-049)
 | Type | Fields |
 |------|--------|
 | `ssh-key` | username, private key, passphrase, become method, become password |
@@ -54,7 +72,9 @@ v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x 
 | `ansible-vault` | vault id, vault password |
 | `git` | HTTPS token or SSH key |
 | `registry` | container registry host, username, password or token (for execution environment images, D-023) |
-| `generic` | arbitrary key/value, injected as environment variables or files |
+| `generic` | arbitrary key/value, injected as environment variables or files. Cloud credentials (AWS, GCP, Azure) use this type with documented env var names (for example `AWS_ACCESS_KEY_ID`) |
+
+Typed cloud credential types are deferred.
 
 ### Secret hygiene
 - SEC-H1: Known secret values (credential fields and secret options) MUST be masked in log output (`****`) before storage and streaming.

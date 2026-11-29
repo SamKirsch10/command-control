@@ -69,7 +69,9 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 5. The server persists logs through the `LogStore`, updates state, and pushes output to SSE subscribers.
 6. On completion the server records the final status and evaluates chain triggers.
 
-## Package layout *(proposed)*
+## Package layout (D-055)
+
+This is the starting structure. It will be adjusted as code is written, with changes recorded here.
 
 ```
 api/openapi.yaml          REST API contract, source of truth (D-031)

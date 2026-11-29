@@ -7,7 +7,7 @@ A **job** is a reusable, parameterized definition of work. In v1 it is an ordere
 - JOB-1: A job MUST be creatable through the UI, the REST API, or YAML in a synced Git repository (D-004).
 - JOB-2: A job MUST define one or more steps executed in order.
 - JOB-3: A job MAY declare typed options that are validated before an execution is queued.
-- JOB-4: A job MUST define its targets (inventory plus node filter), unless all its steps are local-scoped.
+- JOB-4: A job MUST define its targets (inventory plus node filter).
 - JOB-5: Each execution MUST store a snapshot of the job definition it ran with.
 - JOB-6: Job definitions MUST be versioned. Every change increments `version`, and history is kept *(proposed)*.
 - JOB-7: Jobs sourced from Git are read-only through the UI and API. Changes happen only in the repository (D-018).
@@ -20,22 +20,40 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 - ADH-3: Running ad-hoc commands requires the `adhoc:run` permission, which is separate from `job:run` (see [security.md](security.md)).
 - ADH-4: An ad-hoc execution can be saved as a new job *(proposed)*.
 
-## Step types
+## Step types (D-046)
+
+v1 has exactly three step types:
 
 | Type | Scope | Description |
 |------|-------|-------------|
 | `command` | node | An inline shell command run over SSH on each target node |
 | `script` | node | A script (inline, or a path in a repo) uploaded to each node and run with an interpreter |
-| `ansible` | local | `ansible-playbook` run once on the worker against the target nodes (D-005) |
-| `job` | either | Runs another job as a sub-step, passing options *(proposed)* |
-| `local-command` | local | A command run on the worker itself, for example calling an API *(proposed)* |
+| `ansible` | local | `ansible-playbook` run on the worker against the target nodes (D-005) |
+
+Reuse across jobs happens through job chaining (see [triggers.md](triggers.md#job-chaining)). These are deferred: sub-job steps, worker-local commands, HTTP request steps, and approval or pause steps (see [roadmap.md](roadmap.md)).
+
+### Privilege escalation (D-048)
+
+- BEC-1: The credential carries `become_method` (`sudo` | `su` | `doas`) and an optional `become_password`.
+- BEC-2: A job (as a default) or a step (as an override) sets `become: true|false` (default `false`) and `become_user` (default `root`).
+- BEC-3: For `command` and `script` steps the worker wraps the command, for example `sudo -S -p '' -u <user> -- sh -c '<cmd>'`, with the password written to stdin and never put on the command line. `su` needs a PTY, which the worker allocates only for that case *(proposed)*.
+- BEC-4: For `ansible` steps, `become` maps to `--become --become-user --become-method`, and the password goes through a temp `become_password` file in the workspace.
+- BEC-5: The become password is part of the masked-secret set (SEC-H1).
+
+```yaml
+steps:
+  - id: restart
+    command: systemctl restart nginx
+    become: true
+    become_user: root
+```
 
 ## Options
 
 | Field | Notes |
 |-------|-------|
 | `name` | Identifier used in templates |
-| `type` | `string`, `int`, `bool`, `enum`, `multi-enum`, `secret` *(proposed set)* |
+| `type` | `string`, `int`, `bool`, `enum`, `multi-enum`, `secret`, `node-list` (D-047) |
 | `required`, `default` | |
 | `choices` | For `enum` and `multi-enum` |
 | `pattern` | Regex validation for strings |
@@ -43,13 +61,26 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 
 `secret` options are never persisted in plaintext, are masked in logs, and are redacted from the stored execution options.
 
+**`node-list` options (D-047):**
+- The run form shows a multi-select of the nodes matched by the job's `targets` (with a search box).
+- The selected nodes **narrow** the execution's targets (the intersection with the target filter). They can never widen them.
+- At most one `node-list` option is allowed per job. An empty selection with `required: false` means "all matched nodes".
+- Non-UI triggers (API, CLI, schedule, webhook, chain) pass node names as a list or a comma-separated string. Unknown names are a validation error.
+- In templates, `${option.<name>}` gives the comma-joined node names.
+
 ## Targeting and strategy
 
 - `targets.inventory`: the inventory name in the same project.
 - `targets.filter`: a node filter expression (see [inventory.md](inventory.md#node-filters)).
 - `strategy.parallelism`: the maximum number of nodes running a node-scoped step at once (1 means sequential).
-- `strategy.order` *(proposed)*: `step-first` runs step 1 on all nodes, then step 2. `node-first` runs every step on node A, then node B. Rundeck offers both.
-- `strategy.node_failure`: `stop` (default) or `continue`, which keeps going on the remaining nodes and marks the execution `failed` at the end.
+- `strategy.order` (D-042): `step-first` (default) or `node-first`.
+  - `step-first`: step 1 runs on all target nodes (up to `parallelism` at a time). Once it has finished everywhere, step 2 starts. This is how Ansible's `linear` strategy behaves.
+  - `node-first`: each node runs the whole step list on its own, with up to `parallelism` nodes in flight at once. This suits rolling restarts (`parallelism: 1`).
+  - An `ansible` step in a `node-first` job runs once per node with `--limit <node>` *(proposed)*. In `step-first` it runs once for all nodes.
+- `strategy.node_failure` (D-043): `stop` (default) or `continue`.
+  - `stop`: on the first node failure no new node work starts, in-flight node work finishes, and the execution is `failed`.
+  - `continue`: failed nodes are excluded from later steps (in step-first) or skip their remaining steps (in node-first). The remaining nodes carry on, and the execution ends `failed` if any node failed.
+  - There is no percentage threshold in v1.
 
 ## Error handling per step
 
@@ -102,7 +133,7 @@ Rules:
 
 ### Shell quoting (D-025)
 
-- TPL-5: In every field a shell interprets (`command` steps, `local-command` steps, script `args`, ad-hoc commands), each substituted value is automatically **POSIX single-quoted** as one shell word. `'` is encoded as `'\''`. So `${option.name}` with the value `x; rm -rf /` becomes `'x; rm -rf /'`.
+- TPL-5: In every field a shell interprets (`command` steps, script `args`, ad-hoc commands), each substituted value is automatically **POSIX single-quoted** as one shell word. `'` is encoded as `'\''`. So `${option.name}` with the value `x; rm -rf /` becomes `'x; rm -rf /'`.
 - TPL-6: A substituted value is a complete word, so it must not be wrapped in quotes. `echo "hi ${option.name}"` would print the quote characters. The linter warns when a reference appears inside `"…"` or `'…'`, and the recommended form is `echo hi ${option.name}`.
 - TPL-7: `${raw:option.flags}` inserts the value verbatim, for cases such as passing a set of CLI flags. Raw references trigger a warning when the job is saved or synced, and the job page shows a "uses raw substitution" badge. Raw use with `string` options without a `pattern` is flagged most prominently *(proposed)*.
 - TPL-8: Fields that no shell interprets are never quoted: Ansible `extra_vars` (passed as a JSON file through `-e @file`), chained-job option mappings, job `outputs`, and webhook mappings. Values that end up in options are quoted again later, wherever they're used in a command.
@@ -129,7 +160,7 @@ Steps can publish key/value outputs for later steps and for chained jobs.
 - OUT-3: Steps that are referenced need a stable `id` (a slug). It defaults to the slugified `name`, and an explicit `id` is recommended.
 - OUT-4: Node-scoped steps capture outputs per node. *(proposed)* resolution:
   - In a later node-scoped step, `${steps.X.outputs.k}` resolves to the value from the **same node**.
-  - In a local-scoped step or in job `outputs`, it resolves only if step X ran on exactly one node. Otherwise the explicit form `${steps.X.nodes.<node>.outputs.k}` is required.
+  - In an `ansible` step (`extra_vars`) or in job `outputs`, it resolves only if step X ran on exactly one node. Otherwise the explicit form `${steps.X.nodes.<node>.outputs.k}` is required.
 - OUT-5: In Ansible steps, `set_stats` data (from the callback plugin) becomes that step's outputs.
 - OUT-6: Limits: keys match `[A-Za-z_][A-Za-z0-9_]*`, values are at most 64 KiB, and there are at most 100 keys per step per node *(proposed)*. Secret masking applies to outputs too.
 - OUT-7: Outputs are stored with the execution, so they are visible in history.
@@ -150,7 +181,9 @@ spec:
 - OUT-10: Chained jobs use `${parent.outputs.<key>}`. `parent.steps.*` is **not** available, so step ids can be renamed without breaking downstream jobs.
 - OUT-11: Job outputs appear in the execution view and the API (`GET /executions/{id}` → `outputs`).
 
-## YAML format *(proposed)*
+## YAML format (D-045)
+
+All resources (Job, Inventory, Schedule, Webhook, ChainRule) use a Kubernetes-style envelope: `apiVersion: command-control/v1`, `kind`, `metadata` (`name`, `project`, optional `description`, `labels`), and `spec`. A file may contain multiple resources separated by `---`. The same format is used by Git sync and by `command-control apply`. `metadata.project` may be omitted in Git if the repository is bound to a single project, or in `apply` if `-p` is given.
 
 ```yaml
 apiVersion: command-control/v1

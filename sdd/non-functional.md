@@ -12,7 +12,9 @@
 | Execution history | ≥ 1M executions (with retention) |
 | Log throughput | ≥ 5 MB/s aggregate ingest on a modest server *(proposed)* |
 
-## Performance *(proposed)*
+## Performance (D-054)
+
+These are v1 release gates, checked by a load test (scripted standalone and Postgres setups at the D-012 scale) before each minor release.
 
 - UI pages render in under 300 ms at p95 for typical lists.
 - Live output latency from worker to browser is under 1 s at p95.

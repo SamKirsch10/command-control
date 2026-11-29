@@ -49,7 +49,12 @@ The worker always initiates the connection to the server, using mTLS.
 - Worker identity (D-040). See [Worker enrollment](#worker-enrollment-d-040).
 - Secrets are sent only for the leased execution, held in memory, and written to the per-execution workspace with mode `0600` when a tool needs a file. The workspace is wiped on completion.
 - Log delivery is at least once with sequence numbers. The server de-duplicates.
-- If the connection is lost mid-execution, the worker keeps running, buffers logs to local disk up to a limit, and resumes streaming after it reconnects *(proposed)*.
+- Disconnects (D-052): if the connection is lost mid-execution, the worker **keeps running**.
+  - Logs and results are buffered to `<data_dir>/buffer/<exec-id>/`, capped at 512 MiB per execution. Past the cap, further output is dropped and a truncation marker is recorded. Step and node results are always kept.
+  - Buffered data is flushed in sequence on reconnect. The server de-duplicates by `seq`.
+  - The server shows the execution as `running` with a "worker disconnected" flag. If the worker doesn't reconnect within the heartbeat grace period (default `5m`), the execution becomes `lost`, which may trigger an opt-in retry (D-037).
+  - If a worker reconnects after its execution was marked `lost`, the buffered logs are still accepted and appended, and the late final result is recorded as an annotation. The status stays `lost` *(proposed)*.
+  - Cancel requests can't reach a disconnected worker. They are delivered on reconnect, and step and job timeouts are still enforced locally.
 
 ## Worker enrollment (D-040)
 

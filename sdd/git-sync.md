@@ -5,9 +5,23 @@ Repositories make "jobs-as-code" possible (D-004), and also supply playbooks, sc
 ## Requirements
 
 - GIT-1: A repository is configured with a URL (HTTPS or SSH), a branch or ref, an optional credential, and a sync interval.
-- GIT-2: Sync triggers: the interval, a manual "sync now", and an inbound push webhook *(proposed)*.
+- GIT-2: Sync triggers (D-051): the interval, a manual "sync now", and an inbound **push webhook** at `POST /api/v1/repositories/{id}/sync-hook`.
+  - Auth: GitHub (`X-Hub-Signature-256`), Gitea (`X-Gitea-Signature`) HMAC, or GitLab (`X-Gitlab-Token`), using a per-repository secret.
+  - A push to a branch other than the configured ref is acknowledged and ignored.
+  - Hook-triggered syncs are debounced (pushes in quick succession result in one sync).
 - GIT-3: The server keeps a local mirror. Workers receive the repo content for an execution pinned to a commit SHA, so every execution is reproducible.
-- GIT-4: Resource discovery: YAML files under a configurable directory (default `.command-control/`) with `apiVersion: command-control/v1` are parsed as resources (`Job`, `Inventory`, `Schedule`, `Webhook` *(proposed)*).
+- GIT-4: Resource discovery (D-051): every `*.yaml`/`*.yml` file under the repository's resource directory (default `.command-control/`, configurable per repository) is parsed as one or more resources in the D-045 envelope (`Job`, `Inventory`, `Schedule`, `Webhook`, `ChainRule`). Files outside that directory are never parsed as resources. Playbooks, scripts and Ansible inventory files can live anywhere in the repo and are referenced by path.
+
+  ```
+  repo/
+    .command-control/
+      jobs/restart.yaml
+      inventories/prod.yaml
+      schedules.yaml
+    playbooks/site.yml
+    scripts/healthcheck.sh
+    inventory/hosts.ini
+  ```
 - GIT-5: Reconciliation: resources that are new, changed or removed in the repo are created, updated or deleted in the DB. Resources keep `source: git:<repo>@<sha>`.
 - GIT-6: A sync is all-or-nothing per repository. If any file fails validation, nothing is applied, and the error is shown with the file and line.
 - GIT-7: Each sync is recorded (commit, author, diff summary, result).

@@ -47,7 +47,7 @@ A reusable definition of work. See [jobs.md](jobs.md).
 - `name`, `description`, `source`, `options[]`, `outputs{}` (D-026), `targets`, `strategy`, `steps[]`, `timeout`, `worker_selector`, `concurrency_policy`, `version`.
 
 ### Step
-One unit of work within a job, of type `command` | `script` | `ansible` | `job` (calls another job) *(proposed)*. It has a stable `id` (slug) so its outputs can be referenced (D-022).
+One unit of work within a job, of type `command` | `script` | `ansible` (D-046). It has a stable `id` (slug) so its outputs can be referenced (D-022).
 
 ### Option
 A typed input parameter of a job, which the user is prompted for at run time.

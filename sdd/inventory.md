@@ -49,7 +49,7 @@ A separate, opt-in inventory kind, `ansible-plugin`, runs a real Ansible invento
 
 - INV-P1: The plugin config comes from a file in a synced repo (`path`), or is inline YAML stored with the inventory.
 - INV-P2: `refresh_interval` (default `15m` *(proposed)*), plus manual "refresh now". The same system-execution mechanism as `ansible-file`.
-- INV-P3: `credentials`: one or more credentials injected as **environment variables** for the plugin (for example `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `NETBOX_TOKEN`). They use the `generic` credential type, with typed cloud credential types *(proposed)* later.
+- INV-P3: `credentials`: one or more credentials injected as **environment variables** for the plugin (for example `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `NETBOX_TOKEN`). They use the `generic` credential type (D-049).
 - INV-P4: Only the plugin named in `plugin` is enabled (through `ANSIBLE_INVENTORY_ENABLED`), plus `ini,yaml` for constructed groups *(proposed)*.
 - INV-P5: The required collection must exist in the chosen runtime: on the host, or in the EE image. If it's missing, the sync fails with a clear error naming the collection.
 - INV-P6: Mapping to nodes is identical to `ansible-file` (INV-A3). Nodes are read-only.
@@ -93,16 +93,32 @@ spec:
 
 ## Node filters
 
-A small expression language for picking target nodes *(proposed syntax)*:
+A small boolean expression language for picking target nodes (D-044):
 
 | Expression | Meaning |
 |------------|---------|
-| `web-01` | Node by name |
-| `name:web-*` | Glob on name |
+| `web-01` | Node by exact name |
+| `name:web-*` | Glob on name (`*`, `?`) |
+| `hostname:10.0.1.*` | Glob on hostname |
 | `tags:web` | Has tag `web` |
-| `env=prod` | Attribute equals |
-| `env!=prod` | Attribute not equal |
+| `env=prod` | Attribute equals (globs allowed: `region=us-*`) |
+| `env!=prod` | Attribute not equal, or attribute missing |
 | `a && b`, `a \|\| b`, `!a`, `( … )` | Boolean composition |
+| `*` | All nodes in the inventory |
 
-- INV-F1: The UI MUST preview the matched nodes for a filter before running.
-- INV-F2: Ansible steps translate the matched set into `--limit`.
+Grammar:
+
+```
+expr    := or
+or      := and ( "||" and )*
+and     := unary ( "&&" unary )*
+unary   := "!" unary | "(" expr ")" | term
+term    := NAME | field ":" glob | key ( "=" | "!=" ) glob | "*"
+field   := "name" | "hostname" | "tags"
+glob    := bare-word | '"' quoted string '"'
+```
+
+- INV-F0: Precedence is `!` > `&&` > `||`. Matching is case-sensitive. Values containing spaces or operators must be double-quoted (`owner="team a"`).
+- INV-F1: The UI MUST preview the matched nodes for a filter before running. A parse error is shown inline with the column position.
+- INV-F2: Ansible steps receive the matched set as `--limit`. Large sets are passed through a limit file (`--limit @file`).
+- INV-F3: The parser is hand-written in Go (`internal/inventory/filter`), with fuzz tests.
