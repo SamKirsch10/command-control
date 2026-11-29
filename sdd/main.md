@@ -37,6 +37,7 @@ It lets users run Ansible and any script across remote servers. It has a web UI 
 | [security.md](security.md) | Authentication, RBAC, credentials and secrets, audit |
 | [storage.md](storage.md) | Database support (SQLite and Postgres), log storage |
 | [interfaces.md](interfaces.md) | REST API, CLI, web UI, metrics and health |
+| [configuration.md](configuration.md) | Config file, env vars, flags, precedence, examples |
 | [non-functional.md](non-functional.md) | Scale targets, performance, reliability, observability |
 | [roadmap.md](roadmap.md) | v1 scope and later phases |
 | [open-questions.md](open-questions.md) | Unresolved questions, to be answered next |

@@ -13,18 +13,18 @@ Project ─┬─ Inventory ── Node
          ├─ Execution ── StepResult[], NodeResult[], LogStream
          └─ RoleBinding ──> User | Group
 
-Global: User, Group (from OIDC), ApiToken, Worker, AuditEvent, Settings
+Global: User, Group (local or OIDC), ApiToken, Worker, AuditEvent, Settings
 ```
 
 ## Entities
 
 ### Project
-The top-level namespace and RBAC boundary. Every job, inventory, credential and repository belongs to exactly one project.
+The top-level namespace and RBAC boundary, and the only tenancy level in v1 (D-032). Every job, inventory, credential and repository belongs to exactly one project.
 - `name` (slug, unique), `description`, `created_at`.
 
 ### Inventory
 A named collection of nodes inside a project.
-- `name`, `kind` (`static` | `ansible-file`), `source` (`local` | `git:<repo>`), `settings` (for example the file path within a repo), `host_key_policy` (`tofu` | `strict` | `insecure`), `last_sync_status`.
+- `name`, `kind` (`static` | `ansible-file` | `ansible-plugin`), `source` (`local` | `git:<repo>`), `settings` (for example the file path within a repo), `host_key_policy` (`tofu` | `strict` | `insecure`), `last_sync_status`.
 
 ### KnownHostKey
 An SSH host key the system trusts (D-020).
@@ -44,7 +44,7 @@ A Git source that holds job YAML, inventory files, playbooks and scripts.
 
 ### Job
 A reusable definition of work. See [jobs.md](jobs.md).
-- `name`, `description`, `source`, `options[]`, `targets`, `strategy`, `steps[]`, `timeout`, `worker_selector`, `concurrency_policy`, `version`.
+- `name`, `description`, `source`, `options[]`, `outputs{}` (D-026), `targets`, `strategy`, `steps[]`, `timeout`, `worker_selector`, `concurrency_policy`, `version`.
 
 ### Step
 One unit of work within a job, of type `command` | `script` | `ansible` | `job` (calls another job) *(proposed)*. It has a stable `id` (slug) so its outputs can be referenced (D-022).

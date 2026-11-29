@@ -29,7 +29,7 @@
 
 - A single static binary for linux/amd64, linux/arm64 and darwin/arm64. No cgo.
 - An official container image.
-- Configuration via a YAML file, overridable by environment variables (`COMMAND_CONTROL_*`) and flags *(proposed)*.
+- Configuration via a YAML file, overridable by environment variables (`COMMAND_CONTROL_*`) and flags (D-030, see [configuration.md](configuration.md)).
 - Zero-config start: `command-control standalone` works with no flags (SQLite and filesystem logs in `./data`, with a generated admin password printed once).
 
 ## Compatibility

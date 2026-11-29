@@ -3,7 +3,11 @@
 ## REST API
 
 - API-1: Base path `/api/v1`. JSON in and out. Breaking changes require `/api/v2`.
-- API-2: An OpenAPI 3 document is served at `/api/v1/openapi.json`. Whether the API is designed spec-first (generate code from the spec) or code-first is open (Q-012).
+- API-2: The API is **spec-first** (D-031). `api/openapi.yaml` (OpenAPI 3.0.x, hand-written) is the source of truth.
+  - `oapi-codegen` generates the server interfaces (strict server, `net/http` with Go 1.22+ `ServeMux` routing), the request and response types, and a Go **client** that the CLI uses.
+  - Generated code is committed. CI fails if regenerating produces a diff.
+  - The spec is served at `/api/v1/openapi.yaml` and `/api/v1/openapi.json`, with optional API docs UI at `/api/docs` *(proposed)*.
+  - The web UI does **not** call the REST API over HTTP. UI handlers and API handlers share the same internal service layer.
 - API-3: Auth uses a bearer API token or the session cookie (for the UI).
 - API-4: Resources are project-scoped: `/api/v1/projects/{project}/jobs/{job}` and so on.
 - API-5: Lists use cursor pagination, filtering and sorting.

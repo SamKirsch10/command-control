@@ -65,6 +65,11 @@ The worker always initiates the connection to the server, using mTLS.
 
 ## Ansible runner (D-005)
 
+- **Runtime selection (D-028):** an Ansible step's `runtime` is `auto` (default) | `host` | `container`.
+  - `auto` uses the host's `ansible-playbook` if the worker has `ansible-host`. Otherwise it uses a container with the step's `image`, or, if none is set, the **default execution environment** image.
+  - The default EE image is published by the project and versioned with the release, for example `<registry>/command-control-ee:<version>` (registry TBD). It contains `ansible-core` plus a small set of common collections (`ansible.posix`, `community.general`) *(proposed)*. The worker config can override it.
+  - A worker with neither Ansible on PATH nor a container runtime does **not** advertise Ansible capabilities. The UI explains why queued Ansible work isn't being picked up ("no worker can run Ansible: install ansible-core or podman/docker").
+  - This applies in every mode. In standalone mode it means Ansible works out of the box on any machine with podman or docker.
 - **Host runtime:** `ansible-playbook` from the worker's PATH, run in the execution workspace.
 - **Container runtime (D-023):** the worker shells out to a container CLI. There is no SDK dependency.
   - Worker config `container_runtime: auto | podman | docker | nerdctl`. `auto` looks for `podman`, then `docker`, on PATH *(proposed order)*. The worker advertises the `ansible-container` capability only when a runtime is found.
@@ -80,7 +85,7 @@ The worker always initiates the connection to the server, using mTLS.
 ## System executions
 
 Some internal work runs on workers as executions of `kind: system`. They are visible in an admin view but not in the project history *(proposed)*.
-- **Inventory sync** (D-024): runs `ansible-inventory -i <file> --list` in a workspace with the repo checked out at the synced commit, and returns the JSON to the server. See [inventory.md](inventory.md#ansible-inventory-files).
+- **Inventory sync** (D-024, D-029): runs `ansible-inventory -i <file> --list` in a workspace with the repo checked out at the synced commit, and returns the JSON to the server. For `ansible-file` inventories, `ANSIBLE_INVENTORY_ENABLED=ini,yaml` is set. For `ansible-plugin` inventories, the configured plugin is enabled and credentials are injected as environment variables. Runtime selection follows the same `auto` rules as Ansible steps. See [inventory.md](inventory.md#ansible-inventory-files).
 
 Execution kinds: `job` | `adhoc` | `system`.
 

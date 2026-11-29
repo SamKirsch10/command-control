@@ -28,6 +28,14 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-022 | Step outputs | `::set-output` marker lines | Decided |
 | D-023 | Container runtime | Shell out to `podman`/`docker` CLI | Decided |
 | D-024 | Ansible inventory parsing | `ansible-inventory --list` on a worker | Decided |
+| D-025 | Shell quoting | Auto POSIX-quote substitutions, `${raw:...}` opt-out | Decided |
+| D-026 | Chained job data | Declared job `outputs`, `${parent.outputs.*}` | Decided |
+| D-027 | Webhook mapping | `${payload.*}`, `${header.*}`, `${query.*}` plus simple filters | Decided |
+| D-028 | Ansible source | `runtime: auto`: host Ansible, else default EE image | Decided |
+| D-029 | Inventory plugins | In v1 as opt-in `ansible-plugin` kind | Decided |
+| D-030 | Configuration | YAML < env < flags, `_FILE` secrets | Decided |
+| D-031 | API design | Spec-first OpenAPI with oapi-codegen | Decided |
+| D-032 | Tenancy | Projects only, local and OIDC groups | Decided |
 
 ---
 
@@ -78,7 +86,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-011: v1 inventory sources
 - **Decision:** Static nodes (UI/API or YAML in Git), and Ansible inventory files (INI/YAML) from a Git repo.
-- **Deferred:** dynamic inventory scripts and plugins, and native cloud provider discovery.
+- **Deferred:** dynamic inventory scripts, and native cloud provider discovery.
+- **Amended by D-029:** Ansible inventory *plugins* were pulled into v1 as the opt-in `ansible-plugin` kind.
 
 ## D-012: Scale target
 - **Decision:** Up to about 10k nodes, tens of concurrent executions, and a handful of workers. Self-hosting should be easy. See [non-functional.md](non-functional.md).
@@ -139,3 +148,41 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Alternatives:** a native Go parser on the server; native parsing with a worker fallback.
 - **Rationale:** Exactly matches Ansible's semantics (group_vars/host_vars directories, ranges, vaulted vars) with no reimplementation.
 - **Consequences:** Inventory parsing is asynchronous and needs at least one Ansible-capable worker, including the embedded worker in standalone mode. The server itself never needs Ansible. It also makes inventory *plugins* technically possible (Q-021).
+
+## D-025: Automatic shell quoting (resolves Q-019)
+- **Decision:** In every field a shell interprets (command steps, script args, ad-hoc commands), substituted values are POSIX single-quoted as one shell word. `${raw:<ref>}` inserts the value verbatim and is flagged by the linter and the UI. References that can't be resolved fail the step. Non-shell fields (Ansible extra-vars through a JSON file, chain and webhook mappings) are never quoted.
+- **Alternatives:** no quoting (Rundeck behavior); raw substitution but a required `pattern`.
+- **Rationale:** Safe by default against injection through option values and webhook payloads, with an explicit escape hatch.
+- **Gotcha:** users must not wrap references in quotes. The linter warns.
+
+## D-026: Declared job outputs (resolves Q-020)
+- **Decision:** Jobs declare `outputs:`, which map names to templates over their steps and options. Chained jobs read only `${parent.outputs.*}` (plus `parent.option` and `parent.execution`), not `parent.steps.*`.
+- **Alternatives:** declared outputs plus `parent.steps`; only `parent.steps`.
+- **Rationale:** Gives each job a stable public interface, so internal step ids can change. It also maps directly onto DAG workflow edges in v2.
+
+## D-027: Webhook mapping extends `${...}` (resolves Q-007)
+- **Decision:** Webhook option mappings use `${payload.<gjson path>}`, `${header.<Name>}` and `${query.<name>}`. Filters are a list of `equals`/`not_equals`/`matches`/`exists` conditions, all of which must pass. Mapped values go through normal option validation.
+- **Alternatives:** CEL expressions; static values only.
+- **Rationale:** One templating syntax across the product. CEL can be added later for complex filters if needed.
+
+## D-028: Ansible runtime `auto` and a default EE (resolves Q-022)
+- **Decision:** An Ansible step or inventory `runtime` defaults to `auto`: host `ansible-playbook` if present, otherwise a container using the step's image or the project-published default EE image. Workers with neither don't advertise Ansible capabilities, and the UI explains why.
+- **Alternatives:** require host Ansible; always use containers.
+- **Consequences:** The project must build and publish a versioned default EE image as part of each release.
+
+## D-029: Ansible inventory plugins in v1 (resolves Q-021)
+- **Decision:** A new opt-in inventory kind, `ansible-plugin`, with a plugin config (in a repo or inline), a refresh interval, and credentials injected as env vars. The `ansible-file` kind is locked to `ANSIBLE_INVENTORY_ENABLED=ini,yaml`. Creating a plugin inventory requires `project-admin` *(proposed)*.
+- **Alternatives:** allow plugins unofficially; block them until v2.
+- **Consequences:** Amends D-011. Native cloud discovery and custom inventory scripts stay deferred.
+
+## D-030: Configuration (resolves Q-016)
+- **Decision:** A YAML config file, overridden by `COMMAND_CONTROL_*` env vars, overridden by flags. Every secret setting accepts a `_FILE` variant. Runtime-tunable settings live in the DB and Admin UI.
+- **See:** [configuration.md](configuration.md).
+
+## D-031: Spec-first OpenAPI (resolves Q-012)
+- **Decision:** A hand-written `api/openapi.yaml` is the contract. `oapi-codegen` generates the strict-server interfaces and types (`net/http`) plus the Go client used by the CLI. Generated code is committed and checked in CI. UI and API handlers share an internal service layer.
+- **Alternatives:** code-first (huma or similar).
+
+## D-032: Projects are the only tenancy level (resolves Q-015)
+- **Decision:** No organizations in v1. RBAC is bound per project to users or groups, where groups are either local (managed in the UI) or OIDC (synced from claims).
+- **Alternatives:** first-class local teams only; organizations from the start.

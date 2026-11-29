@@ -1,0 +1,74 @@
+# Configuration (D-030)
+
+## Sources and precedence
+
+Lowest to highest priority:
+
+1. Built-in defaults
+2. Config file (YAML)
+3. Environment variables `COMMAND_CONTROL_*`
+4. Command-line flags
+
+- CFG-1: The config file is located from `--config <path>`, then `$COMMAND_CONTROL_CONFIG`, then `./command-control.yaml`, then `/etc/command-control/config.yaml`. The first one found wins. Running without a file is valid (zero-config standalone).
+- CFG-2: Env var names are derived from the YAML path: uppercase, with `.` replaced by `_` and a `COMMAND_CONTROL_` prefix. For example, `database.dsn` becomes `COMMAND_CONTROL_DATABASE_DSN`.
+- CFG-3: Any secret-bearing setting also accepts a `_FILE` variant whose value is read from a file (for Docker and Kubernetes secrets). For example, `COMMAND_CONTROL_SECRETS_MASTER_KEY_FILE=/run/secrets/master_key`. Setting both forms is an error.
+- CFG-4: Unknown keys in the config file are a startup error (to catch typos) *(proposed)*.
+- CFG-5: `command-control config show` prints the effective configuration with secrets redacted and the source of each value *(proposed)*.
+- CFG-6: Settings that operators change at runtime (OIDC providers, retention, default EE image, etc.) live in the **database** and are edited in the Admin UI. The config file covers bootstrap and infrastructure only *(proposed split)*.
+
+## Example: server
+
+```yaml
+# /etc/command-control/config.yaml
+data_dir: /var/lib/command-control
+
+http:
+  listen: ":8080"
+  public_url: https://command-control.example.com
+  tls:                       # omit when terminating TLS at a proxy
+    cert_file: /etc/command-control/tls.crt
+    key_file:  /etc/command-control/tls.key
+
+grpc:
+  listen: ":8443"            # worker gateway, mTLS
+  ca:
+    cert_file: /etc/command-control/ca.crt
+    key_file:  /etc/command-control/ca.key
+
+database:
+  dsn: postgres://command_control:secret@db:5432/command_control?sslmode=require
+  # dsn: sqlite:///var/lib/command-control/command-control.db
+  auto_migrate: true
+
+secrets:
+  master_key_file: /run/secrets/master_key
+
+logs:
+  store: s3                  # db | filesystem | s3
+  s3:
+    endpoint: https://s3.us-east-1.amazonaws.com
+    bucket: command-control-logs
+    prefix: executions/
+
+log:
+  level: info                # debug | info | warn | error
+  format: json               # json | text
+
+metrics:
+  listen: ":9090"            # empty = serve /metrics on the http listener
+```
+
+## Example: worker
+
+```yaml
+server: command-control.example.com:8443
+join_token_file: /run/secrets/join_token   # only used for first enrollment
+data_dir: /var/lib/command-control-worker
+name: worker-dmz-1
+labels:
+  zone: dmz
+capacity: 4
+ansible:
+  container_runtime: auto     # auto | podman | docker | nerdctl
+  default_image: ""           # override the default EE (D-028)
+```

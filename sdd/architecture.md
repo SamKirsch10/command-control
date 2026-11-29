@@ -72,10 +72,15 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 ## Package layout *(proposed)*
 
 ```
+api/openapi.yaml          REST API contract, source of truth (D-031)
 cmd/command-control/      main, cobra commands
+internal/config/          YAML < env < flags loading (D-030)
 internal/server/          wiring for server mode
 internal/worker/          wiring for worker mode
-internal/api/             REST handlers, OpenAPI
+internal/api/             REST handlers implementing generated strict-server interfaces
+internal/api/gen/         oapi-codegen output (server + types)
+pkg/client/               oapi-codegen Go client (used by CLI)
+internal/service/         business logic shared by API and UI handlers
 internal/ui/              templates, htmx handlers, static assets (embed)
 internal/scheduler/
 internal/dispatch/

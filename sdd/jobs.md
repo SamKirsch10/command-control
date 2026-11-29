@@ -75,14 +75,23 @@ Commands, script arguments, Ansible extra-vars and chained-job option mappings c
 | `${node.tags}` | Comma-joined tags |
 | `${node.attr.<key>}` | Node attribute *(proposed)* |
 | `${steps.<step-id>.outputs.<key>}` | Captured step output (see [Step outputs](#step-outputs-d-022)) |
-| `${parent.…}` | In chained jobs: the parent execution's `option`, `execution` and `steps` namespaces |
+| `${parent.option.<name>}`, `${parent.execution.*}`, `${parent.outputs.<key>}` | In chained jobs: the parent's options, metadata and **declared** job outputs (D-026) |
+| `${payload.<path>}`, `${header.<Name>}`, `${query.<name>}` | In webhook option mappings only (D-027) |
+| `${raw:<ref>}` | Any of the above, inserted **without** shell quoting (D-025) |
 
 Rules:
 - TPL-1: Only the known namespaces above are substituted. Any other `${...}`, such as shell `${HOME}`, passes through untouched, so ordinary shell syntax keeps working.
 - TPL-2: `$${option.x}` escapes to the literal text `${option.x}`.
-- TPL-3: A reference to an undefined option or step is a validation error at save or sync time. An unresolvable value at run time (for example a missing node attribute) fails the step *(proposed: or empty string, see Q-019)*.
+- TPL-3: A reference to an undefined option or step is a validation error at save or sync time. A reference that can't be resolved at run time (for example a missing node attribute) **fails the step** (D-025).
 - TPL-4: There is no clash with Ansible: Jinja `{{ }}` in playbooks and extra-vars is never touched.
-- TPL-5: Values are substituted as-is. Whether they are automatically shell-quoted is open (Q-019).
+
+### Shell quoting (D-025)
+
+- TPL-5: In every field a shell interprets (`command` steps, `local-command` steps, script `args`, ad-hoc commands), each substituted value is automatically **POSIX single-quoted** as one shell word. `'` is encoded as `'\''`. So `${option.name}` with the value `x; rm -rf /` becomes `'x; rm -rf /'`.
+- TPL-6: A substituted value is a complete word, so it must not be wrapped in quotes. `echo "hi ${option.name}"` would print the quote characters. The linter warns when a reference appears inside `"…"` or `'…'`, and the recommended form is `echo hi ${option.name}`.
+- TPL-7: `${raw:option.flags}` inserts the value verbatim, for cases such as passing a set of CLI flags. Raw references trigger a warning when the job is saved or synced, and the job page shows a "uses raw substitution" badge. Raw use with `string` options without a `pattern` is flagged most prominently *(proposed)*.
+- TPL-8: Fields that no shell interprets are never quoted: Ansible `extra_vars` (passed as a JSON file through `-e @file`), chained-job option mappings, job `outputs`, and webhook mappings. Values that end up in options are quoted again later, wherever they're used in a command.
+- TPL-9: The `COMMAND_CONTROL_OPTION_*` env var export (below) is also generated with proper quoting.
 
 Options are also exported to node-scoped command and script steps as environment variables `COMMAND_CONTROL_OPTION_<NAME>` *(proposed)*. They are set by prefixing the remote command, not through SSH `SetEnv`, because servers usually reject that. Scripts can then use `"$COMMAND_CONTROL_OPTION_SERVICE"` without any substitution.
 
@@ -105,10 +114,26 @@ Steps can publish key/value outputs for later steps and for chained jobs.
 - OUT-3: Steps that are referenced need a stable `id` (a slug). It defaults to the slugified `name`, and an explicit `id` is recommended.
 - OUT-4: Node-scoped steps capture outputs per node. *(proposed)* resolution:
   - In a later node-scoped step, `${steps.X.outputs.k}` resolves to the value from the **same node**.
-  - In a local-scoped step or a chained job, it resolves only if step X ran on exactly one node. Otherwise the explicit form `${steps.X.nodes.<node>.outputs.k}` is required.
+  - In a local-scoped step or in job `outputs`, it resolves only if step X ran on exactly one node. Otherwise the explicit form `${steps.X.nodes.<node>.outputs.k}` is required.
 - OUT-5: In Ansible steps, `set_stats` data (from the callback plugin) becomes that step's outputs.
 - OUT-6: Limits: keys match `[A-Za-z_][A-Za-z0-9_]*`, values are at most 64 KiB, and there are at most 100 keys per step per node *(proposed)*. Secret masking applies to outputs too.
-- OUT-7: Outputs are stored with the execution, so they are visible in history and available to chained jobs.
+- OUT-7: Outputs are stored with the execution, so they are visible in history.
+
+### Job outputs (D-026)
+
+Step outputs are internal to a job. A job exposes values to chained jobs only through declared **job outputs**, its public interface.
+
+```yaml
+spec:
+  outputs:
+    version: ${steps.version.outputs.version}
+    deployed_to: ${option.env}
+```
+
+- OUT-8: Job outputs are evaluated when the execution finishes (whatever its status), from the steps that actually ran.
+- OUT-9: An output that can't be resolved (for example because its step was skipped) is **absent** and recorded as a warning on the execution. A chain mapping that references an absent output fails to trigger, and the failure is shown on the parent execution.
+- OUT-10: Chained jobs use `${parent.outputs.<key>}`. `parent.steps.*` is **not** available, so step ids can be renamed without breaking downstream jobs.
+- OUT-11: Job outputs appear in the execution view and the API (`GET /executions/{id}` → `outputs`).
 
 ## YAML format *(proposed)*
 
@@ -158,7 +183,7 @@ spec:
       ansible:
         repository: infra-playbooks
         playbook: playbooks/nginx.yml
-        runtime: container               # or: host
+        runtime: container               # auto (default) | host | container
         image: ghcr.io/example/ee-base:1.2
         pull: missing                    # always | missing | never
         extra_vars:

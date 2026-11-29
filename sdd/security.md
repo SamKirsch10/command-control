@@ -10,7 +10,10 @@
 
 ## Authorization: RBAC
 
-Roles are bound to users or groups, either globally or per project.
+Projects are the only tenancy level in v1 (D-032). There are no organizations. Roles are bound to users or **groups**, either globally or per project.
+
+- SEC-G1: Groups can be **local** (created and managed in the Admin UI or API) or **OIDC** (membership synced from the configured group claim at each login). Both kinds bind to roles the same way.
+- SEC-G2: OIDC groups are created automatically the first time a claim value is seen, and their membership is read-only in the UI.
 
 | Role | Scope | Can |
 |------|-------|-----|
@@ -31,7 +34,7 @@ Credential secrets are never readable by any role. Roles only allow *using* a cr
 
 ### Built-in provider
 - SEC-S1: Envelope encryption. Each secret is encrypted with a random data key (AES-256-GCM), and the data key is wrapped by a master key.
-- SEC-S2: The master key comes from an environment variable or file. KMS-wrapped master keys come later. Master key rotation MUST be supported by rewrapping data keys.
+- SEC-S2: The master key comes from an environment variable or file (`secrets.master_key_file`, see [configuration.md](configuration.md)). KMS-wrapped master keys come later. Master key rotation MUST be supported by rewrapping data keys.
 - SEC-S3: The API never returns plaintext secrets. Updates are write-only.
 
 ### Provider interface

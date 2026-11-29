@@ -10,7 +10,7 @@ The milestones are ordered so that each one is usable on its own *(proposed)*.
 4. **Execution core:** jobs with command and script steps, `${...}` templating, step outputs, ad-hoc commands, the SSH executor with TOFU host keys, the embedded worker, the execution lifecycle, the log store (filesystem), the live log UI.
 5. **Remote workers:** the gRPC protocol, mTLS enrollment, dispatcher with labels and capabilities.
 6. **Ansible:** host and container runtimes, credential materialization, structured events.
-7. **Git sync:** repositories, YAML resources (read-only in the UI), Ansible inventory import through worker system executions, commit pinning.
+7. **Git sync and Ansible inventories:** repositories, YAML resources (read-only in the UI), `ansible-file` and `ansible-plugin` inventories through worker system executions, commit pinning, the default EE image.
 8. **Triggers:** cron scheduler with leader election, webhooks, job chaining.
 9. **CLI client and OpenAPI.**
 10. **OIDC, audit log, retention, S3 and DB log stores.**
@@ -22,7 +22,7 @@ The milestones are ordered so that each one is usable on its own *(proposed)*.
 
 ## v2
 - DAG workflows: fan-out and join, success and failure edges, workflow-level options (D-009).
-- Dynamic inventory scripts and plugins, plus cloud discovery (AWS, GCP, Azure).
+- Custom dynamic inventory scripts. (Ansible inventory plugins moved into v1, D-029.)
 - Approvals (a manual gate step).
 - Possibly an agent or WinRM executor behind the executor interface.
-- Organizations / multi-tenancy above projects.
+- Organizations / multi-tenancy above projects (D-032 keeps v1 to projects only).
