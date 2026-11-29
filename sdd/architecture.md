@@ -1,0 +1,93 @@
+# Architecture
+
+## Run modes
+
+One binary, `command-control`, with these subcommands (D-002):
+
+| Command | Purpose |
+|---------|---------|
+| `command-control server` | API, UI, scheduler, dispatcher, Git and inventory sync, gRPC worker gateway |
+| `command-control worker` | Connects to a server, leases executions, runs SSH and Ansible steps |
+| `command-control standalone` | Server plus one embedded worker in one process. Defaults to SQLite and the filesystem log store |
+| `command-control <resource> <verb>` | CLI client against a remote server's REST API (see [interfaces.md](interfaces.md)) |
+| `command-control migrate` | Run database migrations explicitly *(proposed)* |
+| `command-control version` | Print version and build info |
+
+The embedded worker in `standalone` mode SHOULD go through the same worker interface as remote workers (an in-process gRPC connection or an equivalent in-memory transport), so there is only one code path.
+
+## Deployment shapes
+
+```
+1) Standalone (homelab, eval)              2) Distributed (production)
+
+ ┌──────────────────────────┐                ┌──────────┐   ┌──────────┐
+ │ command-control standalone│               │ server A │   │ server B │  (Postgres only)
+ │  server + worker          │               └────┬─────┘   └────┬─────┘
+ │  SQLite + local log files │                    └──── Postgres ┘   S3 logs
+ └────────────┬─────────────┘                         ▲ gRPC/mTLS (outbound from workers)
+              │ SSH                      ┌────────────┼────────────┐
+         target nodes                 worker(dc1)  worker(dc2)  worker(dmz)
+                                         │ SSH        │ SSH        │ SSH
+                                       nodes        nodes        nodes
+```
+
+- SQLite implies exactly one server process. Remote workers are still allowed.
+- Multiple server replicas require Postgres plus a shared log store (S3 or DB) *(proposed)*.
+
+## Server components
+
+| Component | Responsibility |
+|-----------|----------------|
+| **HTTP API** | REST `/api/v1`, auth middleware, OpenAPI document |
+| **Web UI** | Server-rendered pages (html/template plus htmx), SSE endpoints for live output |
+| **Scheduler** | Evaluates cron schedules and enqueues executions. Exactly one active scheduler per cluster (leader election) |
+| **Dispatcher / queue** | Holds queued executions and matches them to capable, available workers (labels, runtime, capacity) |
+| **Worker gateway** | gRPC service: worker registration, heartbeats, leases, log and result streams |
+| **Git syncer** | Clones and pulls repositories, parses resource YAML, reconciles it into the DB |
+| **Inventory syncer** | Parses Ansible inventory files from synced repos into nodes |
+| **Webhook receiver** | Authenticates inbound webhooks and maps payloads to job options |
+| **Secret service** | Encrypts and decrypts credentials and resolves external secret references |
+| **Log service** | Writes execution output to the `LogStore`, keeps a live ring buffer, fans out to SSE subscribers |
+| **Audit** | Records security-relevant and mutating actions |
+
+## Worker components
+
+| Component | Responsibility |
+|-----------|----------------|
+| **Gateway client** | Maintains the gRPC stream, heartbeats, reconnects with backoff |
+| **Runner** | Executes one leased execution: resolves the plan, runs steps, enforces timeouts and cancellation |
+| **SSH executor** | Runs node-scoped command and script steps on target nodes |
+| **Ansible runner** | Runs `ansible-playbook` on the host or in a container |
+| **Workspace manager** | Per-execution temp dir with repo checkout, rendered inventory and credential files; always cleaned up |
+
+## Execution data flow (happy path)
+
+1. A trigger (manual, cron, webhook or chain) creates an **Execution** in state `queued`, with resolved options and a snapshot of the job definition.
+2. The dispatcher selects a worker whose labels and capabilities match, and offers a **lease**.
+3. The worker accepts the lease, receives the execution plan, the target node list, and the decrypted credentials it needs (in memory, over mTLS).
+4. The worker runs the steps and streams log chunks and per-node and per-step results back.
+5. The server persists logs through the `LogStore`, updates state, and pushes output to SSE subscribers.
+6. On completion the server records the final status and evaluates chain triggers.
+
+## Package layout *(proposed)*
+
+```
+cmd/command-control/      main, cobra commands
+internal/server/          wiring for server mode
+internal/worker/          wiring for worker mode
+internal/api/             REST handlers, OpenAPI
+internal/ui/              templates, htmx handlers, static assets (embed)
+internal/scheduler/
+internal/dispatch/
+internal/gateway/         gRPC server (server side)
+internal/executor/ssh/
+internal/executor/ansible/
+internal/gitsync/
+internal/inventory/
+internal/secrets/         builtin + provider interface
+internal/logstore/        db | fs | s3
+internal/store/           DB access layer, migrations (sqlite + postgres)
+internal/auth/            local, tokens, OIDC, RBAC
+internal/audit/
+proto/                    worker protocol .proto files
+```

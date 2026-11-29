@@ -1,0 +1,29 @@
+# Roadmap
+
+## v1 (MVP)
+
+The milestones are ordered so that each one is usable on its own *(proposed)*.
+
+1. **Skeleton:** the binary with run modes, config, the store layer (SQLite and Postgres), migrations, slog, `/healthz`, `/metrics`.
+2. **Auth:** local users, bootstrap admin, sessions, API tokens, project RBAC.
+3. **Inventory and credentials:** projects, static inventory, built-in encrypted credentials.
+4. **Execution core:** jobs with command and script steps, the SSH executor, the embedded worker, the execution lifecycle, the log store (filesystem), the live log UI.
+5. **Remote workers:** the gRPC protocol, mTLS enrollment, dispatcher with labels and capabilities.
+6. **Ansible:** host and container runtimes, credential materialization, structured events.
+7. **Git sync:** repositories, YAML resources, Ansible inventory import, commit pinning.
+8. **Triggers:** cron scheduler with leader election, webhooks, job chaining.
+9. **CLI client and OpenAPI.**
+10. **OIDC, audit log, retention, S3 and DB log stores.**
+
+## v1.x
+- Notifications (Slack, email, webhook).
+- HashiCorp Vault secret provider.
+- OpenTelemetry tracing.
+- Ad-hoc commands (if not in v1, see Q-004).
+
+## v2
+- DAG workflows: fan-out and join, success and failure edges, workflow-level options (D-009).
+- Dynamic inventory scripts and plugins, plus cloud discovery (AWS, GCP, Azure).
+- Approvals (a manual gate step).
+- Possibly an agent or WinRM executor behind the executor interface.
+- Organizations / multi-tenancy above projects.

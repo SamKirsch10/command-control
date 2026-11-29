@@ -1,0 +1,63 @@
+# External Interfaces (D-015)
+
+## REST API
+
+- API-1: Base path `/api/v1`. JSON in and out. Breaking changes require `/api/v2`.
+- API-2: An OpenAPI 3 document is served at `/api/v1/openapi.json`. Whether the API is designed spec-first (generate code from the spec) or code-first is open (Q-012).
+- API-3: Auth uses a bearer API token or the session cookie (for the UI).
+- API-4: Resources are project-scoped: `/api/v1/projects/{project}/jobs/{job}` and so on.
+- API-5: Lists use cursor pagination, filtering and sorting.
+- API-6: Errors use a consistent shape, for example RFC 9457 `application/problem+json` *(proposed)*.
+- API-7: Live output is available at `GET /api/v1/executions/{id}/output/stream` (SSE).
+
+Main resource groups: `projects`, `inventories`, `nodes`, `credentials`, `repositories`, `jobs`, `executions`, `schedules`, `webhooks`, `workers`, `users`, `groups`, `tokens`, `role-bindings`, `audit`.
+
+## CLI
+
+The same binary acts as a client. Config lives in `~/.config/command-control/config.yaml` with named contexts (server URL plus token) *(proposed)*.
+
+```
+command-control login https://command-control.example.com
+command-control job list -p web
+command-control job run -p web restart-service --opt service=nginx --follow
+command-control exec list -p web --status failed
+command-control exec logs <id> --follow
+command-control exec cancel <id>
+command-control node list -p web --filter 'tags:web'
+command-control repo sync -p web infra-playbooks
+command-control apply -f job.yaml            # proposed: kubectl-style apply
+command-control worker token create          # join token for new workers
+```
+
+- CLI-1: Every command has `-o json|yaml|table` output.
+- CLI-2: `run --follow` exits with a non-zero code if the execution failed, so it is usable in CI.
+
+## Web UI (D-006)
+
+Go `html/template` plus htmx, with SSE for live updates and assets embedded through `go:embed`.
+
+Core screens for v1:
+1. **Dashboard:** running and queued executions, recent failures, worker health.
+2. **Projects:** the list, and a project home page.
+3. **Jobs:** list, detail, run form (generated from options), edit form for local jobs, YAML view.
+4. **Execution view:** live log with node and step filters, a per-node by per-step status grid, cancel and re-run buttons, metadata.
+5. **Executions history:** filterable by job, status, trigger and user.
+6. **Inventory:** nodes with tags and attributes, and a filter preview.
+7. **Credentials:** metadata only, with write-only secret fields.
+8. **Repositories:** sync status and history.
+9. **Schedules and webhooks.**
+10. **Admin:** users, groups, role bindings, tokens, workers, settings, audit log.
+
+- UI-1: Pages MUST work at reasonable mobile widths (read-only usage at least).
+- UI-2: Dark and light themes *(proposed)*.
+- UI-3: Log view handles large outputs: virtualized or paginated rendering, plus a "download raw" link.
+
+## Metrics and health
+
+- OBS-1: Prometheus `/metrics` on both server and worker, for example `command_control_executions_total{status}`, `command_control_execution_duration_seconds`, `command_control_queue_depth`, `command_control_workers_connected`, `command_control_step_duration_seconds`, `command_control_git_sync_failures_total`.
+- OBS-2: `/healthz` (liveness) and `/readyz` (DB reachable, migrations applied).
+- OBS-3: Structured JSON logs via `log/slog`.
+- OpenTelemetry tracing is not committed for v1 *(proposed: v1.x)*.
+
+## Deferred
+- Notifications (Slack, email, generic webhook on start, success or failure). Planned for v1.x or v2.
