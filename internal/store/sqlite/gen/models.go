@@ -4,8 +4,51 @@
 
 package sqlitegen
 
+import (
+	"database/sql"
+)
+
+type ApiToken struct {
+	ID         string
+	UserID     string
+	Name       string
+	SecretHash string
+	ExpiresAt  sql.NullString
+	LastUsedAt sql.NullString
+	CreatedAt  string
+}
+
+type Project struct {
+	ID          string
+	Name        string
+	Description string
+	CreatedAt   string
+	UpdatedAt   string
+}
+
+type RoleBinding struct {
+	ID        string
+	ProjectID string
+	UserID    string
+	Role      string
+	CreatedAt string
+}
+
 type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt string
+}
+
+type User struct {
+	ID           string
+	Username     string
+	DisplayName  string
+	PasswordHash string
+	IsAdmin      bool
+	Disabled     bool
+	SessionEpoch int64
+	CreatedAt    string
+	UpdatedAt    string
+	LastLoginAt  sql.NullString
 }

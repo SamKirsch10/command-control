@@ -29,11 +29,24 @@ test-postgres: ## Store conformance tests against Postgres (DSN from env or .env
 	if [ -z "$$dsn" ]; then echo "set COMMAND_CONTROL_TEST_POSTGRES_DSN or create .env.test (see .env.example)"; exit 1; fi; \
 	COMMAND_CONTROL_TEST_POSTGRES_DSN="$$dsn" go test -race -count=1 -v -run . ./internal/store/postgres/
 
-generate: ## Regenerate sqlc code
+OAPI_SERVER := api/oapi-codegen.server.yaml
+OAPI_CLIENT := api/oapi-codegen.client.yaml
+
+generate: ## Regenerate sqlc and OpenAPI code
 	go tool sqlc generate
+	go tool oapi-codegen -config $(OAPI_SERVER) api/openapi.yaml
+	go tool oapi-codegen -config $(OAPI_CLIENT) api/openapi.yaml
 
 check-generated: ## Fail if generated code is stale
 	go tool sqlc diff
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; stale=; \
+	for cfg in $(OAPI_SERVER) $(OAPI_CLIENT); do \
+		out="$$(sed -n 's/^output: *//p' "$$cfg")"; \
+		sed "s|^output: .*|output: $$tmp/gen.go|" "$$cfg" > "$$tmp/cfg.yaml"; \
+		go tool oapi-codegen -config "$$tmp/cfg.yaml" api/openapi.yaml || exit 1; \
+		cmp -s "$$tmp/gen.go" "$$out" || stale="$$stale $$out"; \
+	done; \
+	if [ -n "$$stale" ]; then echo "stale OpenAPI code:$$stale (run make generate)"; exit 1; fi
 
 vet:
 	go vet ./...

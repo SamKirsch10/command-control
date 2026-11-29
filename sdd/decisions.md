@@ -59,6 +59,13 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-053 | CLI and API conventions | `apply`, `/api/docs`, single-server CLI, simple JSON error envelope | Decided |
 | D-054 | Performance | Proposed targets adopted as v1 release gates | Decided |
 | D-055 | Package layout | Proposed layout adopted as the starting structure | Decided |
+| D-056 | OpenAPI timing | Spec-first API set up in milestone 2, not 9 | Decided |
+| D-057 | Initial admin | Auto-generated and logged once, or configured; offline `admin user` CLI | Decided |
+| D-058 | UI sessions | HMAC-signed cookies, revoked via a per-user session epoch | Decided |
+| D-059 | CSRF | Go `http.CrossOriginProtection` (Fetch metadata), no tokens | Decided |
+| D-060 | API token format | `cmdctl_<ULID>_<secret>`, SHA-256 hashed | Decided |
+| D-061 | Admin and groups | Global admin is a user flag; groups arrive with OIDC | Decided |
+| D-062 | Milestone 2 UI scope | Login, sign-out and a home page on the htmx layout | Decided |
 
 ---
 
@@ -293,3 +300,31 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-055: Package layout (review R-11)
 - **Decision:** The layout in [architecture.md](architecture.md#package-layout-d-055) is the starting structure. Changes are recorded there.
+
+## D-056: Spec-first OpenAPI from milestone 2
+- **Decision:** Auth needed HTTP endpoints, so the D-031 setup (`api/openapi.yaml`, generated strict server and Go client, `make check-generated`) was built in milestone 2 instead of 9. Milestone 9 becomes "CLI client".
+- **Alternatives:** hand-written handlers converted later; no HTTP in milestone 2.
+
+## D-057: Initial admin bootstrap
+- **Decision:** On first start with no users, create `admin` with `auth.bootstrap_admin_password`, or with a generated password logged once at WARN. Replicas racing to bootstrap are safe, because the unique username makes the losers no-ops. The offline commands `command-control admin user create|set-password|list` write directly to the database.
+- **Alternatives:** a one-time setup URL; CLI only.
+- **Trade-off:** the generated password lands in the logs. Operators who ship logs elsewhere should set `auth.bootstrap_admin_password_FILE`.
+
+## D-058: Signed-cookie sessions with epoch revocation
+- **Decision:** Stateless HMAC-signed session cookies. Revocation without a deny list works through a per-user `session_epoch` embedded in the cookie. The key is configured or generated and stored in the DB, so it's shared across replicas. Idle TTL is 12h (sliding), maximum age 7d.
+- **Alternatives:** DB-backed sessions.
+- **Trade-offs:** no per-session revocation: sign-out clears the browser cookie, and "sign out everywhere" revokes all of a user's sessions. Each request still loads the user, for the epoch, disabled-state and RBAC checks.
+
+## D-059: CSRF via Fetch metadata
+- **Decision:** Go 1.25+ `http.CrossOriginProtection` wraps the UI and API. `http.public_url` is a trusted origin.
+- **Alternatives:** synchronizer or double-submit CSRF tokens.
+- **Rationale:** No token plumbing in templates or htmx, and all supported browsers send `Sec-Fetch-Site`.
+
+## D-060: API token format
+- **Decision:** `cmdctl_<26-char ULID>_<base64url 32-byte secret>`. Lookup is by ULID, and the secret is compared by SHA-256 in constant time. A slow hash isn't needed, because the secret has 256 bits of entropy.
+
+## D-061: Global admin flag; groups deferred
+- **Decision:** `users.is_admin` is the global admin role. Role bindings are user-to-project-to-role, one per user per project. Local and OIDC groups (SEC-G1) are deferred to milestone 10, with OIDC.
+
+## D-062: Milestone 2 UI scope
+- **Decision:** The UI shell (html/template layout, vendored htmx 2.0.4, CSS with light and dark themes, a strict CSP, cache-busted embedded assets) plus login, sign-out, a home page listing your projects and roles, and 404/error pages. Admin screens come later.

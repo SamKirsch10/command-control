@@ -1,0 +1,31 @@
+{{define "title"}}Home · command-control{{end}}
+{{define "content"}}
+<h1>Projects</h1>
+{{if .Data.Projects}}
+<table class="table">
+  <thead><tr><th>Name</th><th>Your role</th><th>Description</th></tr></thead>
+  <tbody>
+  {{range .Data.Projects}}
+    <tr>
+      <td class="mono">{{.Name}}</td>
+      <td>{{if .Role}}<span class="role">{{.Role}}</span>{{else}}<span class="muted">admin</span>{{end}}</td>
+      <td>{{.Description}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty">
+  {{if .User.IsAdmin}}
+  <p>No projects yet.</p>
+  <p class="muted">Create one through the API, for example:</p>
+  <pre>curl -X POST {{.Data.BaseURL}}/api/v1/projects \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"web"}'</pre>
+  {{else}}
+  <p>You don't have access to any projects yet.</p>
+  <p class="muted">Ask an administrator to give you a role in a project.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}

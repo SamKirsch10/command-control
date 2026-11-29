@@ -1,0 +1,29 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <title>{{block "title" .}}command-control{{end}}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
+  <script src="/static/htmx.min.js?v={{.AssetVersion}}" defer></script>
+</head>
+<body>
+  {{if .User}}
+  <header class="topbar">
+    <a class="brand" href="/">command-control</a>
+    <nav class="topbar-user">
+      <span class="who">{{if .User.DisplayName}}{{.User.DisplayName}}{{else}}{{.User.Username}}{{end}}{{if .User.IsAdmin}} <span class="badge">admin</span>{{end}}</span>
+      <form method="post" action="/logout">
+        <button type="submit" class="link-button">Sign out</button>
+      </form>
+    </nav>
+  </header>
+  {{end}}
+  <main class="{{block "main-class" .}}page{{end}}">
+    {{block "content" .}}{{end}}
+  </main>
+</body>
+</html>
+{{end}}

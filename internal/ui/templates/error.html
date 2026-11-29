@@ -1,0 +1,9 @@
+{{define "title"}}{{.Data.Title}} · command-control{{end}}
+{{define "main-class"}}centered{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>{{.Data.Title}}</h1>
+  <p class="muted">{{.Data.Message}}</p>
+  <p><a href="/">Go to the home page</a></p>
+</section>
+{{end}}

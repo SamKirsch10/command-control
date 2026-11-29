@@ -5,10 +5,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/obs"
 )
@@ -104,4 +106,123 @@ func TestPendingMigrationsWithoutAutoMigrate(t *testing.T) {
 	cfg.Database.AutoMigrate = false
 	_, stop = start(t, cfg)
 	stop()
+}
+
+func init() { auth.UseFastHashingForTests() }
+
+func postForm(t *testing.T, url string, form url.Values, header http.Header) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
+}
+
+func sessionCookie(resp *http.Response) *http.Cookie {
+	for _, c := range resp.Cookies() {
+		if c.Name == auth.SessionCookieName {
+			return c
+		}
+	}
+	return nil
+}
+
+func getWithCookie(t *testing.T, url string, c *http.Cookie) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	req.AddCookie(c)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(body)
+}
+
+func TestBootstrapLoginAndSessionAcrossRestart(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Auth.BootstrapAdminPassword = "bootstrap-password"
+
+	srv, stop := start(t, cfg)
+	base := "http://" + srv.HTTPAddr()
+	if code, _ := get(t, base+"/api/v1/me"); code != 401 {
+		t.Fatalf("anonymous /api/v1/me = %d", code)
+	}
+	resp := postForm(t, base+"/login", url.Values{"username": {"admin"}, "password": {"bootstrap-password"}}, nil)
+	cookie := sessionCookie(resp)
+	if resp.StatusCode != http.StatusSeeOther || cookie == nil {
+		t.Fatalf("login = %d, cookie %v", resp.StatusCode, cookie)
+	}
+	if code, body := getWithCookie(t, base+"/api/v1/me", cookie); code != 200 || !strings.Contains(body, `"is_admin":true`) {
+		t.Fatalf("/api/v1/me with session = %d %s", code, body)
+	}
+	stop()
+
+	// The session key lives in the database, so sessions survive restarts
+	// (and are valid on every replica sharing the database).
+	cfg.Auth.BootstrapAdminPassword = "" // already bootstrapped; must not matter
+	srv, stop = start(t, cfg)
+	defer stop()
+	if code, _ := getWithCookie(t, "http://"+srv.HTTPAddr()+"/api/v1/me", cookie); code != 200 {
+		t.Fatalf("session after restart = %d", code)
+	}
+}
+
+func TestCrossOriginRequestsRejected(t *testing.T) {
+	srv, stop := start(t, testConfig(t))
+	defer stop()
+	base := "http://" + srv.HTTPAddr()
+
+	cross := http.Header{"Sec-Fetch-Site": {"cross-site"}, "Origin": {"https://evil.example"}}
+	if resp := postForm(t, base+"/login", url.Values{"username": {"admin"}}, cross); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-site login POST = %d, want 403", resp.StatusCode)
+	}
+	if resp := postForm(t, base+"/api/v1/projects", url.Values{}, cross); resp.StatusCode != http.StatusForbidden ||
+		resp.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("cross-site API POST = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	same := http.Header{"Sec-Fetch-Site": {"same-origin"}}
+	if resp := postForm(t, base+"/login", url.Values{"username": {"admin"}, "password": {"x"}}, same); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("same-origin login POST = %d, want 401 (bad password)", resp.StatusCode)
+	}
+}
+
+func TestGeneratedAdminPasswordIsLogged(t *testing.T) {
+	cfg := testConfig(t)
+	newServer := func() string {
+		var logs strings.Builder
+		srv, err := New(context.Background(), cfg, slog.New(slog.NewTextHandler(&logs, nil)), obs.NewRegistry("test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.closeAll()
+		return logs.String()
+	}
+
+	out := newServer()
+	i := strings.Index(out, "password=")
+	if i < 0 || !strings.Contains(out, "username=admin") {
+		t.Fatalf("no generated password in logs:\n%s", out)
+	}
+	password := strings.Fields(out[i+len("password="):])[0]
+
+	if again := newServer(); strings.Contains(again, "password=") {
+		t.Fatalf("password logged on second start:\n%s", again)
+	}
+
+	srv, stop := start(t, cfg)
+	defer stop()
+	resp := postForm(t, "http://"+srv.HTTPAddr()+"/login", url.Values{"username": {"admin"}, "password": {password}}, nil)
+	if resp.StatusCode != http.StatusSeeOther || sessionCookie(resp) == nil {
+		t.Fatalf("login with logged password = %d", resp.StatusCode)
+	}
 }

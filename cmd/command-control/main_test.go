@@ -5,12 +5,20 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/samkirsch10/command-control/internal/auth"
 )
 
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return runWithStdin(t, "", args...)
+}
+
+func runWithStdin(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
 	var out bytes.Buffer
 	cmd := newRootCmd()
+	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs(args)
@@ -73,6 +81,44 @@ func TestMigrateCommands(t *testing.T) {
 	out, err = run(t, "migrate", "--data-dir", dir)
 	if err != nil || !strings.Contains(out, "up to date") {
 		t.Fatalf("migrate again: %v\n%s", err, out)
+	}
+}
+
+func TestAdminUserCommands(t *testing.T) {
+	auth.UseFastHashingForTests()
+	t.Setenv("COMMAND_CONTROL_CONFIG", "")
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	if _, err := run(t, "admin", "user", "list", "--data-dir", dir); err == nil || !strings.Contains(err.Error(), "pending migrations") {
+		t.Fatalf("list before migrate: %v", err)
+	}
+	if _, err := run(t, "migrate", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runWithStdin(t, "ops-password-123\n", "admin", "user", "create", "Ops", "--admin", "--display-name", "Ops Team", "--password-stdin", "--data-dir", dir)
+	if err != nil || !strings.Contains(out, "Created admin user ops") {
+		t.Fatalf("create: %v\n%s", err, out)
+	}
+	if _, err := runWithStdin(t, "short\n", "admin", "user", "create", "weak", "--password-stdin", "--data-dir", dir); err == nil {
+		t.Fatal("weak password accepted")
+	}
+	if _, err := runWithStdin(t, "ops-password-123\n", "admin", "user", "create", "ops", "--password-stdin", "--data-dir", dir); err == nil {
+		t.Fatal("duplicate user accepted")
+	}
+
+	out, err = runWithStdin(t, "new-ops-password\n", "admin", "user", "set-password", "ops", "--password-stdin", "--data-dir", dir)
+	if err != nil || !strings.Contains(out, "sessions were revoked") {
+		t.Fatalf("set-password: %v\n%s", err, out)
+	}
+	if _, err := runWithStdin(t, "whatever-password\n", "admin", "user", "set-password", "ghost", "--password-stdin", "--data-dir", dir); err == nil {
+		t.Fatal("set-password for unknown user succeeded")
+	}
+
+	out, err = run(t, "admin", "user", "list", "--data-dir", dir)
+	if err != nil || !strings.Contains(out, "ops") || !strings.Contains(out, "Ops Team") || !strings.Contains(out, "true") {
+		t.Fatalf("list: %v\n%s", err, out)
 	}
 }
 

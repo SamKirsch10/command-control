@@ -3,9 +3,9 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestone 1 (skeleton) is done: run modes, configuration,
-> SQLite/Postgres storage with migrations, logging, health and metrics endpoints. Jobs, auth
-> and the UI come in later milestones. See [`sdd/roadmap.md`](sdd/roadmap.md).
+> **Status:** early development. Milestones 1–2 are done: run modes, configuration,
+> SQLite/Postgres storage, users, sessions, API tokens, projects, RBAC, the REST API
+> and a sign-in page. Jobs and execution come next. See [`sdd/roadmap.md`](sdd/roadmap.md).
 
 The full spec lives in [`sdd/`](sdd/main.md).
 
@@ -14,10 +14,23 @@ The full spec lives in [`sdd/`](sdd/main.md).
 ```sh
 make build
 ./bin/command-control standalone --log-format text
-curl localhost:8080/readyz
 ```
 
-With no configuration, `standalone` stores everything under `./data` (SQLite).
+With no configuration, `standalone` stores everything under `./data` (SQLite). On first start it
+creates an `admin` user and logs its generated password once. Sign in at http://localhost:8080.
+
+The REST API lives under `/api/v1` (spec: [`api/openapi.yaml`](api/openapi.yaml), also served at
+`/api/v1/openapi.yaml`). Create a token, then use it:
+
+```sh
+curl -c cookies -d 'username=admin&password=...' localhost:8080/login        # sign in
+curl -b cookies -H 'Content-Type: application/json' -d '{"name":"cli"}' \
+  localhost:8080/api/v1/me/tokens                                           # returns "secret"
+curl -H "Authorization: Bearer cmdctl_..." localhost:8080/api/v1/projects
+```
+
+Headless setup: set `COMMAND_CONTROL_AUTH_BOOTSTRAP_ADMIN_PASSWORD(_FILE)`, or create users offline
+with `command-control admin user create <name> --admin`.
 
 ## Run modes
 
@@ -27,6 +40,7 @@ With no configuration, `standalone` stores everything under `./data` (SQLite).
 | `command-control worker` | Worker that executes jobs leased from a server |
 | `command-control standalone` | Server plus embedded worker in one process |
 | `command-control migrate [status]` | Apply or inspect database migrations |
+| `command-control admin user create\|set-password\|list` | Offline user management (direct DB access) |
 | `command-control config show [worker]` | Print effective config and where each value came from |
 | `command-control version` | Print build information |
 
@@ -41,7 +55,7 @@ settings also accept `<NAME>_FILE`. See [`sdd/configuration.md`](sdd/configurati
 ```sh
 make test            # unit tests; Postgres tests skip without a DSN
 make test-postgres   # Postgres store tests, DSN from env or .env.test (see .env.example)
-make generate        # regenerate sqlc code after editing SQL in internal/store/*/queries
+make generate        # regenerate sqlc + OpenAPI code after editing SQL or api/openapi.yaml
 make all             # fmt-check, vet, test, build
 ```
 

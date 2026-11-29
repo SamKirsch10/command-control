@@ -2,15 +2,23 @@
 
 ## Authentication (D-007)
 
-- SEC-A1: **Local users:** username and password hashed with argon2id *(proposed)*. A first-run bootstrap creates the initial admin (CLI command or one-time setup token).
-- SEC-A2: **API tokens:** created per user or as service tokens. Shown once and stored hashed. They have an optional expiry and optional reduced scope (a project or a role subset).
+- SEC-A1: **Local users:** passwords are hashed with argon2id (19 MiB, 2 iterations, 1 thread, the OWASP baseline), stored as PHC strings so the parameters can change later. At most 4 hashes run concurrently, which bounds memory. Passwords must be 12–256 characters. Usernames are case-insensitive (stored lowercase, `^[a-z0-9][a-z0-9._-]{0,63}$`). Unknown usernames are verified against a dummy hash, so login timing doesn't reveal which users exist.
+- SEC-A1a: **Initial admin (D-057):** on first start with no users, the server creates `admin`. Its password comes from `auth.bootstrap_admin_password` (or the `_FILE` variant), or is generated (24 characters) and logged once at WARN level. Offline `command-control admin user create|set-password|list` commands work directly on the database for headless setup and lockout recovery.
+- SEC-A1b: **Login throttling:** after 10 failed logins within 10 minutes, a client IP or a username is blocked until the window passes. State is per process.
+- SEC-A2: **API tokens (D-060):** format `cmdctl_<ULID>_<secret>`. The prefix is for secret scanners, the ULID for lookup, and the secret is 32 random bytes. Only a SHA-256 of the secret is stored, and the token is shown once. Tokens are per user, can have an optional expiry, and record when they were last used (at most once a minute). A disabled user's tokens stop working. Service accounts and reduced-scope tokens (a project or a role subset) are not built yet.
 - SEC-A3: **OIDC SSO:** authorization code flow with PKCE. Group claims map to Groups, which can be bound to roles. Just-in-time user provisioning.
-- SEC-A4: UI sessions use secure, HttpOnly, SameSite cookies, with CSRF protection on state-changing htmx requests.
+- SEC-A4: **UI sessions (D-058):** an HMAC-SHA256-signed cookie `command_control_session` (HttpOnly, SameSite=Lax, and Secure when TLS is used or `http.public_url` is https). It carries the user ID, the user's `session_epoch`, the issue time and the login time. Sessions expire after `auth.session_ttl` (12h) of inactivity and are renewed after half of that. They expire absolutely after `auth.session_max_age` (7d).
+  - **Revocation:** changing a password, "sign out everywhere" (`POST /me/revoke-sessions`) or an admin action bumps `session_epoch`, which invalidates every outstanding cookie. A disabled or deleted user's cookies stop working immediately. Sign-out only clears the browser's cookie: a copied cookie stays valid until it expires or the epoch is bumped.
+  - **Signing key:** `auth.session_key` if configured, otherwise generated once and stored in the database (setting `auth.session_key`), so every replica shares it. *(It is stored in plaintext until the master key exists in milestone 3; it will then be encrypted with it.)*
+- SEC-A4a: **CSRF (D-059):** all application routes are wrapped in Go's `http.CrossOriginProtection`, which rejects cross-origin state-changing browser requests using `Sec-Fetch-Site` and `Origin`. `http.public_url` is added as a trusted origin. Non-browser clients send neither header and are unaffected. There are no CSRF tokens.
+- SEC-A4b: **UI headers:** a strict CSP (`default-src 'self'`, with no inline scripts or styles), `X-Frame-Options: DENY`, `nosniff`, and `Referrer-Policy: same-origin`. Post-login redirects only go to local paths, so the login form can't be used as an open redirect.
 - SEC-A5: Optional enforcement: disable local login when OIDC is configured (except for a break-glass admin) *(proposed)*.
 
 ## Authorization: RBAC
 
 Projects are the only tenancy level in v1 (D-032). There are no organizations. Roles are bound to users or **groups**, either globally or per project.
+
+As implemented in milestone 2 (D-061): the global `admin` role is a user flag (`is_admin`), and project roles are bindings of one role per user per project. They are addressed by username: `PUT /projects/{p}/role-bindings/{username}` sets or replaces the role. The last active admin can't be demoted, disabled or deleted, and admins can't delete themselves. Callers without access to a project get 404 rather than 403, so project names don't leak. Groups (SEC-G1, SEC-G2) arrive with OIDC in milestone 10.
 
 - SEC-G1: Groups can be **local** (created and managed in the Admin UI or API) or **OIDC** (membership synced from the configured group claim at each login). Both kinds bind to roles the same way.
 - SEC-G2: OIDC groups are created automatically the first time a claim value is seen, and their membership is read-only in the UI.

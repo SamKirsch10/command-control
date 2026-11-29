@@ -177,6 +177,30 @@ func TestValidation(t *testing.T) {
 	}
 }
 
+func TestAuthDurations(t *testing.T) {
+	res, err := load(t, fakeEnv{"COMMAND_CONTROL_AUTH_SESSION_TTL": "30m"}, nil, "--auth-session-max-age", "2h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Config.Auth.SessionTTL.String() != "30m0s" || res.Config.Auth.SessionMaxAge.String() != "2h0m0s" {
+		t.Fatalf("auth = %+v", res.Config.Auth)
+	}
+	if _, err := load(t, fakeEnv{"COMMAND_CONTROL_AUTH_SESSION_TTL": "8h"}, nil, "--auth-session-max-age", "1h"); err == nil {
+		t.Fatal("max age shorter than ttl accepted")
+	}
+	if _, err := load(t, fakeEnv{"COMMAND_CONTROL_AUTH_SESSION_TTL": "soon"}, nil); err == nil {
+		t.Fatal("invalid duration accepted")
+	}
+	if c := DefaultServer(); c.SecureCookies() {
+		t.Error("plain HTTP defaults must not set Secure cookies")
+	}
+	c := DefaultServer()
+	c.HTTP.PublicURL = "HTTPS://cc.example.com"
+	if !c.SecureCookies() {
+		t.Error("https public_url should set Secure cookies")
+	}
+}
+
 func TestWorkerLabels(t *testing.T) {
 	files := fakeFiles{"./w.yaml": "labels:\n  zone: dmz\n  tier: edge\ncapacity: 2\n"}
 	res, err := Load(DefaultWorker(), Options{

@@ -11,3 +11,7 @@ RETURNING key, value, updated_at;
 
 -- name: DeleteSetting :execrows
 DELETE FROM settings WHERE key = ?;
+
+-- name: CreateSetting :one
+INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+RETURNING key, value, updated_at;

@@ -1,0 +1,6 @@
+# Go client used by the CLI and the API tests (D-031). Regenerate: make generate
+package: client
+output: pkg/client/client.gen.go
+generate:
+  models: true
+  client: true

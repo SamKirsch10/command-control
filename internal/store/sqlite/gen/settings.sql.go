@@ -9,6 +9,24 @@ import (
 	"context"
 )
 
+const createSetting = `-- name: CreateSetting :one
+INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+RETURNING key, value, updated_at
+`
+
+type CreateSettingParams struct {
+	Key       string
+	Value     string
+	UpdatedAt string
+}
+
+func (q *Queries) CreateSetting(ctx context.Context, arg CreateSettingParams) (Setting, error) {
+	row := q.db.QueryRowContext(ctx, createSetting, arg.Key, arg.Value, arg.UpdatedAt)
+	var i Setting
+	err := row.Scan(&i.Key, &i.Value, &i.UpdatedAt)
+	return i, err
+}
+
 const deleteSetting = `-- name: DeleteSetting :execrows
 DELETE FROM settings WHERE key = ?
 `

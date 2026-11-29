@@ -25,6 +25,7 @@ func newRootCmd() *cobra.Command {
 		newStandaloneCmd(),
 		newWorkerCmd(),
 		newMigrateCmd(),
+		newAdminCmd(),
 		newConfigCmd(),
 		newVersionCmd(),
 	)

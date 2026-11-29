@@ -21,6 +21,8 @@
 - API-8: Ad-hoc commands: `POST /api/v1/projects/{project}/adhoc` with `{inventory, filter, command, credential, parallelism}` returns an execution (D-021).
 - API-9: Git-sourced resources reject `PUT`/`PATCH`/`DELETE` with `409 Conflict` and a pointer to the source repo and file (D-018).
 
+Implemented so far (milestone 2): `/me` (plus `/me/password`, `/me/revoke-sessions`, `/me/tokens`), `/users` (CRUD, `/password`, `/revoke-sessions`), `/projects` (CRUD) and `/projects/{project}/role-bindings[/{username}]`. Lists return `{items, next_cursor}`. The error envelope (API-6) is implemented. The UI has login, sign-out and the home page.
+
 Main resource groups: `projects`, `inventories`, `nodes`, `host-keys`, `credentials`, `repositories`, `jobs`, `executions`, `schedules`, `webhooks`, `workers`, `users`, `groups`, `tokens`, `role-bindings`, `audit`.
 
 ## CLI

@@ -1,0 +1,540 @@
+openapi: 3.0.3
+info:
+  title: command-control API
+  version: v1
+  description: |
+    REST API for command-control (D-015, D-031). This file is the source of truth:
+    server interfaces and the Go client are generated from it with oapi-codegen.
+
+    Authenticate with an API token (`Authorization: Bearer cmdctl_...`) or the
+    browser session cookie. Errors use one envelope (D-053):
+    `{"error": {"code": "...", "message": "...", "details": [{"field": "...", "message": "..."}]}}`.
+  license:
+    name: MIT
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+  - sessionCookie: []
+
+tags:
+  - name: me
+    description: The authenticated user
+  - name: users
+    description: User administration (admin only)
+  - name: projects
+    description: Projects and project role bindings
+
+paths:
+  /me:
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: Get the authenticated user and their project roles
+      responses:
+        "200":
+          description: The caller
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /me/password:
+    post:
+      operationId: changeMyPassword
+      tags: [me]
+      summary: Change your password
+      description: |
+        Revokes all of your other sessions. When called with a session cookie,
+        a renewed cookie is returned so the current session stays signed in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204":
+          description: Password changed
+          headers:
+            Set-Cookie:
+              description: Renewed session cookie (session-authenticated calls only)
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+  /me/revoke-sessions:
+    post:
+      operationId: revokeMySessions
+      tags: [me]
+      summary: Sign out of all browser sessions, including this one
+      description: API tokens are not affected.
+      responses:
+        "204": { description: Sessions revoked }
+        default: { $ref: "#/components/responses/Error" }
+
+  /me/tokens:
+    get:
+      operationId: listMyTokens
+      tags: [me]
+      summary: List your API tokens
+      responses:
+        "200":
+          description: Your tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APITokenList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMyToken
+      tags: [me]
+      summary: Create an API token
+      description: The token value is returned only in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAPITokenRequest" }
+      responses:
+        "201":
+          description: Token created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedAPIToken" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /me/tokens/{tokenId}:
+    parameters:
+      - { name: tokenId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteMyToken
+      tags: [me]
+      summary: Revoke one of your API tokens
+      responses:
+        "204": { description: Token revoked }
+        default: { $ref: "#/components/responses/Error" }
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List users
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of users
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserRequest" }
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get a user
+      responses:
+        "200":
+          description: The user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update a user
+      description: The last active admin can't be demoted or disabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: The updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete a user, their tokens and role bindings
+      responses:
+        "204": { description: User deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /users/{userId}/password:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setUserPassword
+      tags: [users]
+      summary: Reset a user's password
+      description: Revokes all of the user's sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetPasswordRequest" }
+      responses:
+        "204": { description: Password set }
+        default: { $ref: "#/components/responses/Error" }
+
+  /users/{userId}/revoke-sessions:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: revokeUserSessions
+      tags: [users]
+      summary: Sign a user out of all browser sessions
+      responses:
+        "204": { description: Sessions revoked }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List the projects you can see
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of projects
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Create a project (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateProjectRequest" }
+      responses:
+        "201":
+          description: Project created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Get a project
+      responses:
+        "200":
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateProject
+      tags: [projects]
+      summary: Update a project (project-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProjectRequest" }
+      responses:
+        "200":
+          description: The updated project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project and everything in it (admin only)
+      responses:
+        "204": { description: Project deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/role-bindings:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listRoleBindings
+      tags: [projects]
+      summary: List who has which role in the project
+      responses:
+        "200":
+          description: The project's role bindings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleBindingList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/role-bindings/{username}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: username, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setRoleBinding
+      tags: [projects]
+      summary: Give a user a role in the project, replacing any existing role (project-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetRoleBindingRequest" }
+      responses:
+        "200":
+          description: The role binding
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleBinding" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteRoleBinding
+      tags: [projects]
+      summary: Remove a user's role in the project (project-admin)
+      responses:
+        "204": { description: Role binding removed }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: An API token (`cmdctl_...`).
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: command_control_session
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Maximum items to return (default 100, max 500).
+      schema: { type: integer, minimum: 1, maximum: 500 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` from the previous page.
+      schema: { type: string }
+    ProjectName:
+      name: project
+      in: path
+      required: true
+      description: Project name.
+      schema: { type: string }
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code, e.g. `validation_failed`, `not_found`, `last_admin`.
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
+    Role:
+      type: string
+      enum: [project-admin, editor, operator, viewer]
+
+    User:
+      type: object
+      required: [id, username, display_name, is_admin, disabled, created_at, updated_at]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        is_admin: { type: boolean }
+        disabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_login_at: { type: string, format: date-time }
+
+    UserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/User" }
+        next_cursor:
+          type: string
+          description: Pass as `cursor` to get the next page; absent on the last page.
+
+    CreateUserRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, example: alice }
+        display_name: { type: string }
+        password: { type: string, minLength: 12, maxLength: 256 }
+        is_admin: { type: boolean, default: false }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        display_name: { type: string }
+        is_admin: { type: boolean }
+        disabled: { type: boolean }
+
+    SetPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, minLength: 12, maxLength: 256 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string }
+        new_password: { type: string, minLength: 12, maxLength: 256 }
+
+    Me:
+      type: object
+      required: [user, role_bindings]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        role_bindings:
+          type: array
+          items: { $ref: "#/components/schemas/RoleBinding" }
+
+    APIToken:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+
+    APITokenList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/APIToken" }
+
+    CreateAPITokenRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 64, example: ci }
+        expires_at:
+          type: string
+          format: date-time
+          description: Optional expiry; tokens without one never expire.
+
+    CreatedAPIToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/APIToken" }
+        secret:
+          type: string
+          description: The bearer token value. Shown only once.
+
+    Project:
+      type: object
+      required: [id, name, description, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ProjectList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Project" }
+        next_cursor: { type: string }
+
+    CreateProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: web }
+        description: { type: string }
+
+    UpdateProjectRequest:
+      type: object
+      properties:
+        description: { type: string }
+
+    RoleBinding:
+      type: object
+      required: [project, username, role, created_at]
+      properties:
+        project: { type: string }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        created_at: { type: string, format: date-time }
+
+    RoleBindingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RoleBinding" }
+
+    SetRoleBindingRequest:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/Role" }

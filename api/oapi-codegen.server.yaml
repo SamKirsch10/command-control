@@ -1,0 +1,7 @@
+# Server interfaces and types for internal/api (D-031). Regenerate: make generate
+package: apigen
+output: internal/api/gen/server.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

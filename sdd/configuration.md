@@ -20,8 +20,8 @@ Lowest to highest priority:
 
 ## Implementation status
 
-Keys join the config schema as their milestone lands, and unknown keys are rejected (CFG-4). Implemented so far (milestone 1):
-- **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `database.dsn`, `database.auto_migrate`, `log.level`, `log.format`, `metrics.listen`.
+Keys join the config schema as their milestone lands, and unknown keys are rejected (CFG-4). Implemented so far (milestones 1–2):
+- **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `database.dsn`, `database.auto_migrate`, `auth.session_key`, `auth.session_ttl` (12h), `auth.session_max_age` (168h), `auth.bootstrap_admin_password`, `log.level`, `log.format`, `metrics.listen`.
 - **Worker:** `data_dir`, `server`, `join_token_file`, `name`, `labels`, `capacity`, `log.*`, `metrics.listen` (default `:9091`, serving `/metrics`, `/healthz` and `/readyz`).
 
 The examples below show the target schema, including keys for later milestones (`grpc`, `secrets`, `logs`, `ansible`).

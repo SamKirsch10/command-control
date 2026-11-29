@@ -1,0 +1,19 @@
+{{define "title"}}Sign in · command-control{{end}}
+{{define "main-class"}}centered{{end}}
+{{define "content"}}
+<section class="card login">
+  <h1>command-control</h1>
+  <p class="muted">Sign in to continue.</p>
+  {{with .Data.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{.Data.Next}}">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+           value="{{.Data.Username}}" required {{if not .Data.Username}}autofocus{{end}}>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required
+           {{if .Data.Username}}autofocus{{end}}>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+</section>
+{{end}}

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Server is the configuration for `command-control server` and `standalone`.
@@ -20,6 +21,7 @@ type Server struct {
 	DataDir  string   `yaml:"data_dir" help:"directory for local state (SQLite database, workspaces)"`
 	HTTP     HTTP     `yaml:"http"`
 	Database Database `yaml:"database"`
+	Auth     Auth     `yaml:"auth"`
 	Log      Log      `yaml:"log"`
 	Metrics  Metrics  `yaml:"metrics"`
 }
@@ -52,6 +54,13 @@ type Database struct {
 	AutoMigrate bool   `yaml:"auto_migrate" help:"apply pending migrations on startup"`
 }
 
+type Auth struct {
+	SessionKey             string        `yaml:"session_key" secret:"true" help:"base64 key (32+ bytes) that signs session cookies (default: generated once and stored in the database)"`
+	SessionTTL             time.Duration `yaml:"session_ttl" help:"idle session lifetime; sessions in use are renewed"`
+	SessionMaxAge          time.Duration `yaml:"session_max_age" help:"absolute session lifetime after sign-in"`
+	BootstrapAdminPassword string        `yaml:"bootstrap_admin_password" secret:"true" help:"password for the initial admin user (default: generated and logged once)"`
+}
+
 type Log struct {
 	Level  string `yaml:"level" help:"log level: debug, info, warn, error"`
 	Format string `yaml:"format" help:"log format: json or text"`
@@ -68,6 +77,7 @@ func DefaultServer() Server {
 		DataDir:  "./data",
 		HTTP:     HTTP{Listen: ":8080"},
 		Database: Database{AutoMigrate: true},
+		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
 		Log:      Log{Level: "info", Format: "json"},
 	}
 }
@@ -102,8 +112,20 @@ func (s Server) Validate() error {
 	if (s.HTTP.TLS.CertFile == "") != (s.HTTP.TLS.KeyFile == "") {
 		errs = append(errs, errors.New("http.tls.cert_file and http.tls.key_file must be set together"))
 	}
+	if s.Auth.SessionTTL <= 0 {
+		errs = append(errs, errors.New("auth.session_ttl must be positive"))
+	}
+	if s.Auth.SessionMaxAge < s.Auth.SessionTTL {
+		errs = append(errs, errors.New("auth.session_max_age must be at least auth.session_ttl"))
+	}
 	errs = append(errs, s.Log.validate())
 	return errors.Join(errs...)
+}
+
+// SecureCookies reports whether cookies should carry the Secure flag: when
+// serving TLS directly, or when the public URL is HTTPS (TLS at a proxy).
+func (s Server) SecureCookies() bool {
+	return s.HTTP.TLS.CertFile != "" || strings.HasPrefix(strings.ToLower(s.HTTP.PublicURL), "https://")
 }
 
 // Validate checks the worker configuration for invalid combinations.

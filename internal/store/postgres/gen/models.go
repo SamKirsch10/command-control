@@ -5,11 +5,51 @@
 package pggen
 
 import (
+	"database/sql"
 	"time"
 )
+
+type ApiToken struct {
+	ID         string
+	UserID     string
+	Name       string
+	SecretHash string
+	ExpiresAt  sql.NullTime
+	LastUsedAt sql.NullTime
+	CreatedAt  time.Time
+}
+
+type Project struct {
+	ID          string
+	Name        string
+	Description string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type RoleBinding struct {
+	ID        string
+	ProjectID string
+	UserID    string
+	Role      string
+	CreatedAt time.Time
+}
 
 type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt time.Time
+}
+
+type User struct {
+	ID           string
+	Username     string
+	DisplayName  string
+	PasswordHash string
+	IsAdmin      bool
+	Disabled     bool
+	SessionEpoch int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	LastLoginAt  sql.NullTime
 }

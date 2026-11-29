@@ -108,6 +108,14 @@ func (q queries) PutSetting(ctx context.Context, key, value string) (store.Setti
 	return toSetting(row), nil
 }
 
+func (q queries) CreateSetting(ctx context.Context, key, value string) (store.Setting, error) {
+	row, err := q.q.CreateSetting(ctx, gen.CreateSettingParams{Key: key, Value: value, UpdatedAt: store.Now()})
+	if err != nil {
+		return store.Setting{}, mapErr(err, "create setting "+key)
+	}
+	return toSetting(row), nil
+}
+
 func (q queries) DeleteSetting(ctx context.Context, key string) error {
 	n, err := q.q.DeleteSetting(ctx, key)
 	if err != nil {

@@ -20,8 +20,15 @@ const (
 	DialectPostgres Dialect = "postgres"
 )
 
-// ErrNotFound is returned when a requested record does not exist.
-var ErrNotFound = errors.New("not found")
+var (
+	// ErrNotFound is returned when a requested record does not exist.
+	ErrNotFound = errors.New("not found")
+	// ErrConflict is returned when a write violates a uniqueness or reference constraint.
+	ErrConflict = errors.New("conflict")
+)
+
+// MaxPageSize caps Page.Limit.
+const MaxPageSize = 500
 
 // Setting is a runtime setting stored in the database (CFG-6). Value is an
 // opaque string; callers encode structured values as JSON.
@@ -34,9 +41,20 @@ type Setting struct {
 // Queries is the data access surface, usable both directly and inside a
 // transaction (see Store.WithTx).
 type Queries interface {
+	SettingQueries
+	UserQueries
+	APITokenQueries
+	ProjectQueries
+	RoleBindingQueries
+}
+
+// SettingQueries manages runtime settings.
+type SettingQueries interface {
 	GetSetting(ctx context.Context, key string) (Setting, error)
 	ListSettings(ctx context.Context) ([]Setting, error)
 	PutSetting(ctx context.Context, key, value string) (Setting, error)
+	// CreateSetting inserts a setting, failing with ErrConflict if it exists.
+	CreateSetting(ctx context.Context, key, value string) (Setting, error)
 	DeleteSetting(ctx context.Context, key string) error
 }
 
@@ -86,4 +104,16 @@ func RunInTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
+}
+
+// NormalizeLimit applies the default (100) and MaxPageSize to a page limit.
+func NormalizeLimit(n int) int {
+	switch {
+	case n <= 0:
+		return 100
+	case n > MaxPageSize:
+		return MaxPageSize
+	default:
+		return n
+	}
 }

@@ -1,6 +1,7 @@
 // Package server wires up `command-control server`: the store, migrations,
-// and the HTTP listener(s). Later milestones add the API, UI, scheduler,
-// dispatcher and worker gateway here (sdd/architecture.md).
+// authentication, the REST API, the web UI and the HTTP listener(s). Later
+// milestones add the scheduler, dispatcher and worker gateway here
+// (sdd/architecture.md).
 package server
 
 import (
@@ -10,15 +11,20 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/samkirsch10/command-control/internal/api"
+	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/obs"
+	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/opener"
+	"github.com/samkirsch10/command-control/internal/ui"
 )
 
 // Server is a running server process.
@@ -63,7 +69,13 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 		return nil
 	})
 
+	app, err := s.appHandler(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	mux := http.NewServeMux()
+	mux.Handle("/", app)
 	mux.Handle("GET /healthz", s.health.LiveHandler())
 	mux.Handle("GET /readyz", s.health.ReadyHandler())
 	if cfg.Metrics.Listen == "" {
@@ -81,6 +93,75 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 		return nil, fmt.Errorf("listen http.listen %s: %w", cfg.HTTP.Listen, err)
 	}
 	return s, nil
+}
+
+// appHandler builds the authenticated application: REST API under /api/ and
+// the web UI everywhere else.
+func (s *Server) appHandler(ctx context.Context) (http.Handler, error) {
+	key, err := auth.LoadSessionKey(ctx, s.store, s.cfg.Auth.SessionKey)
+	if err != nil {
+		return nil, err
+	}
+	authn, err := auth.New(s.store, auth.Options{
+		SessionKey:    key,
+		SessionTTL:    s.cfg.Auth.SessionTTL,
+		SessionMaxAge: s.cfg.Auth.SessionMaxAge,
+		SecureCookies: s.cfg.SecureCookies(),
+		Logger:        s.logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.bootstrapAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	svc := service.New(s.store, s.logger)
+	apiHandler, err := api.Handler(svc, authn, s.logger)
+	if err != nil {
+		return nil, err
+	}
+	web, err := ui.New(svc, authn, s.logger, s.cfg.HTTP.PublicURL)
+	if err != nil {
+		return nil, err
+	}
+	app := http.NewServeMux()
+	app.Handle("/api/", apiHandler)
+	app.Handle("/", web.Handler())
+
+	// Reject cross-origin state-changing browser requests (CSRF, SEC-A4).
+	// Non-browser clients (CLI, curl) send no Origin/Sec-Fetch-Site and pass.
+	csrf := http.NewCrossOriginProtection()
+	if s.cfg.HTTP.PublicURL != "" {
+		if err := csrf.AddTrustedOrigin(strings.TrimRight(s.cfg.HTTP.PublicURL, "/")); err != nil {
+			return nil, fmt.Errorf("http.public_url: %w", err)
+		}
+	}
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, api.BasePath+"/") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":"cross_origin_rejected","message":"cross-origin request rejected"}}` + "\n"))
+			return
+		}
+		http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+	}))
+	return csrf.Handler(authn.Middleware(app)), nil
+}
+
+// bootstrapAdmin creates the initial admin on first start (D-057).
+func (s *Server) bootstrapAdmin(ctx context.Context) error {
+	generated, created, err := auth.BootstrapAdmin(ctx, s.store, s.cfg.Auth.BootstrapAdminPassword)
+	switch {
+	case err != nil:
+		return fmt.Errorf("create initial admin: %w", err)
+	case created && generated != "":
+		s.logger.Warn("created the initial admin user; sign in and change this password, it will not be shown again",
+			"username", auth.BootstrapAdminUsername, "password", generated)
+	case created:
+		s.logger.Info("created the initial admin user from auth.bootstrap_admin_password", "username", auth.BootstrapAdminUsername)
+	}
+	return nil
 }
 
 func (s *Server) prepareSchema(ctx context.Context) error {

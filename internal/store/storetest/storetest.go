@@ -23,6 +23,10 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Settings", testSettings},
 		{"WithTxCommit", testWithTxCommit},
 		{"WithTxRollback", testWithTxRollback},
+		{"Users", testUsers},
+		{"APITokens", testAPITokens},
+		{"Projects", testProjects},
+		{"RoleBindings", testRoleBindings},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,6 +126,19 @@ func testSettings(t *testing.T, s store.Store) {
 	}
 	if len(list) != 2 || list[0].Key != "a.unicode" || list[0].Value != unicode || list[1].Key != "ui.theme" {
 		t.Fatalf("ListSettings = %+v", list)
+	}
+
+	created, err := s.CreateSetting(ctx, "b.created", "v1")
+	if err != nil || created.Value != "v1" {
+		t.Fatalf("CreateSetting = %+v, %v", created, err)
+	}
+	_, err = s.CreateSetting(ctx, "b.created", "v2")
+	wantErr(t, err, store.ErrConflict, "CreateSetting existing key")
+	if got, _ := s.GetSetting(ctx, "b.created"); got.Value != "v1" {
+		t.Fatalf("CreateSetting overwrote existing value: %q", got.Value)
+	}
+	if err := s.DeleteSetting(ctx, "b.created"); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := s.DeleteSetting(ctx, "ui.theme"); err != nil {

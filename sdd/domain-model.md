@@ -75,8 +75,17 @@ A registered worker process.
 ### JoinToken
 - `id`, hashed `secret`, `uses_remaining`, `expires_at`, `pinned_labels{}`, `created_by`.
 
-### User, Group, ApiToken, RoleBinding
-See [security.md](security.md).
+### User
+- `id`, `username` (lowercase, unique), `display_name`, `password_hash` (argon2id PHC; empty means password login is disabled), `is_admin`, `disabled`, `session_epoch`, `created_at`, `updated_at`, `last_login_at`.
+
+### ApiToken
+- `id` (ULID, embedded in the token string), `user_id`, `name` (unique per user), `secret_hash` (SHA-256), `expires_at`, `last_used_at`, `created_at`. Deleted with its user.
+
+### RoleBinding
+- `id`, `project_id`, `user_id`, `role` (`project-admin` | `editor` | `operator` | `viewer`), `created_at`. At most one per user per project. Deleted with its project or user.
+
+### Group
+Not built yet (D-061). See [security.md](security.md).
 
 ### AuditEvent
 `actor`, `action`, `resource`, `project`, `timestamp`, `source_ip`, `details`.
