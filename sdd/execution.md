@@ -10,13 +10,13 @@ queued ──> dispatched ──> running ──> succeeded
    │            │            ├──────> timed_out
    │            │            ├──────> canceled
    │            └─ lease expired ──> queued (re-dispatch)
-   │                         └─ worker lost ──> lost  (proposed: no auto-retry once running)
+   │                         └─ worker lost ──> lost  (auto-retry only if the job opts in, D-037)
    └─ cancel ──> canceled
 ```
 
 - EXE-1: State transitions MUST be persisted atomically, and only the forward transitions shown above are allowed.
 - EXE-2: An execution that a worker has accepted but not started MAY be re-dispatched when its lease expires.
-- EXE-3: An execution that was `running` when its worker disappeared MUST be marked `lost` and not re-run automatically, because steps may not be idempotent *(proposed)*.
+- EXE-3: An execution that was `running` when its worker disappeared (heartbeat timeout) MUST be marked `lost`. It is retried automatically only when the job opts in with `idempotent: true` and `retry_lost` (D-037). See [jobs.md](jobs.md#lost-execution-retry-d-037).
 - EXE-4: Cancellation MUST reach the worker within a few seconds. The worker sends SIGTERM to remote and local processes, then SIGKILL after a grace period.
 - EXE-5: Timeouts (per step and per job) MUST be enforced on the worker and double-checked by the server.
 
@@ -28,7 +28,9 @@ queued ──> dispatched ──> running ──> succeeded
   3. The worker has free capacity.
 - Among eligible workers, pick the least-loaded *(proposed)*.
 - If no worker is eligible, the execution stays `queued`, and the UI shows why ("no worker with label zone=dmz").
-- Queue ordering is FIFO per priority. Priority is open (Q-008).
+- Queue ordering is global FIFO. There are no priority levels in v1 (D-033).
+- Concurrency limits (D-033): an execution is only eligible for dispatch while its project's `max_concurrent` and its job's `max_concurrent` (both optional, unlimited by default) aren't reached. Executions held back by a limit stay `queued`, and the UI shows the reason ("project limit 5/5 reached"). They don't block unrelated executions behind them.
+- System executions (inventory sync) don't count toward project limits *(proposed)*.
 
 ## Worker protocol (gRPC, D-013)
 
@@ -36,16 +38,43 @@ The worker always initiates the connection to the server, using mTLS.
 
 | RPC | Direction | Purpose |
 |-----|-----------|---------|
+| `Enroll` | W→S | One-time: join token + CSR → signed client certificate (D-040). Plain TLS, server verified via the CA fingerprint |
+| `RenewCertificate` | W→S | New CSR → fresh certificate, over the existing mTLS session |
 | `Register` | W→S | Announce name, labels, capabilities, capacity, version. Returns a worker ID |
 | `Session` (bidi stream) | W↔S | Heartbeats, lease offers, accept/reject, cancel signals |
 | `GetExecutionPlan` | W→S | Fetch the job snapshot, the resolved node list and credential material for a leased execution |
 | `StreamLogs` (client stream) | W→S | Ordered log chunks `{seq, ts, step, node, stream(stdout/stderr/system), data}` |
 | `ReportResult` | W→S | Step and node results and the final status |
 
-- Workers enroll with a one-time **join token**, which is exchanged for a client certificate *(proposed)*. The server acts as the CA, or the operator brings their own.
+- Worker identity (D-040). See [Worker enrollment](#worker-enrollment-d-040).
 - Secrets are sent only for the leased execution, held in memory, and written to the per-execution workspace with mode `0600` when a tool needs a file. The workspace is wiped on completion.
 - Log delivery is at least once with sequence numbers. The server de-duplicates.
 - If the connection is lost mid-execution, the worker keeps running, buffers logs to local disk up to a limit, and resumes streaming after it reconnects *(proposed)*.
+
+## Worker enrollment (D-040)
+
+1. An admin creates a **join token** in the UI or with `command-control worker token create [--uses N] [--ttl 1h] [--labels zone=dmz]`. The token is shown once and stored hashed. It is short-lived (default TTL 1h *(proposed)*), single-use by default, or multi-use for autoscaling groups.
+2. On first start the worker generates a key pair locally and calls `Enroll(join_token, CSR)` over TLS. It verifies the server through the CA fingerprint embedded in the token (`<secret>.<ca-sha256>`, in the style of k3s and kubeadm), so it isn't trust-on-first-use.
+3. The server validates the token and issues a client certificate signed by its **built-in CA**, with the worker ID in the subject. The worker stores its key and certificate in `data_dir`. The private key never leaves the worker.
+4. All further connections use mTLS with that certificate. Labels pinned in the token can't be overridden by the worker *(proposed)*.
+5. **Renewal:** certificates are short-lived (default 30 days *(proposed)*), and the worker renews automatically over its existing mTLS session at 2/3 of the lifetime.
+6. **Revocation:** an admin revokes a worker in the UI. The server rejects its certificate serial immediately (a deny list checked on every connection), and the worker's active session is closed. Its running executions become `lost`.
+7. **Built-in CA:** generated on first server start. The CA key is stored **encrypted with the master key in the DB**, so all server replicas share it *(proposed)*. File-based `grpc.ca.cert_file`/`key_file` overrides it. Bring-your-own-PKI is not in v1.
+
+## Executor interface
+
+Node-scoped steps run through an `Executor` interface, so Windows (D-035) and possibly agent executors can be added in v2 without touching the runner. The node's `transport` attribute (`ssh` default, later `winrm`) selects the executor, and the step's `shell` (`sh` default, later `powershell`) selects the command wrapping, quoting rules (D-025 needs a PowerShell variant) and script upload method.
+
+```go
+type Executor interface {
+    Connect(ctx context.Context, node Node, cred Credential, hk HostKeyPolicy) (Session, error)
+}
+type Session interface {
+    Run(ctx context.Context, cmd Command, out OutputSink) (exitCode int, err error)
+    Upload(ctx context.Context, path string, r io.Reader, mode fs.FileMode) error
+    Close() error
+}
+```
 
 ## SSH executor
 
@@ -67,7 +96,7 @@ The worker always initiates the connection to the server, using mTLS.
 
 - **Runtime selection (D-028):** an Ansible step's `runtime` is `auto` (default) | `host` | `container`.
   - `auto` uses the host's `ansible-playbook` if the worker has `ansible-host`. Otherwise it uses a container with the step's `image`, or, if none is set, the **default execution environment** image.
-  - The default EE image is published by the project and versioned with the release, for example `<registry>/command-control-ee:<version>` (registry TBD). It contains `ansible-core` plus a small set of common collections (`ansible.posix`, `community.general`) *(proposed)*. The worker config can override it.
+  - The default EE image is published by the project and versioned with the release, for example `ghcr.io/samkirsch10/command-control-ee:<version>` (D-039). It contains `ansible-core` plus a small set of common collections (`ansible.posix`, `community.general`) *(proposed)*. The worker config can override it.
   - A worker with neither Ansible on PATH nor a container runtime does **not** advertise Ansible capabilities. The UI explains why queued Ansible work isn't being picked up ("no worker can run Ansible: install ansible-core or podman/docker").
   - This applies in every mode. In standalone mode it means Ansible works out of the box on any machine with podman or docker.
 - **Host runtime:** `ansible-playbook` from the worker's PATH, run in the execution workspace.

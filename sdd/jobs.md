@@ -62,6 +62,21 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 What happens when a job is triggered while a previous execution is still running:
 `allow` (default) | `skip` | `queue` *(proposed)*.
 
+- `max_concurrent` (job-level, optional): the maximum number of executions of this job running at once, with any extra waiting in the queue. Projects have the same setting (D-033). `concurrency: queue` is equivalent to `max_concurrent: 1`, and `skip` drops the new trigger instead of queueing it.
+
+## Lost-execution retry (D-037)
+
+```yaml
+spec:
+  idempotent: true
+  retry_lost:
+    attempts: 2       # re-queue up to 2 times if the worker dies mid-run
+```
+
+- RTY-1: Default: no automatic retry. A `lost` execution stays `lost`, and the UI offers a manual "retry" button (`trigger: retry`).
+- RTY-2: `retry_lost` is only accepted when `idempotent: true` is also set, as an explicit acknowledgement.
+- RTY-3: The retry is a **new** execution with `retry_of: <lost-id>`, the same options and the same job snapshot. It is preferably dispatched to a different worker *(proposed)*.
+
 ## Templating (D-017)
 
 Commands, script arguments, Ansible extra-vars and chained-job option mappings can reference values using Rundeck-style `${namespace.path}` substitution. It is plain substitution with no logic, loops or functions.

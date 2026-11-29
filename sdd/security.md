@@ -64,7 +64,7 @@ v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x 
 ## Transport
 
 - HTTPS for the UI and API (built-in TLS, or terminated at a reverse proxy).
-- mTLS for worker gRPC (D-013).
+- mTLS for worker gRPC (D-013). Worker identities come from join-token enrollment against the server's built-in CA, with auto-renewal and revocation (D-040, see [execution.md](execution.md#worker-enrollment-d-040)).
 
 ## Audit
 

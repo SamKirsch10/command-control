@@ -36,6 +36,14 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-030 | Configuration | YAML < env < flags, `_FILE` secrets | Decided |
 | D-031 | API design | Spec-first OpenAPI with oapi-codegen | Decided |
 | D-032 | Tenancy | Projects only, local and OIDC groups | Decided |
+| D-033 | Queue fairness | Per-project and per-job `max_concurrent`, no priorities | Decided |
+| D-034 | HA live tailing | Postgres LISTEN/NOTIFY as hints, reads from LogStore | Decided |
+| D-035 | Windows targets | v2: OpenSSH + PowerShell and native WinRM | Decided |
+| D-036 | Ansible versions | Upstream-maintained ansible-core versions | Decided |
+| D-037 | Lost executions | Retry opt-in per job (`idempotent` + `retry_lost`) | Decided |
+| D-038 | Job editor | Forms plus a YAML tab | Decided |
+| D-039 | Hosting | `github.com/samkirsch10/command-control`, GHCR images | Decided |
+| D-040 | Worker enrollment | Join token, then a certificate from the server's built-in CA | Decided |
 
 ---
 
@@ -43,7 +51,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Workers connect to target nodes over SSH. Nothing is installed on targets.
 - **Alternatives:** a Go agent on each node (pull model); a pluggable executor offering both.
 - **Rationale:** This matches how Ansible already works and keeps onboarding at zero effort. Firewall and NAT cases are handled by placing workers in the network zones that need them (see D-013).
-- **Note:** The executor should still sit behind a Go interface, so an agent or WinRM executor can be added later without redesign.
+- **Note:** The executor should still sit behind a Go interface, so an agent or WinRM executor can be added later without redesign. WinRM is now planned for v2 (D-035).
 
 ## D-002: One binary, multiple run modes
 - **Decision:** A single `command-control` binary with the subcommands `server`, `worker` and `standalone` (server plus embedded worker), plus CLI client subcommands.
@@ -186,3 +194,35 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 ## D-032: Projects are the only tenancy level (resolves Q-015)
 - **Decision:** No organizations in v1. RBAC is bound per project to users or groups, where groups are either local (managed in the UI) or OIDC (synced from claims).
 - **Alternatives:** first-class local teams only; organizations from the start.
+
+## D-033: Concurrency limits, no priorities (resolves Q-008)
+- **Decision:** A global FIFO queue with optional `max_concurrent` per project and per job. Executions held back by a limit wait without blocking others.
+- **Alternatives:** priorities plus quotas; neither.
+- **Rationale:** Prevents one project from starving others without a priority scheduler. Priorities can be layered on later.
+
+## D-034: Postgres LISTEN/NOTIFY for HA live tailing (resolves Q-011)
+- **Decision:** The server that ingests logs persists them, then sends a NOTIFY with `<exec-id>:<seq>`. Servers holding SSE viewers read new chunks from the LogStore. A slow fallback poll covers missed notifications. The same mechanism carries execution status events.
+- **Alternatives:** owner routing; pure polling.
+- **Consequences:** The LogStore must expose unfinalized chunks to readers on every server, which affects the S3 backend design.
+
+## D-035: Windows targets in v2, both OpenSSH and WinRM (resolves Q-013)
+- **Decision:** Out of scope for v1, apart from Ansible steps using winrm/psrp. v2 adds `shell: powershell` over OpenSSH and a native WinRM executor.
+- **Consequences:** v1 must define the `Executor`/`Session` interface and a node `transport` attribute up front. The quoting rules (D-025) need a PowerShell variant in v2.
+
+## D-036: Support upstream-maintained ansible-core versions (resolves Q-014)
+- **Decision:** Support the ansible-core versions upstream maintains. CI tests the oldest and newest, and the default EE ships the newest. A version is dropped in the next minor release after upstream end of life.
+
+## D-037: Opt-in retry for lost executions (resolves Q-017)
+- **Decision:** No automatic retry by default. Jobs that set `idempotent: true` plus `retry_lost.attempts` are re-queued as a new execution with `retry_of` set. A manual retry is always available.
+
+## D-038: Forms plus a YAML tab (resolves Q-018)
+- **Decision:** The local job editor has a forms tab and a YAML tab (CodeMirror 6, vendored pre-built), sharing one validation path. Unknown fields are rejected.
+- **Alternatives:** forms only; YAML only.
+
+## D-039: Hosting (resolves Q-023)
+- **Decision:** Go module and repo `github.com/samkirsch10/command-control`. Images `ghcr.io/samkirsch10/command-control` and `ghcr.io/samkirsch10/command-control-ee`.
+
+## D-040: Join-token enrollment with a built-in CA
+- **Decision:** Admins create short-lived, single- or multi-use join tokens that embed the CA fingerprint. Workers send a CSR with the token and receive a short-lived client certificate from the server's built-in CA, which auto-renews and can be revoked in the UI. The CA key is stored encrypted in the DB so HA replicas share it. Bring-your-own PKI is not in v1.
+- **Alternatives:** bring your own PKI; both.
+- **See:** [execution.md](execution.md#worker-enrollment-d-040).

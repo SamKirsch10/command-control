@@ -24,5 +24,6 @@ The milestones are ordered so that each one is usable on its own *(proposed)*.
 - DAG workflows: fan-out and join, success and failure edges, workflow-level options (D-009).
 - Custom dynamic inventory scripts. (Ansible inventory plugins moved into v1, D-029.)
 - Approvals (a manual gate step).
-- Possibly an agent or WinRM executor behind the executor interface.
+- Windows targets (D-035): `shell: powershell` steps over OpenSSH, and a native WinRM executor (NTLM/Kerberos/certificate auth) behind the executor interface.
+- Possibly an agent executor behind the same interface.
 - Organizations / multi-tenancy above projects (D-032 keeps v1 to projects only).

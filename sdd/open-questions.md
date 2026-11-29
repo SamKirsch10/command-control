@@ -4,15 +4,25 @@ Answered questions move into [decisions.md](decisions.md) as a new `D-` entry, a
 
 ## Open
 
-| ID | Area | Question | Notes / candidates |
-|----|------|----------|--------------------|
-| Q-008 | Dispatch | Execution priorities and per-project quotas? | |
-| Q-011 | Logs | Live tailing across multiple server replicas? | Owner routing, PG LISTEN/NOTIFY, polling |
-| Q-013 | Targets | Windows targets (WinRM / SSH on Windows) ever in scope? | |
-| Q-014 | Ansible | Supported ansible-core version range? | Also affects `ansible-inventory --list` output parsing and the default EE image contents |
-| Q-017 | Execution | Should `lost` executions be auto-retried for jobs marked idempotent? | |
-| Q-018 | UI | Is there a YAML editor in the UI for local jobs, or forms only? | |
-| Q-023 | Project | Go module path and image registry? | For example `github.com/<owner>/command-control`, `ghcr.io/<owner>/command-control-ee`. Needed for the default EE (D-028) |
+All questions raised so far have been answered. New questions get the next ID (`Q-024` onward).
+
+## Review backlog: proposed defaults
+
+These defaults were drafted while writing the spec (marked *(proposed)* inline) and haven't been confirmed. They're grouped by theme for review.
+
+| ID | Theme | What to confirm | Where |
+|----|-------|-----------------|-------|
+| R-01 | RBAC | The five roles (`admin`, `project-admin`, `editor`, `operator`, `viewer`), their permission matrix, `adhoc:run` excluded from operator, plugin inventories requiring project-admin | [security.md](security.md#authorization-rbac) |
+| R-02 | Execution model | `strategy.order` (step-first / node-first), `node_failure`, the concurrency policy `allow/skip/queue`, the least-loaded worker choice | [jobs.md](jobs.md#targeting-and-strategy), [execution.md](execution.md#dispatch) |
+| R-03 | Job format | YAML shape (`apiVersion`/`kind`/`metadata`/`spec`), step types `job` (sub-job) and `local-command`, the option type set, job versioning and history | [jobs.md](jobs.md) |
+| R-04 | Node filters | Filter expression syntax (`tags:web && env=prod`) | [inventory.md](inventory.md#node-filters) |
+| R-05 | Credentials | Credential type list, become/sudo handling, typed cloud credentials | [security.md](security.md#credential-types-proposed) |
+| R-06 | Scheduling | Misfire policy, schedules defined in Git, re-run semantics | [triggers.md](triggers.md) |
+| R-07 | Git sync | `.command-control/` discovery directory, the detach flow, push-webhook sync | [git-sync.md](git-sync.md) |
+| R-08 | Worker resilience | Log buffering while disconnected, certificate lifetimes (30d) and token TTL (1h), CA key in DB | [execution.md](execution.md#worker-enrollment-d-040) |
+| R-09 | CLI and API | CLI contexts file, `command-control apply`, RFC 9457 errors, `/api/docs` | [interfaces.md](interfaces.md) |
+| R-10 | Performance | Latency and throughput targets | [non-functional.md](non-functional.md#performance-proposed) |
+| R-11 | Layout | Go package layout | [architecture.md](architecture.md#package-layout-proposed) |
 
 ## Resolved
 
@@ -34,3 +44,10 @@ Answered questions move into [decisions.md](decisions.md) as a new `D-` entry, a
 | ~~Q-020~~ | Chained job data | [D-026](decisions.md#d-026-declared-job-outputs-resolves-q-020): declared job outputs |
 | ~~Q-021~~ | Inventory plugins | [D-029](decisions.md#d-029-ansible-inventory-plugins-in-v1-resolves-q-021): opt-in `ansible-plugin` kind |
 | ~~Q-022~~ | Ansible source | [D-028](decisions.md#d-028-ansible-runtime-auto-and-a-default-ee-resolves-q-022): `auto`, host then default EE |
+| ~~Q-008~~ | Priorities and quotas | [D-033](decisions.md#d-033-concurrency-limits-no-priorities-resolves-q-008): `max_concurrent` per project and per job |
+| ~~Q-011~~ | HA live tailing | [D-034](decisions.md#d-034-postgres-listennotify-for-ha-live-tailing-resolves-q-011): LISTEN/NOTIFY |
+| ~~Q-013~~ | Windows targets | [D-035](decisions.md#d-035-windows-targets-in-v2-both-openssh-and-winrm-resolves-q-013): v2, OpenSSH and WinRM |
+| ~~Q-014~~ | Ansible versions | [D-036](decisions.md#d-036-support-upstream-maintained-ansible-core-versions-resolves-q-014): upstream-maintained |
+| ~~Q-017~~ | Lost retry | [D-037](decisions.md#d-037-opt-in-retry-for-lost-executions-resolves-q-017): opt-in per job |
+| ~~Q-018~~ | Job editor | [D-038](decisions.md#d-038-forms-plus-a-yaml-tab-resolves-q-018): forms plus YAML tab |
+| ~~Q-023~~ | Hosting | [D-039](decisions.md#d-039-hosting-resolves-q-023): GitHub + GHCR under `samkirsch10` |

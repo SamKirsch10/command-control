@@ -6,6 +6,8 @@ It lets users run Ansible and any script across remote servers. It has a web UI 
 - **Language:** Go
 - **Binary:** `command-control`
 - **License:** MIT
+- **Module / repo:** `github.com/samkirsch10/command-control`
+- **Images:** `ghcr.io/samkirsch10/command-control`, `ghcr.io/samkirsch10/command-control-ee`
 - **Inspiration:** [Rundeck](https://www.rundeck.com/) (projects, nodes, multi-step jobs over SSH) and [AWX](https://github.com/ansible/awx) (Ansible-centric job templates, execution environments, Git-backed projects).
 
 ## Goals

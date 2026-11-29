@@ -13,7 +13,7 @@ Project ─┬─ Inventory ── Node
          ├─ Execution ── StepResult[], NodeResult[], LogStream
          └─ RoleBinding ──> User | Group
 
-Global: User, Group (local or OIDC), ApiToken, Worker, AuditEvent, Settings
+Global: User, Group (local or OIDC), ApiToken, Worker, JoinToken, AuditEvent, Settings
 ```
 
 ## Entities
@@ -63,14 +63,17 @@ An inbound HTTP trigger bound to a job, with auth settings and a payload-to-opti
 
 ### Execution
 One run of a job. It is immutable once finished.
-- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry`), `triggered_by` (user, token, schedule or parent execution), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
+- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry`), `triggered_by` (user, token, schedule or parent execution), `retry_of` (the lost or failed execution this retries, if any), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
 
 ### StepResult / NodeResult
 The status, timing, exit code and captured outputs (D-022) for each step on each node. These power the per-node result grid in the UI.
 
 ### Worker
 A registered worker process.
-- `id`, `name`, `labels{}` (for example `zone=dmz`), `capabilities` (`ssh`, `ansible-host`, `ansible-container`, container runtime), `capacity` (max concurrent executions), `version`, `last_heartbeat`, `status`.
+- `id`, `name`, `labels{}` (for example `zone=dmz`), `capabilities` (`ssh`, `ansible-host`, `ansible-container`, container runtime), `capacity` (max concurrent executions), `version`, `last_heartbeat`, `status` (`online` | `offline` | `draining` | `revoked`), `cert_serial`, `cert_expires_at`, `enrolled_via` (join token id).
+
+### JoinToken
+- `id`, hashed `secret`, `uses_remaining`, `expires_at`, `pinned_labels{}`, `created_by`.
 
 ### User, Group, ApiToken, RoleBinding
 See [security.md](security.md).

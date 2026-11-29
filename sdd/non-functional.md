@@ -28,14 +28,14 @@
 ## Operability
 
 - A single static binary for linux/amd64, linux/arm64 and darwin/arm64. No cgo.
-- An official container image.
+- Official container images (D-039): `ghcr.io/samkirsch10/command-control:<version>` (server/worker/standalone) and `ghcr.io/samkirsch10/command-control-ee:<version>` (default Ansible execution environment).
 - Configuration via a YAML file, overridable by environment variables (`COMMAND_CONTROL_*`) and flags (D-030, see [configuration.md](configuration.md)).
 - Zero-config start: `command-control standalone` works with no flags (SQLite and filesystem logs in `./data`, with a generated admin password printed once).
 
 ## Compatibility
 
-- Target OS for nodes: anything with SSH and a POSIX shell. Windows targets are out of scope for v1 (Q-013).
-- Ansible: a supported range is to be defined (Q-014).
+- Target OS for nodes: anything with SSH and a POSIX shell. Windows targets are out of scope for v1. Windows is planned for v2 through both OpenSSH + PowerShell and a native WinRM executor (D-035). Windows hosts can already be managed in v1 through Ansible steps (`ansible_connection: winrm`/`psrp`).
+- Ansible (D-036): the ansible-core versions upstream currently maintains, typically the latest three minor releases. CI runs the Ansible integration tests against the oldest and the newest in that window. The default EE image ships the newest. When upstream ends support for a version, it is dropped in the next minor release of command-control, with a release-note warning. A worker reports its host `ansible-core` version, and the UI warns when it is unsupported.
 
 ## Quality
 

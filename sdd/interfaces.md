@@ -46,7 +46,7 @@ Go `html/template` plus htmx, with SSE for live updates and assets embedded thro
 Core screens for v1:
 1. **Dashboard:** running and queued executions, recent failures, worker health.
 2. **Projects:** the list, and a project home page.
-3. **Jobs:** list, detail, run form (generated from options), edit form for local jobs, YAML view. Git-sourced jobs are read-only with a "view in repo" link and a "sync now" button (D-018).
+3. **Jobs:** list, detail, run form (generated from options), and the editor for local jobs: **forms plus a YAML tab** (D-038). Both tabs edit the same definition and pass through the same validation. Switching tabs round-trips the data, and unknown YAML fields are a validation error, never silently dropped. The YAML tab uses a lightweight code editor (CodeMirror 6, vendored as a pre-built static asset under `internal/ui/static/` with no Node build step) with syntax highlighting and inline validation errors. Git-sourced jobs are read-only with a "view in repo" link and a "sync now" button (D-018).
 4. **Execution view:** live log with node and step filters, a per-node by per-step status grid, a captured-outputs panel (D-022), cancel and re-run buttons, metadata.
 4a. **Run command (ad-hoc):** pick an inventory, filter (with live node preview), credential and command. Recent ad-hoc commands are offered for re-use (D-021).
 5. **Executions history:** filterable by job, status, trigger and user.

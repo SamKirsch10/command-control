@@ -51,7 +51,13 @@ type LogStore interface {
 | `s3` | HA and multi-server. Chunks are buffered and uploaded as objects at finalize, with an S3-compatible API (MinIO etc.) |
 
 - STO-L1: While an execution is running, the server keeps a ring buffer of recent output in memory and fans it out to SSE subscribers. Late joiners read the persisted output first, then switch to live.
-- STO-L2: In multi-server setups, live tailing must work no matter which server the worker is streaming to. The mechanism is open (Q-011): route workers and viewers to an owner server, use Postgres LISTEN/NOTIFY, or poll.
+- STO-L2: In multi-server setups, live tailing must work no matter which server the worker is streaming to. This uses **Postgres LISTEN/NOTIFY** (D-034):
+  - The server receiving a worker's log stream persists each chunk batch to the `LogStore`, then runs `NOTIFY exec_logs, '<exec-id>:<last-seq>'` (one shared channel with the execution ID in the payload, to avoid unbounded channel names *(proposed)*).
+  - Every server `LISTEN`s once. When a notification arrives for an execution it has SSE subscribers for, it reads chunks after the subscriber's cursor from the `LogStore` and pushes them out.
+  - Notifications are hints, not data. A missed notification only delays output, because a fallback poll every 2 s *(proposed)* catches up.
+  - Status changes (started, finished, step results) use the same mechanism on an `exec_events` channel, which keeps UI status badges live too.
+  - For live tailing in HA, the `LogStore` must make appended chunks readable before finalization. The S3 backend therefore keeps unfinalized chunks in the DB (or a staging prefix) until `Finalize` uploads the compacted object *(proposed)*.
+  - With SQLite (single server) this reduces to in-process fan-out.
 - STO-L3: The chunk format carries `{seq, ts, step, node, stream, data}` so the UI can filter by node and step.
 - STO-L4: Retention policy: delete execution logs and records older than N days or beyond N executions per job (configurable).
 - STO-L5: Output can be downloaded as plain text.
