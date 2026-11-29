@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: command_control
+          POSTGRES_PASSWORD: command_control
+          POSTGRES_DB: command_control_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U command_control"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COMMAND_CONTROL_TEST_POSTGRES_DSN: postgres://command_control:command_control@localhost:5432/command_control_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: make fmt-check
+      - name: go vet
+        run: make vet
+      - name: generated code is up to date
+        run: make check-generated
+      - name: test (SQLite + Postgres)
+        run: go test -race -count=1 ./...
+      - name: build
+        run: make build

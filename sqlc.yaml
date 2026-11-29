@@ -1,0 +1,20 @@
+# sqlc generates type-safe Go from the hand-written SQL in each dialect's
+# queries/ directory, using its migrations/ directory as the schema (D-019).
+# Regenerate with `make generate`. The output in gen/ is committed.
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/store/sqlite/migrations
+    queries: internal/store/sqlite/queries
+    gen:
+      go:
+        package: sqlitegen
+        out: internal/store/sqlite/gen
+  - engine: postgresql
+    schema: internal/store/postgres/migrations
+    queries: internal/store/postgres/queries
+    gen:
+      go:
+        package: pggen
+        out: internal/store/postgres/gen
+        sql_package: database/sql

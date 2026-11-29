@@ -1,0 +1,19 @@
+# Build output
+/bin/
+/dist/
+
+# Local runtime data (standalone default data_dir)
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Local secrets and test settings
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

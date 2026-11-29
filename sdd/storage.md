@@ -29,7 +29,10 @@
   ```
 - STO-8: The rest of the code depends only on the `Store` interface and domain types, never on sqlc-generated types.
 - STO-9: Migrations use **goose**, embedded through `go:embed`, with one migration directory per dialect. Migration numbers are kept in lockstep across dialects (the same version means the same logical schema) *(proposed)*, and CI checks this.
-- STO-10: Transactions are exposed as `Store.WithTx(ctx, func(Store) error)`.
+- STO-10: Transactions are exposed as `Store.WithTx(ctx, func(Queries) error)`. `Queries` is the data-access subset of `Store`, so schema and connection methods (`Migrate`, `Close`) can't be called inside a transaction.
+- STO-13: SQLite opens with WAL, `busy_timeout=5000`, `foreign_keys=ON`, `synchronous=NORMAL`, and `BEGIN IMMEDIATE` transactions, so concurrent writers wait instead of failing with `SQLITE_BUSY`. The database file is created with mode `0600`. SQLite timestamps are fixed-width UTC text (`YYYY-MM-DDTHH:MM:SS.ffffffZ`), and both backends store microsecond precision.
+- STO-14: With Postgres, goose takes an advisory lock while migrating, so concurrently starting replicas apply migrations one at a time. Waiters retry every second for up to 5 minutes.
+- STO-15: With `database.auto_migrate: false`, a server refuses to start while migrations are pending. `/readyz` reports `migrations` as a check.
 - STO-11: SQLite driver: `modernc.org/sqlite` (pure Go, no cgo). Postgres driver: `pgx/v5`.
 - STO-12: JSON-ish fields (node attributes, job spec, outputs) are stored as `TEXT` with JSON in SQLite and `JSONB` in Postgres. The application never relies on database-side JSON querying for core features, so that behavior is the same on both.
 

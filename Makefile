@@ -1,0 +1,51 @@
+BIN     := bin/command-control
+PKG     := github.com/samkirsch10/command-control
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse HEAD 2>/dev/null)
+DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -s -w \
+	-X $(PKG)/internal/buildinfo.Version=$(VERSION) \
+	-X $(PKG)/internal/buildinfo.Commit=$(COMMIT) \
+	-X $(PKG)/internal/buildinfo.Date=$(DATE)
+
+# Postgres store tests read their DSN from the environment, or from .env.test.
+PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
+
+.PHONY: all build test test-postgres generate check-generated vet fmt fmt-check run clean
+
+all: fmt-check vet test build
+
+build: ## Build a static binary (no cgo)
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/command-control
+
+test: ## Unit tests (Postgres tests skip unless a DSN is set)
+	go test -race ./...
+
+test-postgres: ## Store conformance tests against Postgres (DSN from env or .env.test)
+	@dsn="$(PG_TEST_DSN)"; \
+	if [ -z "$$dsn" ] && [ -f .env.test ]; then \
+		dsn="$$(sed -n 's/^COMMAND_CONTROL_TEST_POSTGRES_DSN=//p' .env.test)"; \
+	fi; \
+	if [ -z "$$dsn" ]; then echo "set COMMAND_CONTROL_TEST_POSTGRES_DSN or create .env.test (see .env.example)"; exit 1; fi; \
+	COMMAND_CONTROL_TEST_POSTGRES_DSN="$$dsn" go test -race -count=1 -v -run . ./internal/store/postgres/
+
+generate: ## Regenerate sqlc code
+	go tool sqlc generate
+
+check-generated: ## Fail if generated code is stale
+	go tool sqlc diff
+
+vet:
+	go vet ./...
+
+fmt:
+	gofmt -w .
+
+fmt-check:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+run: ## Run standalone with human-readable logs
+	go run ./cmd/command-control standalone --log-format text
+
+clean:
+	rm -rf bin

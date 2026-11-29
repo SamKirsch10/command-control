@@ -73,10 +73,14 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 
 This is the starting structure. It will be adjusted as code is written, with changes recorded here.
 
+Milestone 1 added `internal/buildinfo`, `internal/obs`, `internal/store/opener` and `internal/store/storetest`.
+
 ```
 api/openapi.yaml          REST API contract, source of truth (D-031)
 cmd/command-control/      main, cobra commands
+internal/buildinfo/       version/commit stamped via ldflags, VCS fallback
 internal/config/          YAML < env < flags loading (D-030)
+internal/obs/             slog setup, Prometheus registry, /healthz + /readyz, HTTP serve helper
 internal/server/          wiring for server mode
 internal/worker/          wiring for worker mode
 internal/api/             REST handlers implementing generated strict-server interfaces
@@ -93,7 +97,11 @@ internal/gitsync/
 internal/inventory/
 internal/secrets/         builtin + provider interface
 internal/logstore/        db | fs | s3
-internal/store/           Store interface; sqlite/ and postgres/ sqlc + goose impls (D-019)
+internal/store/           Store/Queries interfaces, domain types, goose Migrator (D-019)
+internal/store/sqlite/    SQLite impl: migrations/, queries/, gen/ (sqlc)
+internal/store/postgres/  Postgres impl: migrations/, queries/, gen/ (sqlc)
+internal/store/opener/    picks the backend from the DSN (kept separate to avoid an import cycle)
+internal/store/storetest/ conformance suite run against both backends
 internal/template/        ${...} substitution engine (D-017)
 internal/auth/            local, tokens, OIDC, RBAC
 internal/audit/

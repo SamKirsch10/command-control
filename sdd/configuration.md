@@ -12,9 +12,19 @@ Lowest to highest priority:
 - CFG-1: The config file is located from `--config <path>`, then `$COMMAND_CONTROL_CONFIG`, then `./command-control.yaml`, then `/etc/command-control/config.yaml`. The first one found wins. Running without a file is valid (zero-config standalone).
 - CFG-2: Env var names are derived from the YAML path: uppercase, with `.` replaced by `_` and a `COMMAND_CONTROL_` prefix. For example, `database.dsn` becomes `COMMAND_CONTROL_DATABASE_DSN`.
 - CFG-3: Any secret-bearing setting also accepts a `_FILE` variant whose value is read from a file (for Docker and Kubernetes secrets). For example, `COMMAND_CONTROL_SECRETS_MASTER_KEY_FILE=/run/secrets/master_key`. Setting both forms is an error.
-- CFG-4: Unknown keys in the config file are a startup error (to catch typos) *(proposed)*.
-- CFG-5: `command-control config show` prints the effective configuration with secrets redacted and the source of each value *(proposed)*.
+- CFG-4: Unknown keys in the config file are a startup error (to catch typos).
+- CFG-5: `command-control config show` (server and standalone) and `command-control config show worker` print the effective configuration with secrets redacted and the source of each value (`default`, `file`, `env:<NAME>`, `flag:--<name>`).
+- CFG-7: Every config key also has a flag derived from its path: `.` and `_` become `-`, so `database.auto_migrate` becomes `--database-auto-migrate`.
+- CFG-8: With no config, `data_dir` defaults to `./data` in every mode, and the SQLite database defaults to `<data_dir>/command-control.db`.
 - CFG-6: Settings that operators change at runtime (OIDC providers, retention, default EE image, etc.) live in the **database** and are edited in the Admin UI. The config file covers bootstrap and infrastructure only *(proposed split)*.
+
+## Implementation status
+
+Keys join the config schema as their milestone lands, and unknown keys are rejected (CFG-4). Implemented so far (milestone 1):
+- **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `database.dsn`, `database.auto_migrate`, `log.level`, `log.format`, `metrics.listen`.
+- **Worker:** `data_dir`, `server`, `join_token_file`, `name`, `labels`, `capacity`, `log.*`, `metrics.listen` (default `:9091`, serving `/metrics`, `/healthz` and `/readyz`).
+
+The examples below show the target schema, including keys for later milestones (`grpc`, `secrets`, `logs`, `ansible`).
 
 ## Example: server
 

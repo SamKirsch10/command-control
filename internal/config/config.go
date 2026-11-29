@@ -1,0 +1,135 @@
+// Package config defines the configuration for each run mode and loads it from
+// defaults, a YAML file, COMMAND_CONTROL_* environment variables and flags, in
+// increasing order of precedence (D-030, sdd/configuration.md).
+//
+// Every leaf field is addressable by its YAML path (e.g. "http.listen"), which
+// derives its environment variable (COMMAND_CONTROL_HTTP_LISTEN) and its flag
+// (--http-listen). Fields tagged `secret:"true"` are redacted when printed and
+// also accept a <NAME>_FILE environment variable.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+// Server is the configuration for `command-control server` and `standalone`.
+type Server struct {
+	DataDir  string   `yaml:"data_dir" help:"directory for local state (SQLite database, workspaces)"`
+	HTTP     HTTP     `yaml:"http"`
+	Database Database `yaml:"database"`
+	Log      Log      `yaml:"log"`
+	Metrics  Metrics  `yaml:"metrics"`
+}
+
+// Worker is the configuration for `command-control worker`.
+type Worker struct {
+	DataDir       string            `yaml:"data_dir" help:"directory for local worker state"`
+	Server        string            `yaml:"server" help:"server gRPC address (host:port)"`
+	JoinTokenFile string            `yaml:"join_token_file" help:"file containing the join token used for first enrollment"`
+	Name          string            `yaml:"name" help:"worker name (defaults to the hostname)"`
+	Labels        map[string]string `yaml:"labels" help:"worker labels as k=v,k2=v2"`
+	Capacity      int               `yaml:"capacity" help:"maximum concurrent executions"`
+	Log           Log               `yaml:"log"`
+	Metrics       Metrics           `yaml:"metrics"`
+}
+
+type HTTP struct {
+	Listen    string `yaml:"listen" help:"HTTP listen address for the UI and API"`
+	PublicURL string `yaml:"public_url" help:"externally reachable base URL"`
+	TLS       TLS    `yaml:"tls"`
+}
+
+type TLS struct {
+	CertFile string `yaml:"cert_file" help:"TLS certificate file (omit when terminating TLS at a proxy)"`
+	KeyFile  string `yaml:"key_file" help:"TLS private key file"`
+}
+
+type Database struct {
+	DSN         string `yaml:"dsn" secret:"true" help:"database DSN: sqlite:///path/to.db or postgres://... (default: SQLite in data_dir)"`
+	AutoMigrate bool   `yaml:"auto_migrate" help:"apply pending migrations on startup"`
+}
+
+type Log struct {
+	Level  string `yaml:"level" help:"log level: debug, info, warn, error"`
+	Format string `yaml:"format" help:"log format: json or text"`
+}
+
+type Metrics struct {
+	Listen string `yaml:"listen" help:"separate listen address for /metrics (empty: serve on the main listener)"`
+}
+
+// DefaultServer returns the built-in server defaults. Running with no config at
+// all is valid (zero-config standalone).
+func DefaultServer() Server {
+	return Server{
+		DataDir:  "./data",
+		HTTP:     HTTP{Listen: ":8080"},
+		Database: Database{AutoMigrate: true},
+		Log:      Log{Level: "info", Format: "json"},
+	}
+}
+
+// DefaultWorker returns the built-in worker defaults.
+func DefaultWorker() Worker {
+	return Worker{
+		DataDir:  "./data/worker",
+		Capacity: 4,
+		Log:      Log{Level: "info", Format: "json"},
+		Metrics:  Metrics{Listen: ":9091"},
+	}
+}
+
+// DatabaseDSN returns the configured DSN, or the SQLite default inside data_dir.
+func (s Server) DatabaseDSN() string {
+	if s.Database.DSN != "" {
+		return s.Database.DSN
+	}
+	return "sqlite://" + filepath.Join(s.DataDir, "command-control.db")
+}
+
+// Validate checks the server configuration for invalid combinations.
+func (s Server) Validate() error {
+	var errs []error
+	if s.DataDir == "" {
+		errs = append(errs, errors.New("data_dir must not be empty"))
+	}
+	if s.HTTP.Listen == "" {
+		errs = append(errs, errors.New("http.listen must not be empty"))
+	}
+	if (s.HTTP.TLS.CertFile == "") != (s.HTTP.TLS.KeyFile == "") {
+		errs = append(errs, errors.New("http.tls.cert_file and http.tls.key_file must be set together"))
+	}
+	errs = append(errs, s.Log.validate())
+	return errors.Join(errs...)
+}
+
+// Validate checks the worker configuration for invalid combinations.
+func (w Worker) Validate() error {
+	var errs []error
+	if w.DataDir == "" {
+		errs = append(errs, errors.New("data_dir must not be empty"))
+	}
+	if w.Capacity < 1 {
+		errs = append(errs, fmt.Errorf("capacity must be at least 1, got %d", w.Capacity))
+	}
+	errs = append(errs, w.Log.validate())
+	return errors.Join(errs...)
+}
+
+func (l Log) validate() error {
+	var errs []error
+	switch strings.ToLower(l.Level) {
+	case "debug", "info", "warn", "error":
+	default:
+		errs = append(errs, fmt.Errorf("log.level must be one of debug, info, warn, error, got %q", l.Level))
+	}
+	switch l.Format {
+	case "json", "text":
+	default:
+		errs = append(errs, fmt.Errorf("log.format must be json or text, got %q", l.Format))
+	}
+	return errors.Join(errs...)
+}

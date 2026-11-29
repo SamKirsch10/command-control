@@ -4,7 +4,7 @@
 
 The milestones are ordered so that each one is usable on its own *(proposed)*.
 
-1. **Skeleton:** the binary with run modes, config, the store layer (SQLite and Postgres), migrations, slog, `/healthz`, `/metrics`.
+1. ✅ **Skeleton:** the binary with run modes, config, the store layer (SQLite and Postgres), migrations, slog, `/healthz`, `/metrics`. *(done: the worker has a lifecycle only, with the protocol arriving in milestone 5. The only table is `settings`.)*
 2. **Auth:** local users, bootstrap admin, sessions, API tokens, project RBAC.
 3. **Inventory and credentials:** projects, static inventory, built-in encrypted credentials.
 4. **Execution core:** jobs with command and script steps, `${...}` templating, step outputs, ad-hoc commands, the SSH executor with TOFU host keys, the embedded worker, the execution lifecycle, the log store (filesystem), the live log UI.
