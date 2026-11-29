@@ -28,6 +28,8 @@ func (u *UI) fail(w http.ResponseWriter, r *http.Request, err error) {
 		u.render(w, r, http.StatusNotFound, "error", errorPage{Title: "Not found", Message: e.Message + "."})
 	case service.KindForbidden:
 		u.render(w, r, http.StatusForbidden, "error", errorPage{Title: "Not allowed", Message: "Your role in this project doesn't allow this."})
+	case service.KindConflict, service.KindValidation:
+		u.render(w, r, http.StatusConflict, "error", errorPage{Title: "Can't do that", Message: e.Message + "."})
 	default:
 		u.internalError(w, r, err)
 	}

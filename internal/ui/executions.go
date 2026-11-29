@@ -31,15 +31,17 @@ type gridRow struct {
 }
 
 type executionData struct {
-	Crumbs   []crumb
-	Project  string
-	Exec     service.ExecutionView
-	Finished bool
-	CanRun   bool
-	Rows     []gridRow
-	Outputs  []outputRow
-	BaseURL  string
-	NodeList []string
+	Crumbs      []crumb
+	Project     string
+	Exec        service.ExecutionView
+	Finished    bool
+	CanRun      bool
+	CanAdhoc    bool
+	FailedNodes int
+	Rows        []gridRow
+	Outputs     []outputRow
+	BaseURL     string
+	NodeList    []string
 }
 
 type outputRow struct {
@@ -64,7 +66,12 @@ func (u *UI) executionData(r *http.Request) (executionData, error) {
 	d := executionData{
 		Crumbs:  []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "Executions", URL: projectURL(pname) + "/executions"}, {Label: label + " · " + shortID(id)}},
 		Project: pname, Exec: v, Finished: store.ExecutionFinished(v.Status), CanRun: access.Can(auth.PermExecutionRun),
-		BaseURL: executionURL(pname, id),
+		CanAdhoc: access.Can(auth.PermAdhocRun), BaseURL: executionURL(pname, id),
+	}
+	for _, n := range v.Nodes {
+		if n.Status == store.ResultFailed {
+			d.FailedNodes++
+		}
 	}
 	results := map[string]store.StepResult{}
 	for _, res := range v.Results {
@@ -173,6 +180,21 @@ func (u *UI) cancelExecution(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, executionURL(pname, id), http.StatusSeeOther)
 }
 
+// retryExecution re-queues a finished ad-hoc command, optionally only on
+// the nodes that failed.
+func (u *UI) retryExecution(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname := r.PathValue("project")
+	ex, err := u.svc.RetryAdhoc(r.Context(), pname, r.PathValue("execution"), r.PostForm.Get("failed_only") != "")
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, executionURL(pname, ex.ID), http.StatusSeeOther)
+}
+
 // --- executions list
 
 type executionsData struct {
@@ -241,7 +263,17 @@ func (u *UI) newAdhoc(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	u.adhocPage(w, r, http.StatusOK, adhocForm{Parallelism: "5", Inventory: r.URL.Query().Get("inventory")}, nil)
+	f := adhocForm{Parallelism: "5", Inventory: r.URL.Query().Get("inventory")}
+	// "Run again" prefills the form from a previous ad-hoc execution.
+	if from := r.URL.Query().Get("from"); from != "" {
+		if ex, err := u.svc.GetExecution(r.Context(), r.PathValue("project"), from); err == nil && ex.Kind == store.KindAdhoc && len(ex.Spec.Steps) > 0 {
+			f = adhocForm{
+				Inventory: ex.Spec.Targets.Inventory, Filter: ex.Spec.Targets.Filter, Command: ex.Spec.Steps[0].Command,
+				Parallelism: strconv.Itoa(ex.Spec.Strategy.Parallelism), Timeout: ex.Spec.Timeout.String(), Become: ex.Spec.Become,
+			}
+		}
+	}
+	u.adhocPage(w, r, http.StatusOK, f, nil)
 }
 
 func (u *UI) runAdhoc(w http.ResponseWriter, r *http.Request) {

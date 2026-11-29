@@ -478,11 +478,14 @@ type Execution struct {
 	Id              string     `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
-	Job         *string         `json:"job,omitempty"`
-	JobVersion  int             `json:"job_version"`
-	Kind        ExecutionKind   `json:"kind"`
-	Options     StringMap       `json:"options"`
-	QueuedAt    time.Time       `json:"queued_at"`
+	Job        *string       `json:"job,omitempty"`
+	JobVersion int           `json:"job_version"`
+	Kind       ExecutionKind `json:"kind"`
+	Options    StringMap     `json:"options"`
+	QueuedAt   time.Time     `json:"queued_at"`
+
+	// RetryOf The execution this one retries.
+	RetryOf     *string         `json:"retry_of,omitempty"`
 	StartedAt   *time.Time      `json:"started_at,omitempty"`
 	Status      ExecutionStatus `json:"status"`
 	Trigger     string          `json:"trigger"`
@@ -501,19 +504,22 @@ type ExecutionDetail struct {
 	Id              string     `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
-	Job         *string             `json:"job,omitempty"`
-	JobVersion  int                 `json:"job_version"`
-	Kind        ExecutionDetailKind `json:"kind"`
-	Nodes       []ExecutionNode     `json:"nodes"`
-	Options     StringMap           `json:"options"`
-	QueuedAt    time.Time           `json:"queued_at"`
-	Spec        JobSpec             `json:"spec"`
-	StartedAt   *time.Time          `json:"started_at,omitempty"`
-	Status      ExecutionStatus     `json:"status"`
-	Steps       []StepResult        `json:"steps"`
-	Trigger     string              `json:"trigger"`
-	TriggeredBy string              `json:"triggered_by"`
-	Worker      string              `json:"worker"`
+	Job        *string             `json:"job,omitempty"`
+	JobVersion int                 `json:"job_version"`
+	Kind       ExecutionDetailKind `json:"kind"`
+	Nodes      []ExecutionNode     `json:"nodes"`
+	Options    StringMap           `json:"options"`
+	QueuedAt   time.Time           `json:"queued_at"`
+
+	// RetryOf The execution this one retries.
+	RetryOf     *string         `json:"retry_of,omitempty"`
+	Spec        JobSpec         `json:"spec"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	Status      ExecutionStatus `json:"status"`
+	Steps       []StepResult    `json:"steps"`
+	Trigger     string          `json:"trigger"`
+	TriggeredBy string          `json:"triggered_by"`
+	Worker      string          `json:"worker"`
 }
 
 // ExecutionDetailKind defines model for ExecutionDetail.Kind.
@@ -769,6 +775,12 @@ type ProjectList struct {
 	NextCursor *string   `json:"next_cursor,omitempty"`
 }
 
+// RetryExecutionRequest defines model for RetryExecutionRequest.
+type RetryExecutionRequest struct {
+	// FailedOnly Retry only the nodes that failed.
+	FailedOnly *bool `json:"failed_only,omitempty"`
+}
+
 // Role defines model for Role.
 type Role string
 
@@ -980,6 +992,9 @@ type CreateCredentialJSONRequestBody = CreateCredentialRequest
 // UpdateCredentialJSONRequestBody defines body for UpdateCredential for application/json ContentType.
 type UpdateCredentialJSONRequestBody = UpdateCredentialRequest
 
+// RetryExecutionJSONRequestBody defines body for RetryExecution for application/json ContentType.
+type RetryExecutionJSONRequestBody = RetryExecutionRequest
+
 // CreateInventoryJSONRequestBody defines body for CreateInventory for application/json ContentType.
 type CreateInventoryJSONRequestBody = CreateInventoryRequest
 
@@ -1084,6 +1099,9 @@ type ServerInterface interface {
 	// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
 	// (GET /projects/{project}/executions/{execution}/output/stream)
 	StreamExecutionOutput(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
+	// RetryExecution Run a finished ad-hoc command again (editor)
+	// (POST /projects/{project}/executions/{execution}/retry)
+	RetryExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
 	// ListHostKeys List SSH host keys trusted in the project (D-020)
 	// (GET /projects/{project}/host-keys)
 	ListHostKeys(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -1851,6 +1869,41 @@ func (siw *ServerInterfaceWrapper) StreamExecutionOutput(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamExecutionOutput(w, r, project, execution)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryExecution operation middleware
+func (siw *ServerInterfaceWrapper) RetryExecution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "execution" -------------
+	var execution ExecutionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution", r.PathValue("execution"), &execution, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryExecution(w, r, project, execution)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2941,6 +2994,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions", wrapper.ListExecutions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}", wrapper.GetExecution)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/executions/{execution}/cancel", wrapper.CancelExecution)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/executions/{execution}/retry", wrapper.RetryExecution)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}/output", wrapper.GetExecutionOutput)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}/output/stream", wrapper.StreamExecutionOutput)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/host-keys", wrapper.ListHostKeys)
@@ -3853,6 +3907,47 @@ type StreamExecutionOutputdefaultJSONResponse struct {
 }
 
 func (response StreamExecutionOutputdefaultJSONResponse) VisitStreamExecutionOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryExecutionRequestObject struct {
+	Project   ProjectName `json:"project"`
+	Execution ExecutionID `json:"execution"`
+	Body      *RetryExecutionJSONRequestBody
+}
+
+type RetryExecutionResponseObject interface {
+	VisitRetryExecutionResponse(w http.ResponseWriter) error
+}
+
+type RetryExecution201JSONResponse Execution
+
+func (response RetryExecution201JSONResponse) VisitRetryExecutionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryExecutiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RetryExecutiondefaultJSONResponse) VisitRetryExecutionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5008,6 +5103,9 @@ type StrictServerInterface interface {
 	// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
 	// (GET /projects/{project}/executions/{execution}/output/stream)
 	StreamExecutionOutput(ctx context.Context, request StreamExecutionOutputRequestObject) (StreamExecutionOutputResponseObject, error)
+	// RetryExecution Run a finished ad-hoc command again (editor)
+	// (POST /projects/{project}/executions/{execution}/retry)
+	RetryExecution(ctx context.Context, request RetryExecutionRequestObject) (RetryExecutionResponseObject, error)
 	// ListHostKeys List SSH host keys trusted in the project (D-020)
 	// (GET /projects/{project}/host-keys)
 	ListHostKeys(ctx context.Context, request ListHostKeysRequestObject) (ListHostKeysResponseObject, error)
@@ -5771,6 +5869,43 @@ func (sh *strictHandler) StreamExecutionOutput(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StreamExecutionOutputResponseObject); ok {
 		if err := validResponse.VisitStreamExecutionOutputResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryExecution operation middleware
+func (sh *strictHandler) RetryExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID) {
+	var request RetryExecutionRequestObject
+
+	request.Project = project
+	request.Execution = execution
+
+	var body RetryExecutionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryExecution(ctx, request.(RetryExecutionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryExecution")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryExecutionResponseObject); ok {
+		if err := validResponse.VisitRetryExecutionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

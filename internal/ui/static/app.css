@@ -164,6 +164,11 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--code-bg); p
 .section { margin-top: 2rem; }
 .section-head { align-items: center; margin-bottom: 0.75rem; }
 
+.head-actions form { margin: 0; }
+.head-actions button:not(.secondary):not(.danger):not(.link-button) {
+  padding: 0.45rem 0.9rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent);
+  color: var(--accent-text); font-weight: 600; font-size: 0.9rem;
+}
 .button, button.secondary, button.danger {
   display: inline-block;
   padding: 0.45rem 0.9rem;

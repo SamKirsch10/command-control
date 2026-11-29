@@ -134,13 +134,30 @@ func TestRunJobEndToEnd(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	rc, _ := admin.CancelExecutionWithResponse(ctx, "web", ra.JSON201.Id)
 	mustOK(rc.StatusCode(), rc.Body, 202)
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	canceled := false
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline) && !canceled; time.Sleep(50 * time.Millisecond) {
 		r, _ := admin.GetExecutionWithResponse(ctx, "web", ra.JSON201.Id)
-		if r.JSON200.Status == client.Canceled {
-			return
-		}
+		canceled = r.JSON200.Status == client.Canceled
 	}
-	t.Fatal("ad-hoc execution was not canceled")
+	if !canceled {
+		t.Fatal("ad-hoc execution was not canceled")
+	}
+
+	// Retry it; a canceled node didn't fail, so failed_only has nothing to do.
+	rf, _ := admin.RetryExecutionWithResponse(ctx, "web", ra.JSON201.Id, client.RetryExecutionJSONRequestBody{FailedOnly: ptr(true)})
+	if rf.StatusCode() != 409 || !strings.Contains(string(rf.Body), "no_failed_nodes") {
+		t.Fatalf("retry failed only: %d %s", rf.StatusCode(), rf.Body)
+	}
+	rt, _ := admin.RetryExecutionWithResponse(ctx, "web", ra.JSON201.Id, client.RetryExecutionJSONRequestBody{})
+	mustOK(rt.StatusCode(), rt.Body, 201)
+	if rt.JSON201.RetryOf == nil || *rt.JSON201.RetryOf != ra.JSON201.Id || rt.JSON201.Trigger != "retry" {
+		t.Fatalf("retry = %s", rt.Body)
+	}
+	admin.CancelExecutionWithResponse(ctx, "web", rt.JSON201.Id)
+	rj2, _ := admin.RetryExecutionWithResponse(ctx, "web", id, client.RetryExecutionJSONRequestBody{})
+	if rj2.StatusCode() != 409 || !strings.Contains(string(rj2.Body), "not_adhoc") {
+		t.Fatalf("retry a job execution: %d %s", rj2.StatusCode(), rj2.Body)
+	}
 }
 
 func readAll(t *testing.T, resp *http.Response) string {

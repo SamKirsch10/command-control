@@ -83,6 +83,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-077 | Shutdown and recovery | Worker drain_timeout; standalone marks orphans lost at startup | Decided |
 | D-078 | Ad-hoc command defaults | Parallelism 5, node_failure continue, node credentials | Decided |
 | D-079 | Output stream path | Project-scoped SSE endpoint; amends API-7 | Decided |
+| D-080 | Ad-hoc retry | Retry all or only failed nodes; "Run again" pre-fills the form | Decided |
 
 ---
 
@@ -404,3 +405,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-079: Project-scoped output stream
 - **Decision:** `GET /api/v1/projects/{project}/executions/{id}/output/stream`, consistent with the other project-scoped paths. API-7 is updated to match.
+
+## D-080: Retrying ad-hoc commands
+- **Decision:** Finished ad-hoc executions offer **Retry failed nodes** (one click, a new execution with the filter narrowed to the nodes whose status is `failed`) and **Run again** (the Run command form pre-filled). The API is `POST /projects/{p}/executions/{id}/retry` with `{"failed_only": bool}`, which needs `adhoc:run`. The new execution's `retry_of` links back.
+- **Why:** transient network failures (a host waking up, a brief ARP miss) are common, and re-running only the affected nodes avoids repeating work on the healthy ones.
+- **Not yet:** retrying job executions (failed nodes only, same options). Secret option values are discarded when an execution finishes (D-074), so a job retry would have to ask for them again.

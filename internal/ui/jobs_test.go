@@ -162,10 +162,36 @@ func TestJobEditorRunAndExecutionPages(t *testing.T) {
 	if m == nil {
 		t.Fatalf("adhoc run: %d", resp.StatusCode)
 	}
-	e.waitFinished(pa, m[1])
-	if _, text := e.do(pa, "GET", "/projects/web/executions/"+m[1]+"/output.txt", nil); !strings.Contains(text, "adhoc-web-02") {
+	okAdhoc := m[1]
+	e.waitFinished(pa, okAdhoc)
+	if _, text := e.do(pa, "GET", "/projects/web/executions/"+okAdhoc+"/output.txt", nil); !strings.Contains(text, "adhoc-web-02") {
 		t.Fatalf("adhoc output:\n%s", text)
 	}
+	// A failing ad-hoc command offers "Retry failed nodes" and "Run again".
+	resp, _ = e.do(pa, "POST", "/projects/web/run-command", url.Values{"inventory": {"prod"}, "command": {`test ${node.name} = web-01`}, "parallelism": {"2"}})
+	failing := executionLink.FindStringSubmatch(resp.Header.Get("Location"))[1]
+	summary = e.waitFinished(pa, failing)
+	if !strings.Contains(summary, "Retry failed node") || !strings.Contains(summary, "run-command?from="+failing) {
+		t.Fatalf("failed ad-hoc summary:\n%s", summary)
+	}
+	resp, _ = e.do(pa, "POST", "/projects/web/executions/"+failing+"/retry", url.Values{"failed_only": {"1"}})
+	m = executionLink.FindStringSubmatch(resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || m == nil || m[1] == failing {
+		t.Fatalf("retry: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	summary = e.waitFinished(pa, m[1])
+	if !strings.Contains(summary, "retry of") || !strings.Contains(summary, "web-02") || strings.Contains(summary, ">web-01<") {
+		t.Fatalf("retry summary (only web-02 should run):\n%s", summary)
+	}
+	_, body = e.do(pa, "GET", "/projects/web/run-command?from="+failing, nil)
+	if !strings.Contains(body, "test ${node.name} = web-01") || !strings.Contains(body, `value="2"`) {
+		t.Fatalf("run again form not prefilled:\n%s", body)
+	}
+	resp, body = e.do(pa, "POST", "/projects/web/executions/"+okAdhoc+"/retry", url.Values{"failed_only": {"1"}})
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(body, "no nodes failed") {
+		t.Fatalf("retry with nothing failed: %d", resp.StatusCode)
+	}
+
 	resp, body = e.do(pa, "POST", "/projects/web/run-command", url.Values{"inventory": {"prod"}, "command": {""}, "parallelism": {"x"}})
 	if resp.StatusCode != 400 || !strings.Contains(body, "must be a number") {
 		t.Fatalf("bad adhoc: %d", resp.StatusCode)

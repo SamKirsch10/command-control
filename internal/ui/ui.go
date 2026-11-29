@@ -133,6 +133,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("GET "+exec+"/stream", u.executionStream)
 	mux.HandleFunc("GET "+exec+"/output.txt", u.executionText)
 	mux.HandleFunc("POST "+exec+"/cancel", u.cancelExecution)
+	mux.HandleFunc("POST "+exec+"/retry", u.retryExecution)
 	mux.HandleFunc("GET "+proj+"/run-command", u.newAdhoc)
 	mux.HandleFunc("POST "+proj+"/run-command", u.runAdhoc)
 	mux.HandleFunc("GET "+proj+"/run-command/preview", u.adhocPreview)

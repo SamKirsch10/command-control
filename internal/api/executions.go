@@ -55,6 +55,7 @@ func toExecution(e store.Execution) apigen.Execution {
 		Id: e.ID, Kind: apigen.ExecutionKind(e.Kind), JobVersion: e.JobVersion, Status: apigen.ExecutionStatus(e.Status),
 		Trigger: e.Trigger, TriggeredBy: e.TriggeredByName, Worker: e.Worker, Error: e.Error,
 		CancelRequested: e.CancelRequested, Options: opts, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt,
+		RetryOf: e.RetryOf,
 	}
 	if e.Kind == store.KindJob {
 		out.Job = &e.JobName
@@ -195,7 +196,7 @@ func (h *handlers) GetExecution(ctx context.Context, req apigen.GetExecutionRequ
 	d := apigen.ExecutionDetail{
 		Id: e.Id, Kind: apigen.ExecutionDetailKind(e.Kind), Job: e.Job, JobVersion: e.JobVersion, Status: e.Status,
 		Trigger: e.Trigger, TriggeredBy: e.TriggeredBy, Worker: e.Worker, Error: e.Error, CancelRequested: e.CancelRequested,
-		Options: e.Options, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Spec: spec,
+		Options: e.Options, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Spec: spec, RetryOf: e.RetryOf,
 		Nodes: make([]apigen.ExecutionNode, len(v.Nodes)), Steps: make([]apigen.StepResult, len(v.Results)),
 	}
 	for i, n := range v.Nodes {
@@ -219,6 +220,15 @@ func (h *handlers) CancelExecution(ctx context.Context, req apigen.CancelExecuti
 		return nil, err
 	}
 	return apigen.CancelExecution202Response{}, nil
+}
+
+func (h *handlers) RetryExecution(ctx context.Context, req apigen.RetryExecutionRequestObject) (apigen.RetryExecutionResponseObject, error) {
+	failedOnly := req.Body != nil && deref(req.Body.FailedOnly)
+	ex, err := h.svc.RetryAdhoc(ctx, req.Project, req.Execution, failedOnly)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.RetryExecution201JSONResponse(toExecution(ex)), nil
 }
 
 func (h *handlers) GetExecutionOutput(ctx context.Context, req apigen.GetExecutionOutputRequestObject) (apigen.GetExecutionOutputResponseObject, error) {

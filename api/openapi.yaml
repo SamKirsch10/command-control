@@ -723,6 +723,27 @@ paths:
         "202": { description: Cancellation requested }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/executions/{execution}/retry:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/ExecutionID"
+    post:
+      operationId: retryExecution
+      tags: [executions]
+      summary: Run a finished ad-hoc command again (editor)
+      description: With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetryExecutionRequest" }
+      responses:
+        "201":
+          description: Execution queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Execution" }
+        default: { $ref: "#/components/responses/Error" }
+
   /projects/{project}/executions/{execution}/output:
     parameters:
       - $ref: "#/components/parameters/ProjectName"
@@ -1353,6 +1374,11 @@ components:
         timeout: { $ref: "#/components/schemas/Duration" }
         become: { type: boolean }
 
+    RetryExecutionRequest:
+      type: object
+      properties:
+        failed_only: { type: boolean, default: false, description: Retry only the nodes that failed. }
+
     ExecutionStatus:
       type: string
       enum: [queued, dispatched, running, succeeded, failed, canceled, timed_out, lost]
@@ -1371,6 +1397,7 @@ components:
         worker: { type: string }
         error: { type: string }
         cancel_requested: { type: boolean }
+        retry_of: { type: string, description: The execution this one retries. }
         options:
           $ref: "#/components/schemas/StringMap"
           description: Resolved options; secret values are shown as ****.

@@ -240,7 +240,7 @@ func (s *Service) RunJob(ctx context.Context, project, name string, in RunInput)
 	if trigger == "" {
 		trigger = "manual"
 	}
-	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues)
+	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil)
 }
 
 // authorizeRun checks perm and that executions can run at all.
@@ -257,7 +257,7 @@ func (s *Service) authorizeRun(ctx context.Context, project string, perm auth.Pe
 }
 
 func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal, jobID *string, kind, jobName string, version int,
-	spec json.RawMessage, trigger string, options, secretValues map[string]string) (store.Execution, error) {
+	spec json.RawMessage, trigger string, options, secretValues map[string]string, retryOf *string) (store.Execution, error) {
 	id := store.NewID()
 	sealed := ""
 	if len(secretValues) > 0 {
@@ -273,6 +273,7 @@ func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal
 	ex, err := s.store.CreateExecution(ctx, store.NewExecution{
 		ID: id, ProjectID: p.ID, JobID: jobID, Kind: kind, JobName: jobName, JobVersion: version, Spec: spec,
 		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: &userID, TriggeredByName: pr.User.Username,
+		RetryOf: retryOf,
 	})
 	if err != nil {
 		return store.Execution{}, err
@@ -410,7 +411,55 @@ func (s *Service) RunAdhoc(ctx context.Context, project string, in AdhocInput) (
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil)
+	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil, nil)
+}
+
+// RetryAdhoc queues a finished ad-hoc command again (adhoc:run), on all of
+// its original targets or, with failedOnly, just the nodes that failed. The
+// new execution records which one it retries.
+func (s *Service) RetryAdhoc(ctx context.Context, project, id string, failedOnly bool) (store.Execution, error) {
+	p, pr, err := s.authorizeRun(ctx, project, auth.PermAdhocRun)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	ex, err := s.executionIn(ctx, project, id, auth.PermAdhocRun)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	if ex.Kind != store.KindAdhoc {
+		return store.Execution{}, conflict("not_adhoc", "only ad-hoc commands can be retried this way; run the job again instead")
+	}
+	if !store.ExecutionFinished(ex.Status) {
+		return store.Execution{}, conflict("execution_running", "the execution hasn't finished yet")
+	}
+	sp, err := jobs.DecodeJSON(ex.Spec)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	if failedOnly {
+		nodes, err := s.store.ListExecutionNodes(ctx, ex.ID)
+		if err != nil {
+			return store.Execution{}, err
+		}
+		var failed []string
+		for _, n := range nodes {
+			if n.Status == store.ResultFailed {
+				failed = append(failed, n.Name) // node names are valid bare filter terms
+			}
+		}
+		if len(failed) == 0 {
+			return store.Execution{}, conflict("no_failed_nodes", "no nodes failed in this execution")
+		}
+		sp.Targets.Filter = strings.Join(failed, " || ")
+	}
+	if err := s.ValidateJobSpec(ctx, p, &sp); err != nil {
+		return store.Execution{}, err
+	}
+	raw, err := json.Marshal(sp)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "retry", nil, nil, &ex.ID)
 }
 
 // renameFields maps spec paths to the input's own field names.

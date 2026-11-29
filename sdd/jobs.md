@@ -19,6 +19,7 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 - ADH-2: Inputs: project, inventory, node filter, command, credential, parallelism, timeout. No options or templating beyond the `node.*` namespace *(proposed)*.
 - ADH-3: Running ad-hoc commands requires the `adhoc:run` permission, which is separate from `job:run` (see [security.md](security.md)).
 - ADH-4: An ad-hoc execution can be saved as a new job *(proposed)*.
+- ADH-5: A finished ad-hoc execution can be **retried** (D-080): on all of its original targets, or only on the nodes that failed (its filter becomes `node-a || node-b`). The retry links back with `retry_of` and has the trigger `retry`. **Run again** opens the Run command form pre-filled from it.
 
 ## Implementation status (milestone 4)
 

@@ -12,6 +12,10 @@
 .env
 .env.*
 !.env.example
+# curl cookie jars from the README examples (hold a live session cookie)
+cookies
+cookies.txt
+*.cookies
 
 # Editors / OS
 .idea/

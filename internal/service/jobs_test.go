@@ -209,6 +209,55 @@ func TestRunAdhoc(t *testing.T) {
 	}
 }
 
+func TestRetryAdhoc(t *testing.T) {
+	f := newFixture(t)
+	_, _, editor, operator, _ := f.projectWithRoles()
+	f.withExecution(t)
+	f.inventoryWithNodes(editor)
+	ctx := context.Background()
+
+	ex, err := f.svc.RunAdhoc(editor, "web", AdhocInput{Inventory: "prod", Filter: "tags:web", Command: "uptime", Parallelism: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.RetryAdhoc(editor, "web", ex.ID, false)
+	wantKind(t, err, KindConflict) // still queued
+
+	// Simulate a finished run where web-02 failed.
+	f.store.MarkExecutionDispatched(ctx, ex.ID, "w")
+	for i, n := range []string{"web-01", "web-02"} {
+		f.store.CreateExecutionNode(ctx, store.ExecutionNode{ExecutionID: ex.ID, Name: n, Position: i, Hostname: "h", Status: store.ResultPending})
+	}
+	f.store.UpdateExecutionNode(ctx, store.ExecutionNode{ExecutionID: ex.ID, Name: "web-01", Status: store.ResultSucceeded})
+	f.store.UpdateExecutionNode(ctx, store.ExecutionNode{ExecutionID: ex.ID, Name: "web-02", Status: store.ResultFailed})
+	f.store.FinishExecution(ctx, ex.ID, store.ExecFailed, "1 of 2 nodes failed", store.Now())
+
+	_, err = f.svc.RetryAdhoc(operator, "web", ex.ID, true)
+	wantKind(t, err, KindForbidden)
+
+	retry, err := f.svc.RetryAdhoc(editor, "web", ex.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sp jobs.Spec
+	_ = json.Unmarshal(retry.Spec, &sp)
+	if retry.RetryOf == nil || *retry.RetryOf != ex.ID || retry.Trigger != "retry" || sp.Targets.Filter != "web-02" ||
+		sp.Steps[0].Command != "uptime" || sp.Strategy.Parallelism != 3 {
+		t.Fatalf("retry = %+v, spec %+v", retry, sp)
+	}
+	all, err := f.svc.RetryAdhoc(editor, "web", ex.ID, false)
+	_ = json.Unmarshal(all.Spec, &sp)
+	if err != nil || sp.Targets.Filter != "tags:web" {
+		t.Fatalf("retry all = %+v, %v", sp.Targets, err)
+	}
+
+	// Nothing failed: nothing to retry.
+	f.store.MarkExecutionDispatched(ctx, all.ID, "w")
+	f.store.FinishExecution(ctx, all.ID, store.ExecSucceeded, "", store.Now())
+	_, err = f.svc.RetryAdhoc(editor, "web", all.ID, true)
+	wantKind(t, err, KindConflict)
+}
+
 func TestHostKeys(t *testing.T) {
 	f := newFixture(t)
 	_, pa, editor, _, viewer := f.projectWithRoles()

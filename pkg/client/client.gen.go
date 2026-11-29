@@ -476,11 +476,14 @@ type Execution struct {
 	Id              string     `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
-	Job         *string         `json:"job,omitempty"`
-	JobVersion  int             `json:"job_version"`
-	Kind        ExecutionKind   `json:"kind"`
-	Options     StringMap       `json:"options"`
-	QueuedAt    time.Time       `json:"queued_at"`
+	Job        *string       `json:"job,omitempty"`
+	JobVersion int           `json:"job_version"`
+	Kind       ExecutionKind `json:"kind"`
+	Options    StringMap     `json:"options"`
+	QueuedAt   time.Time     `json:"queued_at"`
+
+	// RetryOf The execution this one retries.
+	RetryOf     *string         `json:"retry_of,omitempty"`
 	StartedAt   *time.Time      `json:"started_at,omitempty"`
 	Status      ExecutionStatus `json:"status"`
 	Trigger     string          `json:"trigger"`
@@ -499,19 +502,22 @@ type ExecutionDetail struct {
 	Id              string     `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
-	Job         *string             `json:"job,omitempty"`
-	JobVersion  int                 `json:"job_version"`
-	Kind        ExecutionDetailKind `json:"kind"`
-	Nodes       []ExecutionNode     `json:"nodes"`
-	Options     StringMap           `json:"options"`
-	QueuedAt    time.Time           `json:"queued_at"`
-	Spec        JobSpec             `json:"spec"`
-	StartedAt   *time.Time          `json:"started_at,omitempty"`
-	Status      ExecutionStatus     `json:"status"`
-	Steps       []StepResult        `json:"steps"`
-	Trigger     string              `json:"trigger"`
-	TriggeredBy string              `json:"triggered_by"`
-	Worker      string              `json:"worker"`
+	Job        *string             `json:"job,omitempty"`
+	JobVersion int                 `json:"job_version"`
+	Kind       ExecutionDetailKind `json:"kind"`
+	Nodes      []ExecutionNode     `json:"nodes"`
+	Options    StringMap           `json:"options"`
+	QueuedAt   time.Time           `json:"queued_at"`
+
+	// RetryOf The execution this one retries.
+	RetryOf     *string         `json:"retry_of,omitempty"`
+	Spec        JobSpec         `json:"spec"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	Status      ExecutionStatus `json:"status"`
+	Steps       []StepResult    `json:"steps"`
+	Trigger     string          `json:"trigger"`
+	TriggeredBy string          `json:"triggered_by"`
+	Worker      string          `json:"worker"`
 }
 
 // ExecutionDetailKind defines model for ExecutionDetail.Kind.
@@ -767,6 +773,12 @@ type ProjectList struct {
 	NextCursor *string   `json:"next_cursor,omitempty"`
 }
 
+// RetryExecutionRequest defines model for RetryExecutionRequest.
+type RetryExecutionRequest struct {
+	// FailedOnly Retry only the nodes that failed.
+	FailedOnly *bool `json:"failed_only,omitempty"`
+}
+
 // Role defines model for Role.
 type Role string
 
@@ -977,6 +989,9 @@ type CreateCredentialJSONRequestBody = CreateCredentialRequest
 
 // UpdateCredentialJSONRequestBody defines body for UpdateCredential for application/json ContentType.
 type UpdateCredentialJSONRequestBody = UpdateCredentialRequest
+
+// RetryExecutionJSONRequestBody defines body for RetryExecution for application/json ContentType.
+type RetryExecutionJSONRequestBody = RetryExecutionRequest
 
 // CreateInventoryJSONRequestBody defines body for CreateInventory for application/json ContentType.
 type CreateInventoryJSONRequestBody = CreateInventoryRequest
@@ -1285,6 +1300,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
 	StreamExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetryExecutionWithBody Run a finished ad-hoc command again (editor)
+	//
+	// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+	RetryExecutionWithBody(ctx context.Context, project ProjectName, execution ExecutionID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetryExecution Run a finished ad-hoc command again (editor)
+	//
+	// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+	RetryExecution(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHostKeys List SSH host keys trusted in the project (D-020)
 	//
@@ -2025,6 +2058,44 @@ func (c *Client) GetExecutionOutput(ctx context.Context, project ProjectName, ex
 // Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
 func (c *Client) StreamExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStreamExecutionOutputRequest(c.Server, project, execution)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RetryExecutionWithBody Run a finished ad-hoc command again (editor)
+//
+// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+func (c *Client) RetryExecutionWithBody(ctx context.Context, project ProjectName, execution ExecutionID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetryExecutionRequestWithBody(c.Server, project, execution, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RetryExecution Run a finished ad-hoc command again (editor)
+//
+// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+func (c *Client) RetryExecution(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetryExecutionRequest(c.Server, project, execution, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3679,6 +3750,60 @@ func NewStreamExecutionOutputRequest(server string, project ProjectName, executi
 	return req, nil
 }
 
+// NewRetryExecutionRequest calls the generic RetryExecution builder with application/json body
+func NewRetryExecutionRequest(server string, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRetryExecutionRequestWithBody(server, project, execution, "application/json", bodyReader)
+}
+
+// NewRetryExecutionRequestWithBody constructs an http.Request for the RetryExecution method, with any body, and a specified content type
+func NewRetryExecutionRequestWithBody(server string, project ProjectName, execution ExecutionID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "execution", execution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions/" + pathParam1 + "/retry"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListHostKeysRequest constructs an http.Request for the ListHostKeys method
 func NewListHostKeysRequest(server string, project ProjectName) (*http.Request, error) {
 	var err error
@@ -5229,6 +5354,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
 	StreamExecutionOutputWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*StreamExecutionOutputResponse, error)
 
+	// RetryExecutionWithBodyWithResponse Run a finished ad-hoc command again (editor)
+	//
+	// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+	RetryExecutionWithBodyWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RetryExecutionResponse, error)
+
+	// RetryExecutionWithResponse Run a finished ad-hoc command again (editor)
+	//
+	// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+	RetryExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*RetryExecutionResponse, error)
+
 	// ListHostKeysWithResponse List SSH host keys trusted in the project (D-020)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6567,6 +6710,54 @@ func (r StreamExecutionOutputResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StreamExecutionOutputResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RetryExecutionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Execution
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RetryExecutionResponse) GetJSON201() *Execution {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RetryExecutionResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RetryExecutionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RetryExecutionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RetryExecutionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RetryExecutionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8274,6 +8465,36 @@ func (c *ClientWithResponses) StreamExecutionOutputWithResponse(ctx context.Cont
 	return ParseStreamExecutionOutputResponse(rsp)
 }
 
+// RetryExecutionWithBodyWithResponse Run a finished ad-hoc command again (editor)
+//
+// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+func (c *ClientWithResponses) RetryExecutionWithBodyWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RetryExecutionResponse, error) {
+	rsp, err := c.RetryExecutionWithBody(ctx, project, execution, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetryExecutionResponse(rsp)
+}
+
+// RetryExecutionWithResponse Run a finished ad-hoc command again (editor)
+//
+// With `failed_only`, only on the nodes that failed. The new execution's `retry_of` links back.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
+func (c *ClientWithResponses) RetryExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*RetryExecutionResponse, error) {
+	rsp, err := c.RetryExecution(ctx, project, execution, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetryExecutionResponse(rsp)
+}
+
 // ListHostKeysWithResponse List SSH host keys trusted in the project (D-020)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9518,6 +9739,39 @@ func ParseStreamExecutionOutputResponse(rsp *http.Response) (*StreamExecutionOut
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRetryExecutionResponse parses an HTTP response from a RetryExecutionWithResponse call
+func ParseRetryExecutionResponse(rsp *http.Response) (*RetryExecutionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RetryExecutionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Execution
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

@@ -30,6 +30,7 @@
         {{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}} ·
         queued {{ts .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
         {{if eq .Exec.Kind "job"}} · version {{.Exec.JobVersion}}{{end}}
+        {{with .Exec.RetryOf}} · retry of <a class="mono" href="/projects/{{$.Project}}/executions/{{.}}">{{short .}}</a>{{end}}
       </p>
       {{with .Exec.Error}}<p class="alert">{{.}}</p>{{end}}
       {{if and (not .Finished) (eq .Exec.Status "queued")}}<p class="muted small">Waiting for a worker…</p>{{end}}
@@ -39,6 +40,13 @@
       <form method="post" action="{{.BaseURL}}/cancel"><button type="submit" class="danger" {{if .Exec.CancelRequested}}disabled{{end}}>{{if .Exec.CancelRequested}}Cancelling…{{else}}Cancel{{end}}</button></form>
       {{end}}
       {{if and .CanRun .Finished (eq .Exec.Kind "job")}}<a class="button secondary" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}/run?from={{.Exec.ID}}">Run again</a>{{end}}
+      {{if and .CanAdhoc .Finished (eq .Exec.Kind "adhoc")}}
+        {{if .FailedNodes}}
+        <form method="post" action="{{.BaseURL}}/retry"><input type="hidden" name="failed_only" value="1">
+          <button type="submit" title="Run the same command again on the nodes that failed">Retry failed node{{if gt .FailedNodes 1}}s ({{.FailedNodes}}){{end}}</button></form>
+        {{end}}
+        <a class="button secondary" href="/projects/{{.Project}}/run-command?from={{.Exec.ID}}">Run again</a>
+      {{end}}
     </div>
   </div>
 
