@@ -20,7 +20,12 @@ Roles are bound to users or groups, either globally or per project.
 | `operator` | project | Run jobs, cancel executions, view everything in the project |
 | `viewer` | project | Read-only, including execution output |
 
-*(proposed role set)*. Credential secrets are never readable by any role. Roles only allow *using* a credential in a job, or managing (replacing) it.
+*(proposed role set)*.
+
+- SEC-R1: Running ad-hoc commands (`adhoc:run`, D-021) is a separate permission, because it allows arbitrary commands. It is granted to `project-admin` and `editor` by default and **not** to `operator` *(proposed)*. A custom binding can grant it to operators.
+- SEC-R2: Accepting a changed SSH host key (D-020) requires `project-admin`.
+
+Credential secrets are never readable by any role. Roles only allow *using* a credential in a job, or managing (replacing) it.
 
 ## Credentials and secrets (D-008)
 
@@ -45,6 +50,7 @@ v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x 
 | `ssh-password` | username, password, become method, become password |
 | `ansible-vault` | vault id, vault password |
 | `git` | HTTPS token or SSH key |
+| `registry` | container registry host, username, password or token (for execution environment images, D-023) |
 | `generic` | arbitrary key/value, injected as environment variables or files |
 
 ### Secret hygiene

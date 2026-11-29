@@ -31,14 +31,30 @@ spec:
 ```
 
 ### Ansible inventory files
-- INV-A1: An inventory may point at an INI or YAML Ansible inventory file in a synced repository.
-- INV-A2: It is re-parsed on every repo sync. Nodes from this source are read-only in the UI.
+- INV-A1: An inventory may point at an INI or YAML Ansible inventory file (or directory) in a synced repository.
+- INV-A2: Parsing is delegated to Ansible itself (D-024). After each repo sync that changes the commit, or on a manual "refresh", the server dispatches a **system execution** to an Ansible-capable worker. It runs `ansible-inventory -i <path> --list` and returns the JSON. Nodes from this source are read-only in the UI and API (D-018).
+- INV-A2a: Semantics exactly match Ansible, including `group_vars`/`host_vars` directories, ranges such as `web[01:10]`, and vaulted vars (given an `ansible-vault` credential on the inventory).
+- INV-A2b: If the sync fails, the last good node set is kept, and the inventory shows the error and the last successful commit.
+- INV-A2c: The inventory's `worker_selector` and `runtime` (`host` or `container` with an image) control where and how parsing runs. At least one Ansible-capable worker is required. In standalone mode the embedded worker needs Ansible or a container runtime available.
+- INV-A2d: Because real `ansible-inventory` is used, inventory *plugin* configs (for example `aws_ec2.yml`) would technically work too. Whether to officially allow that in v1 is open (Q-021).
 - INV-A3: Mapping:
   - host becomes a node (`ansible_host` becomes `hostname`, `ansible_port` becomes `port`, `ansible_user` becomes `username`)
   - group membership becomes `tags` (with parent groups flattened)
   - host vars and group vars become `attributes`
 - INV-A4: Ansible steps targeting this inventory SHOULD receive the original file (plus `--limit` from the node filter), so group vars and structure are preserved exactly.
-- Parsing approach is open (Q-010): a native Go parser, or calling `ansible-inventory --list` on a worker.
+
+## Host key policy (D-020)
+
+Each inventory sets `host_key_policy: tofu | strict | insecure` (default `tofu`). Nodes may carry a pre-loaded `host_key`. See [execution.md](execution.md#ssh-executor).
+
+```yaml
+spec:
+  host_key_policy: strict
+  nodes:
+    - name: web-01
+      hostname: 10.0.1.11
+      host_key: "ssh-ed25519 AAAAC3Nza..."
+```
 
 ## Deferred
 - Dynamic inventory scripts and plugins (an executable that outputs JSON).

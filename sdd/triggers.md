@@ -8,7 +8,7 @@ All triggers create an execution with resolved, validated options. Each executio
 - TRG-M2: The UI shows a run form generated from the job's options.
 - TRG-M3: The CLI supports `--follow` to stream output until the execution completes.
 - TRG-M4: A "re-run" action re-uses the previous execution's options (secret options must be re-entered) *(proposed)*.
-- Ad-hoc commands (run a one-off command against a node filter without defining a job) are open (Q-004).
+- TRG-M5: Ad-hoc commands are in v1 (D-021). See [jobs.md](jobs.md#ad-hoc-commands-d-021).
 
 ## Cron schedules
 
@@ -31,7 +31,17 @@ All triggers create an execution with resolved, validated options. Each executio
 ## Job chaining
 
 - TRG-C1: A chain rule says: when job A finishes with status in {`succeeded`, `failed`, `any`}, trigger job B.
-- TRG-C2: Option passing: B's options can be mapped from A's options and execution metadata. Passing step outputs (key/value captured from output) is open (Q-009).
+- TRG-C2: Option passing: B's options are mapped with templates over the parent's context, including captured step outputs (D-022):
+  ```yaml
+  kind: ChainRule
+  spec:
+    from: build-artifact
+    on: succeeded
+    to: deploy-artifact
+    options:
+      version: "${parent.steps.build.outputs.version}"
+      env: "${parent.option.env}"
+  ```
 - TRG-C3: Chains MUST detect cycles at definition time and enforce a maximum chain depth at run time.
 - TRG-C4: Chained executions link to their parent, and the UI shows the chain.
 - Note: chaining is the v1 stepping stone toward v2 DAG workflows (D-009). Chain rules should be modeled so they can migrate into workflow edges.

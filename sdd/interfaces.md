@@ -9,8 +9,10 @@
 - API-5: Lists use cursor pagination, filtering and sorting.
 - API-6: Errors use a consistent shape, for example RFC 9457 `application/problem+json` *(proposed)*.
 - API-7: Live output is available at `GET /api/v1/executions/{id}/output/stream` (SSE).
+- API-8: Ad-hoc commands: `POST /api/v1/projects/{project}/adhoc` with `{inventory, filter, command, credential, parallelism}` returns an execution (D-021).
+- API-9: Git-sourced resources reject `PUT`/`PATCH`/`DELETE` with `409 Conflict` and a pointer to the source repo and file (D-018).
 
-Main resource groups: `projects`, `inventories`, `nodes`, `credentials`, `repositories`, `jobs`, `executions`, `schedules`, `webhooks`, `workers`, `users`, `groups`, `tokens`, `role-bindings`, `audit`.
+Main resource groups: `projects`, `inventories`, `nodes`, `host-keys`, `credentials`, `repositories`, `jobs`, `executions`, `schedules`, `webhooks`, `workers`, `users`, `groups`, `tokens`, `role-bindings`, `audit`.
 
 ## CLI
 
@@ -23,6 +25,7 @@ command-control job run -p web restart-service --opt service=nginx --follow
 command-control exec list -p web --status failed
 command-control exec logs <id> --follow
 command-control exec cancel <id>
+command-control run -p web -i production --filter 'tags:web' -- uptime   # ad-hoc (D-021)
 command-control node list -p web --filter 'tags:web'
 command-control repo sync -p web infra-playbooks
 command-control apply -f job.yaml            # proposed: kubectl-style apply
@@ -39,10 +42,11 @@ Go `html/template` plus htmx, with SSE for live updates and assets embedded thro
 Core screens for v1:
 1. **Dashboard:** running and queued executions, recent failures, worker health.
 2. **Projects:** the list, and a project home page.
-3. **Jobs:** list, detail, run form (generated from options), edit form for local jobs, YAML view.
-4. **Execution view:** live log with node and step filters, a per-node by per-step status grid, cancel and re-run buttons, metadata.
+3. **Jobs:** list, detail, run form (generated from options), edit form for local jobs, YAML view. Git-sourced jobs are read-only with a "view in repo" link and a "sync now" button (D-018).
+4. **Execution view:** live log with node and step filters, a per-node by per-step status grid, a captured-outputs panel (D-022), cancel and re-run buttons, metadata.
+4a. **Run command (ad-hoc):** pick an inventory, filter (with live node preview), credential and command. Recent ad-hoc commands are offered for re-use (D-021).
 5. **Executions history:** filterable by job, status, trigger and user.
-6. **Inventory:** nodes with tags and attributes, and a filter preview.
+6. **Inventory:** nodes with tags and attributes, a filter preview, inventory sync status (for Ansible-file inventories), and host key status per node with an "accept changed key" action (D-020).
 7. **Credentials:** metadata only, with write-only secret fields.
 8. **Repositories:** sync status and history.
 9. **Schedules and webhooks.**

@@ -9,7 +9,29 @@
 - STO-5: Dialect differences (locking, upserts, JSON columns, time types) are isolated behind the store layer, and the same test suite runs against both databases in CI.
 - STO-6: Cluster coordination (scheduler leader, dispatcher) uses Postgres advisory locks or lease rows. With SQLite it is a no-op, because there is a single server.
 
-The libraries are open (Q-002): `sqlc` vs `ent` vs `bun` vs hand-written `database/sql`. Migrations could use `goose` or `golang-migrate`. A pure-Go SQLite driver (`modernc.org/sqlite`) is preferred, so that no cgo is needed.
+### Data access: sqlc + goose (D-019)
+
+- STO-7: Queries are hand-written SQL, compiled to type-safe Go by **sqlc**, with one query set per dialect:
+  ```
+  internal/store/
+    store.go              # Store interface (domain types in, domain types out)
+    sqlite/
+      migrations/*.sql    # goose migrations
+      queries/*.sql       # sqlc input
+      gen/                # sqlc output (committed)
+      store.go            # implements Store
+    postgres/
+      migrations/*.sql
+      queries/*.sql
+      gen/
+      store.go
+    storetest/            # shared conformance suite, run against both
+  ```
+- STO-8: The rest of the code depends only on the `Store` interface and domain types, never on sqlc-generated types.
+- STO-9: Migrations use **goose**, embedded through `go:embed`, with one migration directory per dialect. Migration numbers are kept in lockstep across dialects (the same version means the same logical schema) *(proposed)*, and CI checks this.
+- STO-10: Transactions are exposed as `Store.WithTx(ctx, func(Store) error)`.
+- STO-11: SQLite driver: `modernc.org/sqlite` (pure Go, no cgo). Postgres driver: `pgx/v5`.
+- STO-12: JSON-ish fields (node attributes, job spec, outputs) are stored as `TEXT` with JSON in SQLite and `JSONB` in Postgres. The application never relies on database-side JSON querying for core features, so that behavior is the same on both.
 
 ## Log storage (D-014)
 

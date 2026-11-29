@@ -44,7 +44,7 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 | **Dispatcher / queue** | Holds queued executions and matches them to capable, available workers (labels, runtime, capacity) |
 | **Worker gateway** | gRPC service: worker registration, heartbeats, leases, log and result streams |
 | **Git syncer** | Clones and pulls repositories, parses resource YAML, reconciles it into the DB |
-| **Inventory syncer** | Parses Ansible inventory files from synced repos into nodes |
+| **Inventory syncer** | Queues `ansible-inventory --list` system executions on workers after repo syncs and maps the resulting JSON into nodes (D-024) |
 | **Webhook receiver** | Authenticates inbound webhooks and maps payloads to job options |
 | **Secret service** | Encrypts and decrypts credentials and resolves external secret references |
 | **Log service** | Writes execution output to the `LogStore`, keeps a live ring buffer, fans out to SSE subscribers |
@@ -57,7 +57,7 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 | **Gateway client** | Maintains the gRPC stream, heartbeats, reconnects with backoff |
 | **Runner** | Executes one leased execution: resolves the plan, runs steps, enforces timeouts and cancellation |
 | **SSH executor** | Runs node-scoped command and script steps on target nodes |
-| **Ansible runner** | Runs `ansible-playbook` on the host or in a container |
+| **Ansible runner** | Runs `ansible-playbook` (and `ansible-inventory` for inventory sync) on the host, or in a container through the `podman`/`docker` CLI (D-023) |
 | **Workspace manager** | Per-execution temp dir with repo checkout, rendered inventory and credential files; always cleaned up |
 
 ## Execution data flow (happy path)
@@ -86,7 +86,8 @@ internal/gitsync/
 internal/inventory/
 internal/secrets/         builtin + provider interface
 internal/logstore/        db | fs | s3
-internal/store/           DB access layer, migrations (sqlite + postgres)
+internal/store/           Store interface; sqlite/ and postgres/ sqlc + goose impls (D-019)
+internal/template/        ${...} substitution engine (D-017)
 internal/auth/            local, tokens, OIDC, RBAC
 internal/audit/
 proto/                    worker protocol .proto files

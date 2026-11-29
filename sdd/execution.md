@@ -52,19 +52,37 @@ The worker always initiates the connection to the server, using mTLS.
 - Uses `golang.org/x/crypto/ssh` *(proposed)*.
 - Supports key and password auth, with key passphrases.
 - Become/sudo: via credential fields (`become_method`, `become_password`) *(proposed)*.
-- Host key verification policy is open (Q-005): strict known_hosts, trust on first use (TOFU) stored in the DB, or disabled per inventory.
+- Host key verification (D-020), with the policy set per inventory (`host_key_policy`):
+  - `tofu` (default): on first contact the presented key is accepted and reported back to the server, which stores it in `known_host_keys` (keyed by hostname and port). Later mismatches fail that node with a clear "host key changed" error.
+  - `strict`: only keys that were loaded ahead of time are accepted (through the UI/API, a node's `host_key` field in YAML, or a known_hosts file in a repo). Unknown hosts fail.
+  - `insecure`: no verification. Each execution logs a warning, and the inventory shows a warning badge.
+  - Known keys for the target nodes are delivered in the execution plan. If two concurrent first contacts race, the first stored key wins and the other is treated as a mismatch.
+  - A `project-admin` can accept a changed key in the UI. This is audit-logged.
 - Scripts are uploaded over SFTP or `cat > file` to a temp path, run, then removed.
 - Connections may be pooled for each node within an execution (multiple steps reuse one connection).
 - Each node's output is tagged with the node name. Exit codes are captured per node.
+- The worker scans stdout for `::set-output` marker lines (D-022), strips them from the log stream, and reports captured outputs alongside step and node results.
 
 ## Ansible runner (D-005)
 
 - **Host runtime:** `ansible-playbook` from the worker's PATH, run in the execution workspace.
-- **Container runtime:** runs the configured image through Docker or Podman. The workspace is bind-mounted in and the network is the host's or configurable. Container runtime support is open (Q-006).
+- **Container runtime (D-023):** the worker shells out to a container CLI. There is no SDK dependency.
+  - Worker config `container_runtime: auto | podman | docker | nerdctl`. `auto` looks for `podman`, then `docker`, on PATH *(proposed order)*. The worker advertises the `ansible-container` capability only when a runtime is found.
+  - Invocation shape: `<rt> run --rm --name command-control-<exec-id> --network host -v <workspace>:/runner:Z -w /runner <image> ansible-playbook …` *(proposed)*.
+  - The pull policy is set per step: `always | missing | never` (default `missing`). Private registries use a `registry` credential, applied through a per-execution auth file, never through a global `login`.
+  - Cancellation runs `<rt> stop -t <grace> command-control-<exec-id>`, then `kill`.
+  - Rootless Podman is supported. The `:Z` relabel is only applied where SELinux is detected.
 - The worker generates an inventory file from the resolved node list (node attributes become host vars), or passes the original Ansible inventory file when the inventory came from Git.
 - Credentials are materialized as an SSH key file, a vault password file and a become password, all passed to Ansible.
 - Structured events: a JSON callback plugin is used *(proposed)*, so the UI can show per-task and per-host results, not just raw text.
 - Ansible's exit codes map to execution status (0 = success, 2 = host failures, 4 = unreachable, and so on).
+
+## System executions
+
+Some internal work runs on workers as executions of `kind: system`. They are visible in an admin view but not in the project history *(proposed)*.
+- **Inventory sync** (D-024): runs `ansible-inventory -i <file> --list` in a workspace with the repo checked out at the synced commit, and returns the JSON to the server. See [inventory.md](inventory.md#ansible-inventory-files).
+
+Execution kinds: `job` | `adhoc` | `system`.
 
 ## Workspace
 

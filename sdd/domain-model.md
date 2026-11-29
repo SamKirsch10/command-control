@@ -24,7 +24,11 @@ The top-level namespace and RBAC boundary. Every job, inventory, credential and 
 
 ### Inventory
 A named collection of nodes inside a project.
-- `name`, `kind` (`static` | `ansible-file`), `source` (`local` | `git:<repo>`), `settings` (for example the file path within a repo).
+- `name`, `kind` (`static` | `ansible-file`), `source` (`local` | `git:<repo>`), `settings` (for example the file path within a repo), `host_key_policy` (`tofu` | `strict` | `insecure`), `last_sync_status`.
+
+### KnownHostKey
+An SSH host key the system trusts (D-020).
+- `hostname`, `port`, `key_type`, `public_key`, `fingerprint`, `origin` (`tofu` | `preloaded`), `first_seen_at`, `accepted_by`.
 
 ### Node
 A target host.
@@ -43,7 +47,7 @@ A reusable definition of work. See [jobs.md](jobs.md).
 - `name`, `description`, `source`, `options[]`, `targets`, `strategy`, `steps[]`, `timeout`, `worker_selector`, `concurrency_policy`, `version`.
 
 ### Step
-One unit of work within a job, of type `command` | `script` | `ansible` | `job` (calls another job) *(proposed)*.
+One unit of work within a job, of type `command` | `script` | `ansible` | `job` (calls another job) *(proposed)*. It has a stable `id` (slug) so its outputs can be referenced (D-022).
 
 ### Option
 A typed input parameter of a job, which the user is prompted for at run time.
@@ -59,10 +63,10 @@ An inbound HTTP trigger bound to a job, with auth settings and a payload-to-opti
 
 ### Execution
 One run of a job. It is immutable once finished.
-- `id` (sortable, for example ULID *(proposed)*), `job_id`, `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry`), `triggered_by` (user, token, schedule or parent execution), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
+- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry`), `triggered_by` (user, token, schedule or parent execution), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
 
 ### StepResult / NodeResult
-The status, timing and exit code for each step on each node. These power the per-node result grid in the UI.
+The status, timing, exit code and captured outputs (D-022) for each step on each node. These power the per-node result grid in the UI.
 
 ### Worker
 A registered worker process.

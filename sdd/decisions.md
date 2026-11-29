@@ -20,6 +20,14 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-014 | Log storage | Pluggable: DB, filesystem or S3 | Decided |
 | D-015 | v1 interfaces | REST API with OpenAPI, CLI, Prometheus metrics | Decided |
 | D-016 | Naming and license | Binary `command-control`, MIT license | Decided |
+| D-017 | Templating syntax | Rundeck-style `${namespace.key}` substitution | Decided |
+| D-018 | Editing Git-sourced resources | Read-only in UI/API | Decided |
+| D-019 | DB access | sqlc + goose, one query set per dialect | Decided |
+| D-020 | SSH host keys | TOFU by default, per-inventory `strict` / `insecure` | Decided |
+| D-021 | Ad-hoc commands | In v1 | Decided |
+| D-022 | Step outputs | `::set-output` marker lines | Decided |
+| D-023 | Container runtime | Shell out to `podman`/`docker` CLI | Decided |
+| D-024 | Ansible inventory parsing | `ansible-inventory --list` on a worker | Decided |
 
 ---
 
@@ -42,7 +50,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 ## D-004: Jobs defined in the DB and synced from Git
 - **Decision:** Jobs can be created through the UI and API, or declared as YAML in a Git repository that the server syncs.
 - **Alternatives:** DB only (Rundeck); Git only.
-- **Consequences:** Every resource carries a `source` (`local` or `git:<repo>`). How Git-sourced resources can be edited is tracked as Q-003.
+- **Consequences:** Every resource carries a `source` (`local` or `git:<repo>`). Git-sourced resources are read-only (D-018).
 
 ## D-005: Ansible runtime is configurable
 - **Decision:** Each Ansible step chooses `runtime: host` (uses `ansible-playbook` on the worker's PATH) or `runtime: container` (runs inside an OCI "execution environment" image).
@@ -91,3 +99,43 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** The binary is named `command-control`. The license is MIT.
 - **Alternatives:** `cc` (rejected because it clashes with the C compiler), `cmdctl`; Apache-2.0, AGPL-3.0.
 - **Rationale:** MIT is permissive and simple. Apache-2.0 would add an explicit patent grant, and AGPL-3.0 would require hosted forks to publish their changes. Neither was judged necessary.
+
+## D-017: `${...}` templating (resolves Q-001)
+- **Decision:** Rundeck-style substitution: `${option.x}`, `${node.hostname}`, `${execution.id}`, `${steps.<id>.outputs.<key>}`, and so on. No logic. Only known namespaces are substituted, so shell `${HOME}` passes through. `$${...}` escapes.
+- **Alternatives:** Go templates (`{{ }}` collides with Jinja/Ansible); Go templates with custom delimiters; environment variables only.
+- **Rationale:** Familiar to Rundeck users, can't collide with Ansible, and simple to implement and reason about. Options are also exported as env vars for safer use in scripts.
+- **See:** [jobs.md](jobs.md#templating-d-017).
+
+## D-018: Git-sourced resources are read-only (resolves Q-003)
+- **Decision:** Resources with `source: git:*` cannot be modified through the UI or API (`409 Conflict`). The UI links to the file in the repo and offers "sync now". A resource can be explicitly *detached* into a local resource.
+- **Alternatives:** a local override until the next sync; committing back to the repo.
+- **Rationale:** Git stays the single source of truth, there is no drift to reconcile, and no push credentials are needed.
+
+## D-019: sqlc + goose (resolves Q-002)
+- **Decision:** Hand-written SQL compiled by sqlc, with separate `sqlite/` and `postgres/` query and migration sets behind one `Store` interface. Goose handles migrations, embedded in the binary. Drivers are `modernc.org/sqlite` and `pgx/v5`.
+- **Alternatives:** ent, bun, plain `database/sql`.
+- **Consequences:** Queries are written twice (once per dialect). A shared conformance test suite (`storetest`) keeps the implementations equivalent.
+- **See:** [storage.md](storage.md#data-access-sqlc--goose-d-019).
+
+## D-020: TOFU host keys with per-inventory policy (resolves Q-005)
+- **Decision:** The default is `tofu`. The first-seen key is stored in the DB, and later mismatches fail the node. Each inventory can choose `strict` (keys must be pre-loaded) or `insecure` (no check, with a warning). Accepting a changed key requires `project-admin` and is audited.
+- **Alternatives:** strict only; disabled by default.
+
+## D-021: Ad-hoc commands in v1 (resolves Q-004)
+- **Decision:** Ad-hoc commands are in v1. They are implemented as an ephemeral single-step job execution (`kind: adhoc`) that reuses the full execution path. They are gated by a separate `adhoc:run` permission.
+
+## D-022: Step outputs through marker lines (resolves Q-009)
+- **Decision:** A step publishes outputs by printing `::set-output key=value` (or a heredoc form for multi-line values). Outputs are referenced as `${steps.<id>.outputs.<key>}` in later steps, and as `${parent.steps...}` in chained jobs. Ansible `set_stats` maps to step outputs.
+- **Alternatives:** regex capture (Rundeck log filters); deferring the feature.
+- **See:** [jobs.md](jobs.md#step-outputs-d-022).
+
+## D-023: Container CLI shell-out (resolves Q-006)
+- **Decision:** Workers run execution environments by invoking `podman` or `docker` (or `nerdctl`) on PATH. The runtime is auto-detected or configured. No container SDK dependency.
+- **Alternatives:** the Docker Engine API SDK; native integrations for both.
+- **Rationale:** Works with rootless Podman and Docker alike, keeps the binary small, and has a simple failure model.
+
+## D-024: `ansible-inventory` on a worker (resolves Q-010)
+- **Decision:** Ansible inventory files are parsed by running `ansible-inventory --list` as a `system` execution on an Ansible-capable worker. The server maps the JSON into nodes.
+- **Alternatives:** a native Go parser on the server; native parsing with a worker fallback.
+- **Rationale:** Exactly matches Ansible's semantics (group_vars/host_vars directories, ranges, vaulted vars) with no reimplementation.
+- **Consequences:** Inventory parsing is asynchronous and needs at least one Ansible-capable worker, including the embedded worker in standalone mode. The server itself never needs Ansible. It also makes inventory *plugins* technically possible (Q-021).
