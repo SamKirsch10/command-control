@@ -72,6 +72,17 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-066 | Credential references | Deferred FKs: in-use deletes refused, project deletes cascade | Decided |
 | D-067 | Node attributes and defaults | String attributes; node, then inventory, then credential precedence | Decided |
 | D-068 | Milestone 3 UI scope | Full CRUD forms for inventories, nodes and credentials | Decided |
+| D-069 | Milestone 4 job editor | Forms + YAML tab now, round-tripped on the server; CodeMirror 5 | Decided |
+| D-070 | Vendored browser assets | Committed files with an ASSETS.json checksum manifest and a test | Decided |
+| D-071 | Shell quoting | Context-aware quoting (outside, inside "…", inside '…'); amends D-025 | Decided |
+| D-072 | Dispatch model | Workers claim queued executions via a conditional update | Decided |
+| D-073 | Execution output | JSON lines per execution, gzipped when finished; in-memory live hub | Decided |
+| D-074 | Secret option values | Sealed per execution, discarded when it finishes; stored options redacted | Decided |
+| D-075 | Script steps and sudo | Upload/run/clean-up execs; sudo password on stdin with exec </dev/null | Decided |
+| D-076 | Learned host keys | Per project and host:port, recorded by the worker; "forget" to re-learn | Decided |
+| D-077 | Shutdown and recovery | Worker drain_timeout; standalone marks orphans lost at startup | Decided |
+| D-078 | Ad-hoc command defaults | Parallelism 5, node_failure continue, node credentials | Decided |
+| D-079 | Output stream path | Project-scoped SSE endpoint; amends API-7 | Decided |
 
 ---
 
@@ -245,6 +256,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-038: Forms plus a YAML tab (resolves Q-018)
 - **Decision:** The local job editor has a forms tab and a YAML tab (CodeMirror 6, vendored pre-built), sharing one validation path. Unknown fields are rejected.
+- **Amended by D-069:** CodeMirror 5 instead of 6.
 - **Alternatives:** forms only; YAML only.
 
 ## D-039: Hosting (resolves Q-023)
@@ -355,3 +367,40 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-068: Milestone 3 UI scope
 - **Decision:** Full CRUD forms: the project page (inventories, credentials, members), the inventory page with a live htmx node-filter preview, create and edit forms for inventories, nodes and credentials (generated from the credential type definitions), and delete confirmation pages. Controls are hidden when the caller lacks the permission, and the server enforces it regardless.
+
+## D-069: Job editor in milestone 4
+- **Decision:** The full forms + YAML editor shipped with the execution core. Structural actions (add/remove/move steps and options, switching tabs, validate) post the whole form and the server re-renders it, so the editor works without JavaScript. Switching tabs converts form ↔ YAML on the server; YAML errors keep you on the YAML tab. JavaScript only adds CodeMirror and hides the unused command/script fields.
+- **CodeMirror 5, not 6:** CodeMirror 6 is distributed only as ES modules that need a bundler, which would break the no-build-step rule (D-006). CodeMirror 5 is three plain files and works under the strict CSP.
+
+## D-070: Vendored browser assets
+- **Decision:** Third-party browser files are committed under `internal/ui/static/` and embedded. `internal/ui/static/vendor/ASSETS.json` records each file's name, version, license, source URL and SHA-256. `make vendor-assets` (`tools/vendorassets`) re-downloads and verifies them, and `-record` records checksums for new or upgraded files after review. `TestVendoredAssets` fails if an embedded file doesn't match the manifest.
+- **Alternatives considered:** loading from a CDN (breaks air-gapped installs, loosens the CSP); npm + bundler (adds a Node toolchain); Go modules repackaging JS (unofficial, just vendoring by a third party); `go generate` downloads (a clean `go build` would fail).
+
+## D-071: Context-aware shell quoting (amends D-025)
+- **Decision:** Substitution tracks shell quote state across the literal text and escapes each value for its position: as a single-quoted word outside quotes, backslash-escaped inside double quotes, and with `'\''` sequences inside single quotes. `${raw:…}` still inserts verbatim.
+- **Why:** with word-only quoting, the natural `echo "hi ${option.x}"` printed literal quotes, and `test "${node.name}" != x` silently compared the wrong string. Writing the milestone 4 tests hit this immediately. A test runs six quoting contexts × fourteen hostile values (`$(…)`, backticks, quotes, `'; echo pwned; '`) through a real `/bin/sh`.
+
+## D-072: Claim-model dispatch
+- **Decision:** Workers ask for work. The engine (serialized by a lock) picks the oldest queued execution within its job's concurrency limits, moves it to `dispatched` with a conditional update, builds the plan, and hands it over with a cancel channel. There is no push dispatcher. The embedded worker uses an in-process `workerapi.Gateway`; milestone 5 exposes the same claim over gRPC as the lease RPC.
+- **Consequence:** with several server replicas, concurrency limits are only enforced per replica until claims are serialized in the database (milestone 5 or 10).
+
+## D-073: Execution output format
+- **Decision:** Chunks are `{seq, ts, step, node, stream, data}`, with streams `stdout`, `stderr` and `system`. The worker splits output into lines (flushing partial lines at 16 KiB), masks secrets, strips `::set-output` lines, numbers chunks, and sends them in batches (every 100 ms or 200 chunks). The filesystem store writes JSON lines and gzips on finalize. An in-memory hub fans out to live viewers and drops viewers that lag.
+
+## D-074: Secret option values
+- **Decision:** Secret option values are sealed into `executions.secret_options` with associated data `execution:<id>`. Only the engine opens them, when it builds the plan. They are cleared when the execution finishes. The stored `options` show `****`, re-run forms never prefill secrets, and the values are masked in output.
+
+## D-075: Script steps and privilege escalation
+- **Decision:** Script steps upload the inline script to a `mktemp` file (mode 0755) as the login user, run it with its interpreter (possibly escalated), and remove it as the login user. Arguments are each one shell word. Every command runs as `sh -c '…'`. `sudo` gets the become password on stdin, with `exec </dev/null` so the command can't read it; without a password it uses `sudo -n`. `doas` only works without a password, and `su` (which needs a PTY) is rejected.
+
+## D-076: Learned host keys
+- **Decision:** Keys learned on first use are stored per project and `host:port`, reported by the worker after it accepts the first key. Trusted keys for a node are its pre-loaded `host_key` plus the learned one. "Accepting a changed key" is implemented as **forget** (project-admin): the next connection learns the host's current key.
+
+## D-077: Shutdown and recovery
+- **Decision:** Workers drain for `drain_timeout` (default 30s) and then cancel running executions. Standalone mode marks executions its previous process left running as `lost` at startup. The server closes its store only after the embedded worker has stopped.
+
+## D-078: Ad-hoc command defaults
+- **Decision:** Ad-hoc commands run with parallelism 5 and `node_failure: continue`, using each node's effective credential. An optional become applies. Per-run credential override is deferred. Only `node.*` references are available.
+
+## D-079: Project-scoped output stream
+- **Decision:** `GET /api/v1/projects/{project}/executions/{id}/output/stream`, consistent with the other project-scoped paths. API-7 is updated to match.

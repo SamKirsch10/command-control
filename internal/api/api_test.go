@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,10 +14,14 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/api"
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/config"
+	"github.com/samkirsch10/command-control/internal/engine"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
+	"github.com/samkirsch10/command-control/internal/worker"
 	"github.com/samkirsch10/command-control/pkg/client"
 )
 
@@ -27,6 +32,7 @@ type env struct {
 	srv   *httptest.Server
 	store store.Store
 	authn *auth.Authenticator
+	ring  *secrets.Keyring
 }
 
 func newEnv(t *testing.T) *env {
@@ -46,7 +52,24 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := api.Handler(service.New(st, secrets.EphemeralKeyring(), nil), authn, nil)
+	ring := secrets.EphemeralKeyring()
+	svc := service.New(st, ring, nil)
+	logs, err := logstore.NewFS(filepath.Join(t.TempDir(), "logs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := logstore.NewHub()
+	eng := engine.New(st, ring, logs, hub, nil, nil)
+	svc.UseExecution(eng, logs, hub)
+	w, err := worker.New(config.Worker{Name: "test", Capacity: 2}, slog.New(slog.DiscardHandler), eng.Gateway("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wctx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	go func() { _ = w.Run(wctx); close(workerDone) }()
+	t.Cleanup(func() { stopWorker(); <-workerDone })
+	h, err := api.Handler(svc, authn, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,22 +77,32 @@ func newEnv(t *testing.T) *env {
 	mux.Handle(api.BasePath+"/", h)
 	srv := httptest.NewServer(authn.Middleware(mux))
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, store: st, authn: authn}
+	return &env{t: t, srv: srv, store: st, authn: authn, ring: ring}
 }
 
 // user creates a user and returns an API client authenticated with a fresh token.
 func (e *env) user(username string, admin bool) *client.ClientWithResponses {
 	e.t.Helper()
 	ctx := context.Background()
-	u, err := service.CreateUserUnchecked(ctx, e.store, service.CreateUserInput{Username: username, Password: username + "-password-123", IsAdmin: admin})
+	if _, err := service.CreateUserUnchecked(ctx, e.store, service.CreateUserInput{Username: username, Password: username + "-password-123", IsAdmin: admin}); err != nil {
+		e.t.Fatal(err)
+	}
+	return e.client(e.tokenFor(username))
+}
+
+// tokenFor creates an API token for an existing user.
+func (e *env) tokenFor(username string) string {
+	e.t.Helper()
+	ctx := context.Background()
+	u, err := e.store.GetUserByUsername(ctx, username)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	g, _ := auth.GenerateToken()
-	if _, err := e.store.CreateAPIToken(ctx, store.NewAPIToken{ID: g.ID, UserID: u.ID, Name: "test", SecretHash: g.SecretHash}); err != nil {
+	if _, err := e.store.CreateAPIToken(ctx, store.NewAPIToken{ID: g.ID, UserID: u.ID, Name: "t-" + g.ID[16:], SecretHash: g.SecretHash}); err != nil {
 		e.t.Fatal(err)
 	}
-	return e.client(g.Token)
+	return g.Token
 }
 
 func (e *env) client(token string) *client.ClientWithResponses {

@@ -33,6 +33,40 @@ type Credential struct {
 	UpdatedAt   time.Time
 }
 
+type Execution struct {
+	ID              string
+	ProjectID       string
+	JobID           sql.NullString
+	Kind            string
+	JobName         string
+	JobVersion      int32
+	Spec            json.RawMessage
+	Options         json.RawMessage
+	SecretOptions   string
+	Trigger         string
+	TriggeredBy     sql.NullString
+	TriggeredByName string
+	Status          string
+	Worker          string
+	CancelRequested bool
+	Error           string
+	RetryOf         sql.NullString
+	QueuedAt        time.Time
+	StartedAt       sql.NullTime
+	FinishedAt      sql.NullTime
+}
+
+type ExecutionNode struct {
+	ExecutionID string
+	Name        string
+	Position    int32
+	Hostname    string
+	Status      string
+	Error       string
+	StartedAt   sql.NullTime
+	FinishedAt  sql.NullTime
+}
+
 type Inventory struct {
 	ID                  string
 	ProjectID           string
@@ -45,6 +79,27 @@ type Inventory struct {
 	DefaultCredentialID sql.NullString
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+type Job struct {
+	ID          string
+	ProjectID   string
+	Name        string
+	Description string
+	Spec        json.RawMessage
+	Version     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type KnownHostKey struct {
+	ID          string
+	ProjectID   string
+	Host        string
+	Port        int32
+	PublicKey   string
+	Fingerprint string
+	CreatedAt   time.Time
 }
 
 type Node struct {
@@ -82,6 +137,20 @@ type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt time.Time
+}
+
+type StepResult struct {
+	ExecutionID string
+	StepIndex   int32
+	StepID      string
+	NodeName    string
+	Status      string
+	ExitCode    sql.NullInt32
+	Attempts    int32
+	Outputs     json.RawMessage
+	Error       string
+	StartedAt   sql.NullTime
+	FinishedAt  sql.NullTime
 }
 
 type User struct {

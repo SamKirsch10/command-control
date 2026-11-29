@@ -1,0 +1,185 @@
+package jobs
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+const sample = `apiVersion: command-control/v1
+kind: Job
+metadata:
+  name: restart-service
+  project: web
+  description: Restart a service
+spec:
+  options:
+    - name: service
+      type: enum
+      choices: [nginx, php-fpm]
+      default: nginx
+      required: true
+  targets:
+    inventory: production
+    filter: "tags:web && env=prod"
+  strategy:
+    parallelism: 5
+  timeout: 30m
+  become: true
+  steps:
+    - name: Restart service
+      command: systemctl restart ${option.service}
+      timeout: 2m
+    - id: version
+      command: echo "::set-output version=1.2"
+    - name: Health check
+      script:
+        inline: |
+          curl -fsS localhost/health
+        args: ["${node.hostname}", "${steps.version.outputs.version}"]
+      on_error: retry
+      retry: { attempts: 3, delay: 10s }
+`
+
+func TestParseNormalizeValidate(t *testing.T) {
+	doc, err := ParseYAML([]byte(sample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Metadata.Name != "restart-service" || doc.Metadata.Description != "Restart a service" {
+		t.Fatalf("metadata = %+v", doc.Metadata)
+	}
+	sp := doc.Spec
+	sp.Normalize()
+	if probs := Validate(sp); len(probs) != 0 {
+		t.Fatalf("unexpected problems: %+v", probs)
+	}
+	if sp.Steps[0].ID != "restart-service" || sp.Steps[2].ID != "health-check" || sp.Steps[2].Script.Interpreter != "/bin/sh" {
+		t.Fatalf("normalized steps = %+v", sp.Steps)
+	}
+	if time.Duration(sp.Timeout) != 30*time.Minute || sp.Strategy.Order != OrderStepFirst || sp.Concurrency != ConcurrencyAllow {
+		t.Fatalf("normalized spec = %+v", sp)
+	}
+	if become, user := sp.BecomeFor(sp.Steps[0]); !become || user != "root" {
+		t.Fatalf("become = %v %s", become, user)
+	}
+
+	// YAML round trip is stable.
+	out, err := MarshalYAML(Document{Metadata: doc.Metadata, Spec: sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := ParseYAML(out)
+	if err != nil {
+		t.Fatalf("re-parse: %v\n%s", err, out)
+	}
+	a, _ := json.Marshal(sp)
+	b, _ := json.Marshal(again.Spec)
+	if string(a) != string(b) {
+		t.Fatalf("round trip changed the spec:\n%s\n%s", a, b)
+	}
+	// JSON round trip too.
+	back, err := DecodeJSON(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := json.Marshal(back); string(c) != string(a) {
+		t.Fatal("JSON round trip changed the spec")
+	}
+}
+
+func TestParseErrors(t *testing.T) {
+	cases := map[string]string{
+		"apiVersion: v2\nkind: Job\nmetadata: {name: x}\nspec: {steps: []}":                        "apiVersion must be",
+		"apiVersion: command-control/v1\nkind: Inventory\nmetadata: {name: x}\nspec: {}":           "kind must be Job",
+		"apiVersion: command-control/v1\nkind: Job\nmetadata: {name: x}\nspec: {stepz: []}":        "stepz",
+		"apiVersion: command-control/v1\nkind: Job\nmetadata: {name: x}\nspec: {timeout: forever}": "invalid duration",
+		"apiVersion: command-control/v1\nkind: Job\nmetadata: {name: x\nspec: {}":                  "",
+	}
+	for in, want := range cases {
+		_, err := ParseYAML([]byte(in))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", in, err, want)
+		}
+	}
+}
+
+func TestValidate(t *testing.T) {
+	yes := true
+	sp := Spec{
+		Options: []Option{
+			{Name: "Bad"}, {Name: "dup"}, {Name: "dup"}, {Name: "e", Type: OptionEnum},
+			{Name: "n", Type: OptionInt, Default: "x"}, {Name: "s", Type: OptionSecret, Default: "x"},
+			{Name: "nl1", Type: OptionNodeList}, {Name: "nl2", Type: OptionNodeList},
+		},
+		Targets:  Targets{Filter: "tags:"},
+		Strategy: Strategy{Parallelism: -1, Order: "random", NodeFailure: "panic"},
+		Steps: []Step{
+			{Name: "a", Command: "echo ${option.nope} ${node.color} ${steps.later.outputs.x} ${node.attr.env}"},
+			{Name: "b"},
+			{Name: "c", Command: "x", Script: &Script{Inline: "y"}},
+			{Name: "d", Script: &Script{Path: "scripts/x.sh"}},
+			{Name: "e", Command: "x", OnError: OnErrorRetry},
+			{Name: "later", Command: "x", Become: &yes, BecomeUser: "bad user"},
+			{Name: "ans", Ansible: map[string]any{"playbook": "site.yml"}},
+		},
+	}
+	sp.Normalize()
+	probs := Validate(sp)
+	want := []string{
+		"spec.options[0].name", "spec.options[2].name", "spec.options[3].choices", "spec.options[4].default",
+		"spec.options[5].default", "spec.options", "spec.targets.inventory", "spec.targets.filter",
+		"spec.strategy.parallelism", "spec.strategy.order", "spec.strategy.node_failure",
+		"spec.steps[0].command", "spec.steps[1]", "spec.steps[2]", "spec.steps[3].script.path",
+		"spec.steps[4].retry.attempts", "spec.steps[5].become_user", "spec.steps[6].ansible",
+	}
+	got := map[string]int{}
+	for _, p := range probs {
+		got[p.Path]++
+	}
+	for _, w := range want {
+		if got[w] == 0 {
+			t.Errorf("missing problem at %s", w)
+		}
+	}
+	if got["spec.steps[0].command"] != 3 { // option.nope, node.color, steps.later (attr.env is fine)
+		t.Errorf("step 0 reference problems = %d, want 3: %+v", got["spec.steps[0].command"], probs)
+	}
+}
+
+func TestCoerce(t *testing.T) {
+	cases := []struct {
+		o    Option
+		in   []string
+		want string
+		ok   bool
+	}{
+		{Option{Type: OptionInt}, []string{" 42 "}, "42", true},
+		{Option{Type: OptionInt}, []string{"4.2"}, "", false},
+		{Option{Type: OptionBool}, []string{"1"}, "true", true},
+		{Option{Type: OptionEnum, Choices: []string{"a", "b"}}, []string{"b"}, "b", true},
+		{Option{Type: OptionEnum, Choices: []string{"a"}}, []string{"c"}, "", false},
+		{Option{Type: OptionMultiEnum, Choices: []string{"a", "b"}}, []string{"a", "b"}, "a,b", true},
+		{Option{Type: OptionMultiEnum, Choices: []string{"a", "b"}}, []string{"a, b"}, "a,b", true},
+		{Option{Type: OptionMultiEnum, Choices: []string{"a"}}, []string{"a,z"}, "", false},
+		{Option{Type: OptionString, Pattern: `^v\d+$`}, []string{"v12"}, "v12", true},
+		{Option{Type: OptionString, Pattern: `^v\d+$`}, []string{"x"}, "", false},
+		{Option{Type: OptionNodeList}, []string{"web-01", "web-02"}, "web-01,web-02", true},
+	}
+	for i, c := range cases {
+		got, err := c.o.Coerce(c.in)
+		if (err == nil) != c.ok || got != c.want {
+			t.Errorf("case %d: Coerce(%q) = %q, %v", i, c.in, got, err)
+		}
+	}
+}
+
+func TestStepIDDefaults(t *testing.T) {
+	sp := Spec{Steps: []Step{{Name: "Deploy!"}, {Name: "deploy"}, {}, {Name: strings.Repeat("x", 80)}}}
+	sp.Normalize()
+	ids := []string{sp.Steps[0].ID, sp.Steps[1].ID, sp.Steps[2].ID}
+	if strings.Join(ids, ",") != "deploy,deploy-2,step-3" || len(sp.Steps[3].ID) > 64 {
+		t.Fatalf("ids = %v, %q", ids, sp.Steps[3].ID)
+	}
+}

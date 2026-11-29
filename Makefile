@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres generate check-generated vet fmt fmt-check run clean
+.PHONY: all build test test-postgres generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
@@ -47,6 +47,9 @@ check-generated: ## Fail if generated code is stale
 		cmp -s "$$tmp/gen.go" "$$out" || stale="$$stale $$out"; \
 	done; \
 	if [ -n "$$stale" ]; then echo "stale OpenAPI code:$$stale (run make generate)"; exit 1; fi
+
+vendor-assets: ## Download vendored browser assets and verify their recorded checksums
+	go run ./tools/vendorassets
 
 vet:
 	go vet ./...

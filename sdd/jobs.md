@@ -20,6 +20,12 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 - ADH-3: Running ad-hoc commands requires the `adhoc:run` permission, which is separate from `job:run` (see [security.md](security.md)).
 - ADH-4: An ad-hoc execution can be saved as a new job *(proposed)*.
 
+## Implementation status (milestone 4)
+
+Implemented: the spec format, validation with path-style errors (`spec.steps[1].command`), `command` and inline `script` steps, options (all D-047 types), step outputs (D-022), templating (D-017, D-071), become (D-048: `sudo`, plus passwordless `doas`; `su` needs a PTY and is rejected at run time), both strategies and failure policies (D-042, D-043), retries and timeouts, the `allow`/`skip`/`queue` concurrency policies and job-level `max_concurrent` (D-033), job versioning (the version increments on every change; the history of old versions isn't kept yet), ad-hoc commands (D-078), and the forms + YAML editor (D-038, D-069).
+
+Not yet: job `outputs` and chaining (D-026, milestone 8), `retry_lost` (D-037, needs remote workers), `script.path` (needs Git sync), project-level `max_concurrent`, and `ansible` steps (milestone 6).
+
 ## Step types (D-046)
 
 v1 has exactly three step types:
@@ -133,8 +139,8 @@ Rules:
 
 ### Shell quoting (D-025)
 
-- TPL-5: In every field a shell interprets (`command` steps, script `args`, ad-hoc commands), each substituted value is automatically **POSIX single-quoted** as one shell word. `'` is encoded as `'\''`. So `${option.name}` with the value `x; rm -rf /` becomes `'x; rm -rf /'`.
-- TPL-6: A substituted value is a complete word, so it must not be wrapped in quotes. `echo "hi ${option.name}"` would print the quote characters. The linter warns when a reference appears inside `"…"` or `'…'`, and the recommended form is `echo hi ${option.name}`.
+- TPL-5: In every field a shell interprets (`command` steps, ad-hoc commands), substituted values are **quoted for where they appear** (D-071): outside quotes as one POSIX single-quoted word; inside `"…"` with `\` `"` `$` and backtick escaped; inside `'…'` with each `'` closed and reopened. So `echo ${option.x}`, `echo "hi ${option.x}"` and `echo 'hi ${option.x}'` are all safe and print the value. Script `args` are separate words: each argument is expanded unquoted and then quoted as a whole.
+- TPL-6: *(Superseded by D-071.)* Wrapping a reference in quotes is fine; there is no quoting gotcha to lint for.
 - TPL-7: `${raw:option.flags}` inserts the value verbatim, for cases such as passing a set of CLI flags. Raw references trigger a warning when the job is saved or synced, and the job page shows a "uses raw substitution" badge. Raw use with `string` options without a `pattern` is flagged most prominently *(proposed)*.
 - TPL-8: Fields that no shell interprets are never quoted: Ansible `extra_vars` (passed as a JSON file through `-e @file`), chained-job option mappings, job `outputs`, and webhook mappings. Values that end up in options are quoted again later, wherever they're used in a command.
 - TPL-9: The `COMMAND_CONTROL_OPTION_*` env var export (below) is also generated with proper quoting.

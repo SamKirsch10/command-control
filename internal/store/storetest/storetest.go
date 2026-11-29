@@ -30,6 +30,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Credentials", testCredentials},
 		{"InventoriesAndNodes", testInventoriesAndNodes},
 		{"ProjectDeleteCascades", testProjectDeleteCascadesThroughReferences},
+		{"Jobs", testJobs},
+		{"Executions", testExecutions},
+		{"HostKeys", testHostKeys},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

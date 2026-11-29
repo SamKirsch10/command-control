@@ -10,11 +10,84 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for ExecutionKind.
+const (
+	ExecutionKindAdhoc ExecutionKind = "adhoc"
+	ExecutionKindJob   ExecutionKind = "job"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionKind enum.
+func (e ExecutionKind) Valid() bool {
+	switch e {
+	case ExecutionKindAdhoc:
+		return true
+	case ExecutionKindJob:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExecutionDetailKind.
+const (
+	ExecutionDetailKindAdhoc ExecutionDetailKind = "adhoc"
+	ExecutionDetailKindJob   ExecutionDetailKind = "job"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionDetailKind enum.
+func (e ExecutionDetailKind) Valid() bool {
+	switch e {
+	case ExecutionDetailKindAdhoc:
+		return true
+	case ExecutionDetailKindJob:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExecutionStatus.
+const (
+	Canceled   ExecutionStatus = "canceled"
+	Dispatched ExecutionStatus = "dispatched"
+	Failed     ExecutionStatus = "failed"
+	Lost       ExecutionStatus = "lost"
+	Queued     ExecutionStatus = "queued"
+	Running    ExecutionStatus = "running"
+	Succeeded  ExecutionStatus = "succeeded"
+	TimedOut   ExecutionStatus = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionStatus enum.
+func (e ExecutionStatus) Valid() bool {
+	switch e {
+	case Canceled:
+		return true
+	case Dispatched:
+		return true
+	case Failed:
+		return true
+	case Lost:
+		return true
+	case Queued:
+		return true
+	case Running:
+		return true
+	case Succeeded:
+		return true
+	case TimedOut:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for HostKeyPolicy.
 const (
@@ -46,6 +119,138 @@ const (
 func (e InventoryKind) Valid() bool {
 	switch e {
 	case Static:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobOptionType.
+const (
+	JobOptionTypeBool      JobOptionType = "bool"
+	JobOptionTypeEnum      JobOptionType = "enum"
+	JobOptionTypeInt       JobOptionType = "int"
+	JobOptionTypeMultiEnum JobOptionType = "multi-enum"
+	JobOptionTypeNodeList  JobOptionType = "node-list"
+	JobOptionTypeSecret    JobOptionType = "secret"
+	JobOptionTypeString    JobOptionType = "string"
+)
+
+// Valid indicates whether the value is a known member of the JobOptionType enum.
+func (e JobOptionType) Valid() bool {
+	switch e {
+	case JobOptionTypeBool:
+		return true
+	case JobOptionTypeEnum:
+		return true
+	case JobOptionTypeInt:
+		return true
+	case JobOptionTypeMultiEnum:
+		return true
+	case JobOptionTypeNodeList:
+		return true
+	case JobOptionTypeSecret:
+		return true
+	case JobOptionTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobSpecConcurrency.
+const (
+	Allow JobSpecConcurrency = "allow"
+	Queue JobSpecConcurrency = "queue"
+	Skip  JobSpecConcurrency = "skip"
+)
+
+// Valid indicates whether the value is a known member of the JobSpecConcurrency enum.
+func (e JobSpecConcurrency) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Queue:
+		return true
+	case Skip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStepOnError.
+const (
+	JobStepOnErrorContinue JobStepOnError = "continue"
+	JobStepOnErrorFail     JobStepOnError = "fail"
+	JobStepOnErrorRetry    JobStepOnError = "retry"
+)
+
+// Valid indicates whether the value is a known member of the JobStepOnError enum.
+func (e JobStepOnError) Valid() bool {
+	switch e {
+	case JobStepOnErrorContinue:
+		return true
+	case JobStepOnErrorFail:
+		return true
+	case JobStepOnErrorRetry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStrategyNodeFailure.
+const (
+	JobStrategyNodeFailureContinue JobStrategyNodeFailure = "continue"
+	JobStrategyNodeFailureStop     JobStrategyNodeFailure = "stop"
+)
+
+// Valid indicates whether the value is a known member of the JobStrategyNodeFailure enum.
+func (e JobStrategyNodeFailure) Valid() bool {
+	switch e {
+	case JobStrategyNodeFailureContinue:
+		return true
+	case JobStrategyNodeFailureStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStrategyOrder.
+const (
+	NodeFirst JobStrategyOrder = "node-first"
+	StepFirst JobStrategyOrder = "step-first"
+)
+
+// Valid indicates whether the value is a known member of the JobStrategyOrder enum.
+func (e JobStrategyOrder) Valid() bool {
+	switch e {
+	case NodeFirst:
+		return true
+	case StepFirst:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OutputChunkStream.
+const (
+	Stderr OutputChunkStream = "stderr"
+	Stdout OutputChunkStream = "stdout"
+	System OutputChunkStream = "system"
+)
+
+// Valid indicates whether the value is a known member of the OutputChunkStream enum.
+func (e OutputChunkStream) Valid() bool {
+	switch e {
+	case Stderr:
+		return true
+	case Stdout:
+		return true
+	case System:
 		return true
 	default:
 		return false
@@ -90,6 +295,20 @@ type APITokenList struct {
 	Items []APIToken `json:"items"`
 }
 
+// AdhocRequest defines model for AdhocRequest.
+type AdhocRequest struct {
+	Become      *bool   `json:"become,omitempty"`
+	Command     string  `json:"command"`
+	Filter      *string `json:"filter,omitempty"`
+	Inventory   string  `json:"inventory"`
+	Parallelism *int    `json:"parallelism,omitempty"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
@@ -129,6 +348,15 @@ type CreateInventoryRequest struct {
 
 	// Name Example: production
 	Name string `json:"name"`
+}
+
+// CreateJobRequest defines model for CreateJobRequest.
+type CreateJobRequest struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name Example: restart-service
+	Name string  `json:"name"`
+	Spec JobSpec `json:"spec"`
 }
 
 // CreateNodeRequest defines model for CreateNodeRequest.
@@ -224,6 +452,11 @@ type CredentialTypeList struct {
 	Items []CredentialType `json:"items"`
 }
 
+// Duration A duration such as "30s", "5m" or "1h30m".
+//
+// Example: 5m
+type Duration = string
+
 // Error defines model for Error.
 type Error struct {
 	Error struct {
@@ -235,6 +468,89 @@ type Error struct {
 		} `json:"details,omitempty"`
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// Execution defines model for Execution.
+type Execution struct {
+	CancelRequested bool       `json:"cancel_requested"`
+	Error           string     `json:"error"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	Id              string     `json:"id"`
+
+	// Job Job name (absent for ad-hoc commands).
+	Job         *string         `json:"job,omitempty"`
+	JobVersion  int             `json:"job_version"`
+	Kind        ExecutionKind   `json:"kind"`
+	Options     StringMap       `json:"options"`
+	QueuedAt    time.Time       `json:"queued_at"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	Status      ExecutionStatus `json:"status"`
+	Trigger     string          `json:"trigger"`
+	TriggeredBy string          `json:"triggered_by"`
+	Worker      string          `json:"worker"`
+}
+
+// ExecutionKind defines model for Execution.Kind.
+type ExecutionKind string
+
+// ExecutionDetail defines model for ExecutionDetail.
+type ExecutionDetail struct {
+	CancelRequested bool       `json:"cancel_requested"`
+	Error           string     `json:"error"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	Id              string     `json:"id"`
+
+	// Job Job name (absent for ad-hoc commands).
+	Job         *string             `json:"job,omitempty"`
+	JobVersion  int                 `json:"job_version"`
+	Kind        ExecutionDetailKind `json:"kind"`
+	Nodes       []ExecutionNode     `json:"nodes"`
+	Options     StringMap           `json:"options"`
+	QueuedAt    time.Time           `json:"queued_at"`
+	Spec        JobSpec             `json:"spec"`
+	StartedAt   *time.Time          `json:"started_at,omitempty"`
+	Status      ExecutionStatus     `json:"status"`
+	Steps       []StepResult        `json:"steps"`
+	Trigger     string              `json:"trigger"`
+	TriggeredBy string              `json:"triggered_by"`
+	Worker      string              `json:"worker"`
+}
+
+// ExecutionDetailKind defines model for ExecutionDetail.Kind.
+type ExecutionDetailKind string
+
+// ExecutionList defines model for ExecutionList.
+type ExecutionList struct {
+	Items      []Execution `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
+
+// ExecutionNode defines model for ExecutionNode.
+type ExecutionNode struct {
+	Error      string     `json:"error"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Hostname   string     `json:"hostname"`
+	Name       string     `json:"name"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	Status     string     `json:"status"`
+}
+
+// ExecutionStatus defines model for ExecutionStatus.
+type ExecutionStatus string
+
+// HostKey defines model for HostKey.
+type HostKey struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Fingerprint string    `json:"fingerprint"`
+	Host        string    `json:"host"`
+	Id          string    `json:"id"`
+	Port        int       `json:"port"`
+	PublicKey   string    `json:"public_key"`
+}
+
+// HostKeyList defines model for HostKeyList.
+type HostKeyList struct {
+	Items []HostKey `json:"items"`
 }
 
 // HostKeyPolicy defines model for HostKeyPolicy.
@@ -263,6 +579,118 @@ type InventoryKind string
 // InventoryList defines model for InventoryList.
 type InventoryList struct {
 	Items []Inventory `json:"items"`
+}
+
+// Job defines model for Job.
+type Job struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+	Spec        JobSpec   `json:"spec"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Version     int       `json:"version"`
+}
+
+// JobList defines model for JobList.
+type JobList struct {
+	Items []Job `json:"items"`
+}
+
+// JobOption defines model for JobOption.
+type JobOption struct {
+	Choices     *[]string `json:"choices,omitempty"`
+	Default     *string   `json:"default,omitempty"`
+	Description *string   `json:"description,omitempty"`
+	Name        string    `json:"name"`
+
+	// Pattern Regular expression for string and secret options.
+	Pattern  *string        `json:"pattern,omitempty"`
+	Required *bool          `json:"required,omitempty"`
+	Type     *JobOptionType `json:"type,omitempty"`
+}
+
+// JobOptionType defines model for JobOption.Type.
+type JobOptionType string
+
+// JobRetry defines model for JobRetry.
+type JobRetry struct {
+	Attempts int `json:"attempts"`
+
+	// Delay A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Delay *Duration `json:"delay,omitempty"`
+}
+
+// JobScript defines model for JobScript.
+type JobScript struct {
+	Args        *[]string `json:"args,omitempty"`
+	Inline      *string   `json:"inline,omitempty"`
+	Interpreter *string   `json:"interpreter,omitempty"`
+}
+
+// JobSpec defines model for JobSpec.
+type JobSpec struct {
+	Become        *bool               `json:"become,omitempty"`
+	BecomeUser    *string             `json:"become_user,omitempty"`
+	Concurrency   *JobSpecConcurrency `json:"concurrency,omitempty"`
+	MaxConcurrent *int                `json:"max_concurrent,omitempty"`
+	Options       *[]JobOption        `json:"options,omitempty"`
+	Steps         []JobStep           `json:"steps"`
+	Strategy      *JobStrategy        `json:"strategy,omitempty"`
+	Targets       JobTargets          `json:"targets"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// JobSpecConcurrency defines model for JobSpec.Concurrency.
+type JobSpecConcurrency string
+
+// JobStep Set exactly one of command and script.
+type JobStep struct {
+	// Become Overrides the job's become.
+	Become     *bool   `json:"become,omitempty"`
+	BecomeUser *string `json:"become_user,omitempty"`
+	Command    *string `json:"command,omitempty"`
+
+	// Id Stable id for ${steps.<id>.outputs.<key>}; defaults from the name.
+	Id      *string         `json:"id,omitempty"`
+	Name    *string         `json:"name,omitempty"`
+	OnError *JobStepOnError `json:"on_error,omitempty"`
+	Retry   *JobRetry       `json:"retry,omitempty"`
+	Script  *JobScript      `json:"script,omitempty"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// JobStepOnError defines model for JobStep.OnError.
+type JobStepOnError string
+
+// JobStrategy defines model for JobStrategy.
+type JobStrategy struct {
+	NodeFailure *JobStrategyNodeFailure `json:"node_failure,omitempty"`
+	Order       *JobStrategyOrder       `json:"order,omitempty"`
+	Parallelism *int                    `json:"parallelism,omitempty"`
+}
+
+// JobStrategyNodeFailure defines model for JobStrategy.NodeFailure.
+type JobStrategyNodeFailure string
+
+// JobStrategyOrder defines model for JobStrategy.Order.
+type JobStrategyOrder string
+
+// JobTargets defines model for JobTargets.
+type JobTargets struct {
+	// Filter Node filter (D-044).
+	Filter    *string `json:"filter,omitempty"`
+	Inventory string  `json:"inventory"`
 }
 
 // Me defines model for Me.
@@ -305,6 +733,27 @@ type NodeList struct {
 	Items []Node `json:"items"`
 }
 
+// OutputChunk defines model for OutputChunk.
+type OutputChunk struct {
+	Data string  `json:"data"`
+	Node *string `json:"node,omitempty"`
+	Seq  int64   `json:"seq"`
+
+	// Step Step index
+	Step   int               `json:"step"`
+	Stream OutputChunkStream `json:"stream"`
+	Ts     time.Time         `json:"ts"`
+}
+
+// OutputChunkStream defines model for OutputChunk.Stream.
+type OutputChunkStream string
+
+// OutputPage defines model for OutputPage.
+type OutputPage struct {
+	Items []OutputChunk `json:"items"`
+	More  bool          `json:"more"`
+}
+
 // Project defines model for Project.
 type Project struct {
 	CreatedAt   time.Time `json:"created_at"`
@@ -336,6 +785,11 @@ type RoleBindingList struct {
 	Items []RoleBinding `json:"items"`
 }
 
+// RunJobRequest defines model for RunJobRequest.
+type RunJobRequest struct {
+	Options *StringMap `json:"options,omitempty"`
+}
+
 // SetPasswordRequest defines model for SetPasswordRequest.
 type SetPasswordRequest struct {
 	Password string `json:"password"`
@@ -344,6 +798,22 @@ type SetPasswordRequest struct {
 // SetRoleBindingRequest defines model for SetRoleBindingRequest.
 type SetRoleBindingRequest struct {
 	Role Role `json:"role"`
+}
+
+// StepResult defines model for StepResult.
+type StepResult struct {
+	Attempts   int        `json:"attempts"`
+	Error      string     `json:"error"`
+	ExitCode   *int       `json:"exit_code,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Node       string     `json:"node"`
+	Outputs    StringMap  `json:"outputs"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	Status     string     `json:"status"`
+
+	// Step Step index.
+	Step   int    `json:"step"`
+	StepId string `json:"step_id"`
 }
 
 // StringMap defines model for StringMap.
@@ -364,6 +834,12 @@ type UpdateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+}
+
+// UpdateJobRequest defines model for UpdateJobRequest.
+type UpdateJobRequest struct {
+	Description *string  `json:"description,omitempty"`
+	Spec        *JobSpec `json:"spec,omitempty"`
 }
 
 // UpdateNodeRequest defines model for UpdateNodeRequest.
@@ -421,8 +897,14 @@ type CredentialName = string
 // Cursor defines model for Cursor.
 type Cursor = string
 
+// ExecutionID defines model for ExecutionID.
+type ExecutionID = string
+
 // InventoryName defines model for InventoryName.
 type InventoryName = string
+
+// JobName defines model for JobName.
+type JobName = string
 
 // Limit defines model for Limit.
 type Limit = int
@@ -440,6 +922,26 @@ type ListProjectsParams struct {
 
 	// Cursor The `next_cursor` from the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListExecutionsParams defines parameters for ListExecutions.
+type ListExecutionsParams struct {
+	// Job Job name.
+	Job    *string          `form:"job,omitempty" json:"job,omitempty"`
+	Status *ExecutionStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetExecutionOutputParams defines parameters for GetExecutionOutput.
+type GetExecutionOutputParams struct {
+	// After Return chunks with seq greater than this.
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListNodesParams defines parameters for ListNodes.
@@ -469,6 +971,9 @@ type CreateProjectJSONRequestBody = CreateProjectRequest
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectRequest
 
+// RunAdhocJSONRequestBody defines body for RunAdhoc for application/json ContentType.
+type RunAdhocJSONRequestBody = AdhocRequest
+
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CreateCredentialRequest
 
@@ -486,6 +991,15 @@ type CreateNodeJSONRequestBody = CreateNodeRequest
 
 // UpdateNodeJSONRequestBody defines body for UpdateNode for application/json ContentType.
 type UpdateNodeJSONRequestBody = UpdateNodeRequest
+
+// CreateJobJSONRequestBody defines body for CreateJob for application/json ContentType.
+type CreateJobJSONRequestBody = CreateJobRequest
+
+// UpdateJobJSONRequestBody defines body for UpdateJob for application/json ContentType.
+type UpdateJobJSONRequestBody = UpdateJobRequest
+
+// RunJobJSONRequestBody defines body for RunJob for application/json ContentType.
+type RunJobJSONRequestBody = RunJobRequest
 
 // SetRoleBindingJSONRequestBody defines body for SetRoleBinding for application/json ContentType.
 type SetRoleBindingJSONRequestBody = SetRoleBindingRequest
@@ -537,6 +1051,9 @@ type ServerInterface interface {
 	// UpdateProject Update a project (project-admin)
 	// (PATCH /projects/{project})
 	UpdateProject(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
+	// (POST /projects/{project}/adhoc)
+	RunAdhoc(w http.ResponseWriter, r *http.Request, project ProjectName)
 	// ListCredentials List a project's credentials (metadata only)
 	// (GET /projects/{project}/credentials)
 	ListCredentials(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -552,6 +1069,27 @@ type ServerInterface interface {
 	// UpdateCredential Update a credential (project-admin)
 	// (PATCH /projects/{project}/credentials/{credential})
 	UpdateCredential(w http.ResponseWriter, r *http.Request, project ProjectName, credential CredentialName)
+	// ListExecutions List executions, newest first
+	// (GET /projects/{project}/executions)
+	ListExecutions(w http.ResponseWriter, r *http.Request, project ProjectName, params ListExecutionsParams)
+	// GetExecution Get an execution with per-node and per-step results
+	// (GET /projects/{project}/executions/{execution})
+	GetExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
+	// CancelExecution Cancel a queued or running execution (operator)
+	// (POST /projects/{project}/executions/{execution}/cancel)
+	CancelExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
+	// GetExecutionOutput Read stored output after a sequence number
+	// (GET /projects/{project}/executions/{execution}/output)
+	GetExecutionOutput(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID, params GetExecutionOutputParams)
+	// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
+	// (GET /projects/{project}/executions/{execution}/output/stream)
+	StreamExecutionOutput(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
+	// ListHostKeys List SSH host keys trusted in the project (D-020)
+	// (GET /projects/{project}/host-keys)
+	ListHostKeys(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// ForgetHostKey Forget a learned host key so the next connection trusts the current one (project-admin)
+	// (DELETE /projects/{project}/host-keys/{hostKey})
+	ForgetHostKey(w http.ResponseWriter, r *http.Request, project ProjectName, hostKey string)
 	// ListInventories List a project's inventories
 	// (GET /projects/{project}/inventories)
 	ListInventories(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -582,6 +1120,24 @@ type ServerInterface interface {
 	// UpdateNode Update a node (editor)
 	// (PATCH /projects/{project}/inventories/{inventory}/nodes/{node})
 	UpdateNode(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName, node NodeName)
+	// ListJobs List a project's jobs
+	// (GET /projects/{project}/jobs)
+	ListJobs(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// CreateJob Create a job (editor)
+	// (POST /projects/{project}/jobs)
+	CreateJob(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// DeleteJob Delete a job; its executions are kept (editor)
+	// (DELETE /projects/{project}/jobs/{job})
+	DeleteJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
+	// GetJob Get a job
+	// (GET /projects/{project}/jobs/{job})
+	GetJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
+	// UpdateJob Update a job (editor); each change increments its version
+	// (PATCH /projects/{project}/jobs/{job})
+	UpdateJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
+	// RunJob Queue an execution of the job (operator)
+	// (POST /projects/{project}/jobs/{job}/run)
+	RunJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
 	// ListRoleBindings List who has which role in the project
 	// (GET /projects/{project}/role-bindings)
 	ListRoleBindings(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -871,6 +1427,32 @@ func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// RunAdhoc operation middleware
+func (siw *ServerInterfaceWrapper) RunAdhoc(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunAdhoc(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCredentials operation middleware
 func (siw *ServerInterfaceWrapper) ListCredentials(w http.ResponseWriter, r *http.Request) {
 
@@ -1019,6 +1601,317 @@ func (siw *ServerInterfaceWrapper) UpdateCredential(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCredential(w, r, project, credential)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListExecutions operation middleware
+func (siw *ServerInterfaceWrapper) ListExecutions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListExecutionsParams
+
+	// ------------- Optional query parameter "job" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "job", r.URL.Query(), &params.Job, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "job"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExecutions(w, r, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExecution operation middleware
+func (siw *ServerInterfaceWrapper) GetExecution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "execution" -------------
+	var execution ExecutionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution", r.PathValue("execution"), &execution, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExecution(w, r, project, execution)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelExecution operation middleware
+func (siw *ServerInterfaceWrapper) CancelExecution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "execution" -------------
+	var execution ExecutionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution", r.PathValue("execution"), &execution, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelExecution(w, r, project, execution)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExecutionOutput operation middleware
+func (siw *ServerInterfaceWrapper) GetExecutionOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "execution" -------------
+	var execution ExecutionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution", r.PathValue("execution"), &execution, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetExecutionOutputParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExecutionOutput(w, r, project, execution, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamExecutionOutput operation middleware
+func (siw *ServerInterfaceWrapper) StreamExecutionOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "execution" -------------
+	var execution ExecutionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution", r.PathValue("execution"), &execution, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamExecutionOutput(w, r, project, execution)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHostKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListHostKeys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHostKeys(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ForgetHostKey operation middleware
+func (siw *ServerInterfaceWrapper) ForgetHostKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "hostKey" -------------
+	var hostKey string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hostKey", r.PathValue("hostKey"), &hostKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hostKey", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForgetHostKey(w, r, project, hostKey)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1394,6 +2287,198 @@ func (siw *ServerInterfaceWrapper) UpdateNode(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateNode(w, r, project, inventory, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJobs(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJob operation middleware
+func (siw *ServerInterfaceWrapper) CreateJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJob(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteJob operation middleware
+func (siw *ServerInterfaceWrapper) DeleteJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "job" -------------
+	var job JobName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteJob(w, r, project, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJob operation middleware
+func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "job" -------------
+	var job JobName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJob(w, r, project, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateJob operation middleware
+func (siw *ServerInterfaceWrapper) UpdateJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "job" -------------
+	var job JobName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateJob(w, r, project, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunJob operation middleware
+func (siw *ServerInterfaceWrapper) RunJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "job" -------------
+	var job JobName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunJob(w, r, project, job)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1846,6 +2931,20 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/nodes/{node}", wrapper.DeleteNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/nodes/{node}", wrapper.GetNode)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/nodes/{node}", wrapper.UpdateNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/jobs", wrapper.ListJobs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs", wrapper.CreateJob)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.DeleteJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.GetJob)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.UpdateJob)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/run", wrapper.RunJob)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/adhoc", wrapper.RunAdhoc)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions", wrapper.ListExecutions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}", wrapper.GetExecution)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/executions/{execution}/cancel", wrapper.CancelExecution)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}/output", wrapper.GetExecutionOutput)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions/{execution}/output/stream", wrapper.StreamExecutionOutput)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/host-keys", wrapper.ListHostKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/host-keys/{hostKey}", wrapper.ForgetHostKey)
 
 	return m
 }
@@ -2307,6 +3406,46 @@ func (response UpdateProjectdefaultJSONResponse) VisitUpdateProjectResponse(w ht
 	return err
 }
 
+type RunAdhocRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *RunAdhocJSONRequestBody
+}
+
+type RunAdhocResponseObject interface {
+	VisitRunAdhocResponse(w http.ResponseWriter) error
+}
+
+type RunAdhoc201JSONResponse Execution
+
+func (response RunAdhoc201JSONResponse) VisitRunAdhocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunAdhocdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RunAdhocdefaultJSONResponse) VisitRunAdhocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCredentialsRequestObject struct {
 	Project ProjectName `json:"project"`
 }
@@ -2490,6 +3629,303 @@ type UpdateCredentialdefaultJSONResponse struct {
 }
 
 func (response UpdateCredentialdefaultJSONResponse) VisitUpdateCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExecutionsRequestObject struct {
+	Project ProjectName `json:"project"`
+	Params  ListExecutionsParams
+}
+
+type ListExecutionsResponseObject interface {
+	VisitListExecutionsResponse(w http.ResponseWriter) error
+}
+
+type ListExecutions200JSONResponse ExecutionList
+
+func (response ListExecutions200JSONResponse) VisitListExecutionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExecutionsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListExecutionsdefaultJSONResponse) VisitListExecutionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExecutionRequestObject struct {
+	Project   ProjectName `json:"project"`
+	Execution ExecutionID `json:"execution"`
+}
+
+type GetExecutionResponseObject interface {
+	VisitGetExecutionResponse(w http.ResponseWriter) error
+}
+
+type GetExecution200JSONResponse ExecutionDetail
+
+func (response GetExecution200JSONResponse) VisitGetExecutionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExecutiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetExecutiondefaultJSONResponse) VisitGetExecutionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelExecutionRequestObject struct {
+	Project   ProjectName `json:"project"`
+	Execution ExecutionID `json:"execution"`
+}
+
+type CancelExecutionResponseObject interface {
+	VisitCancelExecutionResponse(w http.ResponseWriter) error
+}
+
+type CancelExecution202Response struct {
+}
+
+func (response CancelExecution202Response) VisitCancelExecutionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type CancelExecutiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CancelExecutiondefaultJSONResponse) VisitCancelExecutionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExecutionOutputRequestObject struct {
+	Project   ProjectName `json:"project"`
+	Execution ExecutionID `json:"execution"`
+	Params    GetExecutionOutputParams
+}
+
+type GetExecutionOutputResponseObject interface {
+	VisitGetExecutionOutputResponse(w http.ResponseWriter) error
+}
+
+type GetExecutionOutput200JSONResponse OutputPage
+
+func (response GetExecutionOutput200JSONResponse) VisitGetExecutionOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExecutionOutputdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetExecutionOutputdefaultJSONResponse) VisitGetExecutionOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamExecutionOutputRequestObject struct {
+	Project   ProjectName `json:"project"`
+	Execution ExecutionID `json:"execution"`
+}
+
+type StreamExecutionOutputResponseObject interface {
+	VisitStreamExecutionOutputResponse(w http.ResponseWriter) error
+}
+
+type StreamExecutionOutput200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamExecutionOutput200TexteventStreamResponse) VisitStreamExecutionOutputResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamExecutionOutputdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response StreamExecutionOutputdefaultJSONResponse) VisitStreamExecutionOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHostKeysRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListHostKeysResponseObject interface {
+	VisitListHostKeysResponse(w http.ResponseWriter) error
+}
+
+type ListHostKeys200JSONResponse HostKeyList
+
+func (response ListHostKeys200JSONResponse) VisitListHostKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHostKeysdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListHostKeysdefaultJSONResponse) VisitListHostKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetHostKeyRequestObject struct {
+	Project ProjectName `json:"project"`
+	HostKey string      `json:"hostKey"`
+}
+
+type ForgetHostKeyResponseObject interface {
+	VisitForgetHostKeyResponse(w http.ResponseWriter) error
+}
+
+type ForgetHostKey204Response struct {
+}
+
+func (response ForgetHostKey204Response) VisitForgetHostKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ForgetHostKeydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ForgetHostKeydefaultJSONResponse) VisitForgetHostKeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -2884,6 +4320,241 @@ type UpdateNodedefaultJSONResponse struct {
 }
 
 func (response UpdateNodedefaultJSONResponse) VisitUpdateNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJobsRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListJobsResponseObject interface {
+	VisitListJobsResponse(w http.ResponseWriter) error
+}
+
+type ListJobs200JSONResponse JobList
+
+func (response ListJobs200JSONResponse) VisitListJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJobsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListJobsdefaultJSONResponse) VisitListJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *CreateJobJSONRequestBody
+}
+
+type CreateJobResponseObject interface {
+	VisitCreateJobResponse(w http.ResponseWriter) error
+}
+
+type CreateJob201JSONResponse Job
+
+func (response CreateJob201JSONResponse) VisitCreateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateJobdefaultJSONResponse) VisitCreateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Job     JobName     `json:"job"`
+}
+
+type DeleteJobResponseObject interface {
+	VisitDeleteJobResponse(w http.ResponseWriter) error
+}
+
+type DeleteJob204Response struct {
+}
+
+func (response DeleteJob204Response) VisitDeleteJobResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteJobdefaultJSONResponse) VisitDeleteJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Job     JobName     `json:"job"`
+}
+
+type GetJobResponseObject interface {
+	VisitGetJobResponse(w http.ResponseWriter) error
+}
+
+type GetJob200JSONResponse Job
+
+func (response GetJob200JSONResponse) VisitGetJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetJobdefaultJSONResponse) VisitGetJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Job     JobName     `json:"job"`
+	Body    *UpdateJobJSONRequestBody
+}
+
+type UpdateJobResponseObject interface {
+	VisitUpdateJobResponse(w http.ResponseWriter) error
+}
+
+type UpdateJob200JSONResponse Job
+
+func (response UpdateJob200JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateJobdefaultJSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Job     JobName     `json:"job"`
+	Body    *RunJobJSONRequestBody
+}
+
+type RunJobResponseObject interface {
+	VisitRunJobResponse(w http.ResponseWriter) error
+}
+
+type RunJob201JSONResponse Execution
+
+func (response RunJob201JSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RunJobdefaultJSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3304,6 +4975,9 @@ type StrictServerInterface interface {
 	// UpdateProject Update a project (project-admin)
 	// (PATCH /projects/{project})
 	UpdateProject(ctx context.Context, request UpdateProjectRequestObject) (UpdateProjectResponseObject, error)
+	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
+	// (POST /projects/{project}/adhoc)
+	RunAdhoc(ctx context.Context, request RunAdhocRequestObject) (RunAdhocResponseObject, error)
 	// ListCredentials List a project's credentials (metadata only)
 	// (GET /projects/{project}/credentials)
 	ListCredentials(ctx context.Context, request ListCredentialsRequestObject) (ListCredentialsResponseObject, error)
@@ -3319,6 +4993,27 @@ type StrictServerInterface interface {
 	// UpdateCredential Update a credential (project-admin)
 	// (PATCH /projects/{project}/credentials/{credential})
 	UpdateCredential(ctx context.Context, request UpdateCredentialRequestObject) (UpdateCredentialResponseObject, error)
+	// ListExecutions List executions, newest first
+	// (GET /projects/{project}/executions)
+	ListExecutions(ctx context.Context, request ListExecutionsRequestObject) (ListExecutionsResponseObject, error)
+	// GetExecution Get an execution with per-node and per-step results
+	// (GET /projects/{project}/executions/{execution})
+	GetExecution(ctx context.Context, request GetExecutionRequestObject) (GetExecutionResponseObject, error)
+	// CancelExecution Cancel a queued or running execution (operator)
+	// (POST /projects/{project}/executions/{execution}/cancel)
+	CancelExecution(ctx context.Context, request CancelExecutionRequestObject) (CancelExecutionResponseObject, error)
+	// GetExecutionOutput Read stored output after a sequence number
+	// (GET /projects/{project}/executions/{execution}/output)
+	GetExecutionOutput(ctx context.Context, request GetExecutionOutputRequestObject) (GetExecutionOutputResponseObject, error)
+	// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
+	// (GET /projects/{project}/executions/{execution}/output/stream)
+	StreamExecutionOutput(ctx context.Context, request StreamExecutionOutputRequestObject) (StreamExecutionOutputResponseObject, error)
+	// ListHostKeys List SSH host keys trusted in the project (D-020)
+	// (GET /projects/{project}/host-keys)
+	ListHostKeys(ctx context.Context, request ListHostKeysRequestObject) (ListHostKeysResponseObject, error)
+	// ForgetHostKey Forget a learned host key so the next connection trusts the current one (project-admin)
+	// (DELETE /projects/{project}/host-keys/{hostKey})
+	ForgetHostKey(ctx context.Context, request ForgetHostKeyRequestObject) (ForgetHostKeyResponseObject, error)
 	// ListInventories List a project's inventories
 	// (GET /projects/{project}/inventories)
 	ListInventories(ctx context.Context, request ListInventoriesRequestObject) (ListInventoriesResponseObject, error)
@@ -3349,6 +5044,24 @@ type StrictServerInterface interface {
 	// UpdateNode Update a node (editor)
 	// (PATCH /projects/{project}/inventories/{inventory}/nodes/{node})
 	UpdateNode(ctx context.Context, request UpdateNodeRequestObject) (UpdateNodeResponseObject, error)
+	// ListJobs List a project's jobs
+	// (GET /projects/{project}/jobs)
+	ListJobs(ctx context.Context, request ListJobsRequestObject) (ListJobsResponseObject, error)
+	// CreateJob Create a job (editor)
+	// (POST /projects/{project}/jobs)
+	CreateJob(ctx context.Context, request CreateJobRequestObject) (CreateJobResponseObject, error)
+	// DeleteJob Delete a job; its executions are kept (editor)
+	// (DELETE /projects/{project}/jobs/{job})
+	DeleteJob(ctx context.Context, request DeleteJobRequestObject) (DeleteJobResponseObject, error)
+	// GetJob Get a job
+	// (GET /projects/{project}/jobs/{job})
+	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
+	// UpdateJob Update a job (editor); each change increments its version
+	// (PATCH /projects/{project}/jobs/{job})
+	UpdateJob(ctx context.Context, request UpdateJobRequestObject) (UpdateJobResponseObject, error)
+	// RunJob Queue an execution of the job (operator)
+	// (POST /projects/{project}/jobs/{job}/run)
+	RunJob(ctx context.Context, request RunJobRequestObject) (RunJobResponseObject, error)
 	// ListRoleBindings List who has which role in the project
 	// (GET /projects/{project}/role-bindings)
 	ListRoleBindings(ctx context.Context, request ListRoleBindingsRequestObject) (ListRoleBindingsResponseObject, error)
@@ -3749,6 +5462,39 @@ func (sh *strictHandler) UpdateProject(w http.ResponseWriter, r *http.Request, p
 	}
 }
 
+// RunAdhoc operation middleware
+func (sh *strictHandler) RunAdhoc(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request RunAdhocRequestObject
+
+	request.Project = project
+
+	var body RunAdhocJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RunAdhoc(ctx, request.(RunAdhocRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunAdhoc")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunAdhocResponseObject); ok {
+		if err := validResponse.VisitRunAdhocResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCredentials operation middleware
 func (sh *strictHandler) ListCredentials(w http.ResponseWriter, r *http.Request, project ProjectName) {
 	var request ListCredentialsRequestObject
@@ -3889,6 +5635,195 @@ func (sh *strictHandler) UpdateCredential(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCredentialResponseObject); ok {
 		if err := validResponse.VisitUpdateCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListExecutions operation middleware
+func (sh *strictHandler) ListExecutions(w http.ResponseWriter, r *http.Request, project ProjectName, params ListExecutionsParams) {
+	var request ListExecutionsRequestObject
+
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListExecutions(ctx, request.(ListExecutionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExecutions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExecutionsResponseObject); ok {
+		if err := validResponse.VisitListExecutionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetExecution operation middleware
+func (sh *strictHandler) GetExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID) {
+	var request GetExecutionRequestObject
+
+	request.Project = project
+	request.Execution = execution
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetExecution(ctx, request.(GetExecutionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetExecution")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetExecutionResponseObject); ok {
+		if err := validResponse.VisitGetExecutionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelExecution operation middleware
+func (sh *strictHandler) CancelExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID) {
+	var request CancelExecutionRequestObject
+
+	request.Project = project
+	request.Execution = execution
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelExecution(ctx, request.(CancelExecutionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelExecution")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelExecutionResponseObject); ok {
+		if err := validResponse.VisitCancelExecutionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetExecutionOutput operation middleware
+func (sh *strictHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID, params GetExecutionOutputParams) {
+	var request GetExecutionOutputRequestObject
+
+	request.Project = project
+	request.Execution = execution
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetExecutionOutput(ctx, request.(GetExecutionOutputRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetExecutionOutput")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetExecutionOutputResponseObject); ok {
+		if err := validResponse.VisitGetExecutionOutputResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamExecutionOutput operation middleware
+func (sh *strictHandler) StreamExecutionOutput(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID) {
+	var request StreamExecutionOutputRequestObject
+
+	request.Project = project
+	request.Execution = execution
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamExecutionOutput(ctx, request.(StreamExecutionOutputRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamExecutionOutput")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamExecutionOutputResponseObject); ok {
+		if err := validResponse.VisitStreamExecutionOutputResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListHostKeys operation middleware
+func (sh *strictHandler) ListHostKeys(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListHostKeysRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListHostKeys(ctx, request.(ListHostKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListHostKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListHostKeysResponseObject); ok {
+		if err := validResponse.VisitListHostKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ForgetHostKey operation middleware
+func (sh *strictHandler) ForgetHostKey(w http.ResponseWriter, r *http.Request, project ProjectName, hostKey string) {
+	var request ForgetHostKeyRequestObject
+
+	request.Project = project
+	request.HostKey = hostKey
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ForgetHostKey(ctx, request.(ForgetHostKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ForgetHostKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ForgetHostKeyResponseObject); ok {
+		if err := validResponse.VisitForgetHostKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4189,6 +6124,190 @@ func (sh *strictHandler) UpdateNode(w http.ResponseWriter, r *http.Request, proj
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateNodeResponseObject); ok {
 		if err := validResponse.VisitUpdateNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJobs operation middleware
+func (sh *strictHandler) ListJobs(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListJobsRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListJobs(ctx, request.(ListJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJobsResponseObject); ok {
+		if err := validResponse.VisitListJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJob operation middleware
+func (sh *strictHandler) CreateJob(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request CreateJobRequestObject
+
+	request.Project = project
+
+	var body CreateJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateJob(ctx, request.(CreateJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJobResponseObject); ok {
+		if err := validResponse.VisitCreateJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteJob operation middleware
+func (sh *strictHandler) DeleteJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
+	var request DeleteJobRequestObject
+
+	request.Project = project
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteJob(ctx, request.(DeleteJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteJobResponseObject); ok {
+		if err := validResponse.VisitDeleteJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJob operation middleware
+func (sh *strictHandler) GetJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
+	var request GetJobRequestObject
+
+	request.Project = project
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetJob(ctx, request.(GetJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJobResponseObject); ok {
+		if err := validResponse.VisitGetJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateJob operation middleware
+func (sh *strictHandler) UpdateJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
+	var request UpdateJobRequestObject
+
+	request.Project = project
+	request.Job = job
+
+	var body UpdateJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateJob(ctx, request.(UpdateJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateJobResponseObject); ok {
+		if err := validResponse.VisitUpdateJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RunJob operation middleware
+func (sh *strictHandler) RunJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
+	var request RunJobRequestObject
+
+	request.Project = project
+	request.Job = job
+
+	var body RunJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RunJob(ctx, request.(RunJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunJobResponseObject); ok {
+		if err := validResponse.VisitRunJobResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

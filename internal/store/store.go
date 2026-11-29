@@ -49,6 +49,9 @@ type Queries interface {
 	CredentialQueries
 	InventoryQueries
 	NodeQueries
+	JobQueries
+	ExecutionQueries
+	HostKeyQueries
 }
 
 // SettingQueries manages runtime settings.

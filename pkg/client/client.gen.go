@@ -15,6 +15,78 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ExecutionKind.
+const (
+	ExecutionKindAdhoc ExecutionKind = "adhoc"
+	ExecutionKindJob   ExecutionKind = "job"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionKind enum.
+func (e ExecutionKind) Valid() bool {
+	switch e {
+	case ExecutionKindAdhoc:
+		return true
+	case ExecutionKindJob:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExecutionDetailKind.
+const (
+	ExecutionDetailKindAdhoc ExecutionDetailKind = "adhoc"
+	ExecutionDetailKindJob   ExecutionDetailKind = "job"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionDetailKind enum.
+func (e ExecutionDetailKind) Valid() bool {
+	switch e {
+	case ExecutionDetailKindAdhoc:
+		return true
+	case ExecutionDetailKindJob:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExecutionStatus.
+const (
+	Canceled   ExecutionStatus = "canceled"
+	Dispatched ExecutionStatus = "dispatched"
+	Failed     ExecutionStatus = "failed"
+	Lost       ExecutionStatus = "lost"
+	Queued     ExecutionStatus = "queued"
+	Running    ExecutionStatus = "running"
+	Succeeded  ExecutionStatus = "succeeded"
+	TimedOut   ExecutionStatus = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionStatus enum.
+func (e ExecutionStatus) Valid() bool {
+	switch e {
+	case Canceled:
+		return true
+	case Dispatched:
+		return true
+	case Failed:
+		return true
+	case Lost:
+		return true
+	case Queued:
+		return true
+	case Running:
+		return true
+	case Succeeded:
+		return true
+	case TimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HostKeyPolicy.
 const (
 	Insecure HostKeyPolicy = "insecure"
@@ -45,6 +117,138 @@ const (
 func (e InventoryKind) Valid() bool {
 	switch e {
 	case Static:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobOptionType.
+const (
+	JobOptionTypeBool      JobOptionType = "bool"
+	JobOptionTypeEnum      JobOptionType = "enum"
+	JobOptionTypeInt       JobOptionType = "int"
+	JobOptionTypeMultiEnum JobOptionType = "multi-enum"
+	JobOptionTypeNodeList  JobOptionType = "node-list"
+	JobOptionTypeSecret    JobOptionType = "secret"
+	JobOptionTypeString    JobOptionType = "string"
+)
+
+// Valid indicates whether the value is a known member of the JobOptionType enum.
+func (e JobOptionType) Valid() bool {
+	switch e {
+	case JobOptionTypeBool:
+		return true
+	case JobOptionTypeEnum:
+		return true
+	case JobOptionTypeInt:
+		return true
+	case JobOptionTypeMultiEnum:
+		return true
+	case JobOptionTypeNodeList:
+		return true
+	case JobOptionTypeSecret:
+		return true
+	case JobOptionTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobSpecConcurrency.
+const (
+	Allow JobSpecConcurrency = "allow"
+	Queue JobSpecConcurrency = "queue"
+	Skip  JobSpecConcurrency = "skip"
+)
+
+// Valid indicates whether the value is a known member of the JobSpecConcurrency enum.
+func (e JobSpecConcurrency) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Queue:
+		return true
+	case Skip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStepOnError.
+const (
+	JobStepOnErrorContinue JobStepOnError = "continue"
+	JobStepOnErrorFail     JobStepOnError = "fail"
+	JobStepOnErrorRetry    JobStepOnError = "retry"
+)
+
+// Valid indicates whether the value is a known member of the JobStepOnError enum.
+func (e JobStepOnError) Valid() bool {
+	switch e {
+	case JobStepOnErrorContinue:
+		return true
+	case JobStepOnErrorFail:
+		return true
+	case JobStepOnErrorRetry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStrategyNodeFailure.
+const (
+	JobStrategyNodeFailureContinue JobStrategyNodeFailure = "continue"
+	JobStrategyNodeFailureStop     JobStrategyNodeFailure = "stop"
+)
+
+// Valid indicates whether the value is a known member of the JobStrategyNodeFailure enum.
+func (e JobStrategyNodeFailure) Valid() bool {
+	switch e {
+	case JobStrategyNodeFailureContinue:
+		return true
+	case JobStrategyNodeFailureStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobStrategyOrder.
+const (
+	NodeFirst JobStrategyOrder = "node-first"
+	StepFirst JobStrategyOrder = "step-first"
+)
+
+// Valid indicates whether the value is a known member of the JobStrategyOrder enum.
+func (e JobStrategyOrder) Valid() bool {
+	switch e {
+	case NodeFirst:
+		return true
+	case StepFirst:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OutputChunkStream.
+const (
+	Stderr OutputChunkStream = "stderr"
+	Stdout OutputChunkStream = "stdout"
+	System OutputChunkStream = "system"
+)
+
+// Valid indicates whether the value is a known member of the OutputChunkStream enum.
+func (e OutputChunkStream) Valid() bool {
+	switch e {
+	case Stderr:
+		return true
+	case Stdout:
+		return true
+	case System:
 		return true
 	default:
 		return false
@@ -89,6 +293,20 @@ type APITokenList struct {
 	Items []APIToken `json:"items"`
 }
 
+// AdhocRequest defines model for AdhocRequest.
+type AdhocRequest struct {
+	Become      *bool   `json:"become,omitempty"`
+	Command     string  `json:"command"`
+	Filter      *string `json:"filter,omitempty"`
+	Inventory   string  `json:"inventory"`
+	Parallelism *int    `json:"parallelism,omitempty"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
@@ -128,6 +346,15 @@ type CreateInventoryRequest struct {
 
 	// Name Example: production
 	Name string `json:"name"`
+}
+
+// CreateJobRequest defines model for CreateJobRequest.
+type CreateJobRequest struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name Example: restart-service
+	Name string  `json:"name"`
+	Spec JobSpec `json:"spec"`
 }
 
 // CreateNodeRequest defines model for CreateNodeRequest.
@@ -223,6 +450,11 @@ type CredentialTypeList struct {
 	Items []CredentialType `json:"items"`
 }
 
+// Duration A duration such as "30s", "5m" or "1h30m".
+//
+// Example: 5m
+type Duration = string
+
 // Error defines model for Error.
 type Error struct {
 	Error struct {
@@ -234,6 +466,89 @@ type Error struct {
 		} `json:"details,omitempty"`
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// Execution defines model for Execution.
+type Execution struct {
+	CancelRequested bool       `json:"cancel_requested"`
+	Error           string     `json:"error"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	Id              string     `json:"id"`
+
+	// Job Job name (absent for ad-hoc commands).
+	Job         *string         `json:"job,omitempty"`
+	JobVersion  int             `json:"job_version"`
+	Kind        ExecutionKind   `json:"kind"`
+	Options     StringMap       `json:"options"`
+	QueuedAt    time.Time       `json:"queued_at"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	Status      ExecutionStatus `json:"status"`
+	Trigger     string          `json:"trigger"`
+	TriggeredBy string          `json:"triggered_by"`
+	Worker      string          `json:"worker"`
+}
+
+// ExecutionKind defines model for Execution.Kind.
+type ExecutionKind string
+
+// ExecutionDetail defines model for ExecutionDetail.
+type ExecutionDetail struct {
+	CancelRequested bool       `json:"cancel_requested"`
+	Error           string     `json:"error"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	Id              string     `json:"id"`
+
+	// Job Job name (absent for ad-hoc commands).
+	Job         *string             `json:"job,omitempty"`
+	JobVersion  int                 `json:"job_version"`
+	Kind        ExecutionDetailKind `json:"kind"`
+	Nodes       []ExecutionNode     `json:"nodes"`
+	Options     StringMap           `json:"options"`
+	QueuedAt    time.Time           `json:"queued_at"`
+	Spec        JobSpec             `json:"spec"`
+	StartedAt   *time.Time          `json:"started_at,omitempty"`
+	Status      ExecutionStatus     `json:"status"`
+	Steps       []StepResult        `json:"steps"`
+	Trigger     string              `json:"trigger"`
+	TriggeredBy string              `json:"triggered_by"`
+	Worker      string              `json:"worker"`
+}
+
+// ExecutionDetailKind defines model for ExecutionDetail.Kind.
+type ExecutionDetailKind string
+
+// ExecutionList defines model for ExecutionList.
+type ExecutionList struct {
+	Items      []Execution `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
+
+// ExecutionNode defines model for ExecutionNode.
+type ExecutionNode struct {
+	Error      string     `json:"error"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Hostname   string     `json:"hostname"`
+	Name       string     `json:"name"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	Status     string     `json:"status"`
+}
+
+// ExecutionStatus defines model for ExecutionStatus.
+type ExecutionStatus string
+
+// HostKey defines model for HostKey.
+type HostKey struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Fingerprint string    `json:"fingerprint"`
+	Host        string    `json:"host"`
+	Id          string    `json:"id"`
+	Port        int       `json:"port"`
+	PublicKey   string    `json:"public_key"`
+}
+
+// HostKeyList defines model for HostKeyList.
+type HostKeyList struct {
+	Items []HostKey `json:"items"`
 }
 
 // HostKeyPolicy defines model for HostKeyPolicy.
@@ -262,6 +577,118 @@ type InventoryKind string
 // InventoryList defines model for InventoryList.
 type InventoryList struct {
 	Items []Inventory `json:"items"`
+}
+
+// Job defines model for Job.
+type Job struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+	Spec        JobSpec   `json:"spec"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Version     int       `json:"version"`
+}
+
+// JobList defines model for JobList.
+type JobList struct {
+	Items []Job `json:"items"`
+}
+
+// JobOption defines model for JobOption.
+type JobOption struct {
+	Choices     *[]string `json:"choices,omitempty"`
+	Default     *string   `json:"default,omitempty"`
+	Description *string   `json:"description,omitempty"`
+	Name        string    `json:"name"`
+
+	// Pattern Regular expression for string and secret options.
+	Pattern  *string        `json:"pattern,omitempty"`
+	Required *bool          `json:"required,omitempty"`
+	Type     *JobOptionType `json:"type,omitempty"`
+}
+
+// JobOptionType defines model for JobOption.Type.
+type JobOptionType string
+
+// JobRetry defines model for JobRetry.
+type JobRetry struct {
+	Attempts int `json:"attempts"`
+
+	// Delay A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Delay *Duration `json:"delay,omitempty"`
+}
+
+// JobScript defines model for JobScript.
+type JobScript struct {
+	Args        *[]string `json:"args,omitempty"`
+	Inline      *string   `json:"inline,omitempty"`
+	Interpreter *string   `json:"interpreter,omitempty"`
+}
+
+// JobSpec defines model for JobSpec.
+type JobSpec struct {
+	Become        *bool               `json:"become,omitempty"`
+	BecomeUser    *string             `json:"become_user,omitempty"`
+	Concurrency   *JobSpecConcurrency `json:"concurrency,omitempty"`
+	MaxConcurrent *int                `json:"max_concurrent,omitempty"`
+	Options       *[]JobOption        `json:"options,omitempty"`
+	Steps         []JobStep           `json:"steps"`
+	Strategy      *JobStrategy        `json:"strategy,omitempty"`
+	Targets       JobTargets          `json:"targets"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// JobSpecConcurrency defines model for JobSpec.Concurrency.
+type JobSpecConcurrency string
+
+// JobStep Set exactly one of command and script.
+type JobStep struct {
+	// Become Overrides the job's become.
+	Become     *bool   `json:"become,omitempty"`
+	BecomeUser *string `json:"become_user,omitempty"`
+	Command    *string `json:"command,omitempty"`
+
+	// Id Stable id for ${steps.<id>.outputs.<key>}; defaults from the name.
+	Id      *string         `json:"id,omitempty"`
+	Name    *string         `json:"name,omitempty"`
+	OnError *JobStepOnError `json:"on_error,omitempty"`
+	Retry   *JobRetry       `json:"retry,omitempty"`
+	Script  *JobScript      `json:"script,omitempty"`
+
+	// Timeout A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// JobStepOnError defines model for JobStep.OnError.
+type JobStepOnError string
+
+// JobStrategy defines model for JobStrategy.
+type JobStrategy struct {
+	NodeFailure *JobStrategyNodeFailure `json:"node_failure,omitempty"`
+	Order       *JobStrategyOrder       `json:"order,omitempty"`
+	Parallelism *int                    `json:"parallelism,omitempty"`
+}
+
+// JobStrategyNodeFailure defines model for JobStrategy.NodeFailure.
+type JobStrategyNodeFailure string
+
+// JobStrategyOrder defines model for JobStrategy.Order.
+type JobStrategyOrder string
+
+// JobTargets defines model for JobTargets.
+type JobTargets struct {
+	// Filter Node filter (D-044).
+	Filter    *string `json:"filter,omitempty"`
+	Inventory string  `json:"inventory"`
 }
 
 // Me defines model for Me.
@@ -304,6 +731,27 @@ type NodeList struct {
 	Items []Node `json:"items"`
 }
 
+// OutputChunk defines model for OutputChunk.
+type OutputChunk struct {
+	Data string  `json:"data"`
+	Node *string `json:"node,omitempty"`
+	Seq  int64   `json:"seq"`
+
+	// Step Step index
+	Step   int               `json:"step"`
+	Stream OutputChunkStream `json:"stream"`
+	Ts     time.Time         `json:"ts"`
+}
+
+// OutputChunkStream defines model for OutputChunk.Stream.
+type OutputChunkStream string
+
+// OutputPage defines model for OutputPage.
+type OutputPage struct {
+	Items []OutputChunk `json:"items"`
+	More  bool          `json:"more"`
+}
+
 // Project defines model for Project.
 type Project struct {
 	CreatedAt   time.Time `json:"created_at"`
@@ -335,6 +783,11 @@ type RoleBindingList struct {
 	Items []RoleBinding `json:"items"`
 }
 
+// RunJobRequest defines model for RunJobRequest.
+type RunJobRequest struct {
+	Options *StringMap `json:"options,omitempty"`
+}
+
 // SetPasswordRequest defines model for SetPasswordRequest.
 type SetPasswordRequest struct {
 	Password string `json:"password"`
@@ -343,6 +796,22 @@ type SetPasswordRequest struct {
 // SetRoleBindingRequest defines model for SetRoleBindingRequest.
 type SetRoleBindingRequest struct {
 	Role Role `json:"role"`
+}
+
+// StepResult defines model for StepResult.
+type StepResult struct {
+	Attempts   int        `json:"attempts"`
+	Error      string     `json:"error"`
+	ExitCode   *int       `json:"exit_code,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Node       string     `json:"node"`
+	Outputs    StringMap  `json:"outputs"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	Status     string     `json:"status"`
+
+	// Step Step index.
+	Step   int    `json:"step"`
+	StepId string `json:"step_id"`
 }
 
 // StringMap defines model for StringMap.
@@ -363,6 +832,12 @@ type UpdateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+}
+
+// UpdateJobRequest defines model for UpdateJobRequest.
+type UpdateJobRequest struct {
+	Description *string  `json:"description,omitempty"`
+	Spec        *JobSpec `json:"spec,omitempty"`
 }
 
 // UpdateNodeRequest defines model for UpdateNodeRequest.
@@ -420,8 +895,14 @@ type CredentialName = string
 // Cursor defines model for Cursor.
 type Cursor = string
 
+// ExecutionID defines model for ExecutionID.
+type ExecutionID = string
+
 // InventoryName defines model for InventoryName.
 type InventoryName = string
+
+// JobName defines model for JobName.
+type JobName = string
 
 // Limit defines model for Limit.
 type Limit = int
@@ -439,6 +920,26 @@ type ListProjectsParams struct {
 
 	// Cursor The `next_cursor` from the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListExecutionsParams defines parameters for ListExecutions.
+type ListExecutionsParams struct {
+	// Job Job name.
+	Job    *string          `form:"job,omitempty" json:"job,omitempty"`
+	Status *ExecutionStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetExecutionOutputParams defines parameters for GetExecutionOutput.
+type GetExecutionOutputParams struct {
+	// After Return chunks with seq greater than this.
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListNodesParams defines parameters for ListNodes.
@@ -468,6 +969,9 @@ type CreateProjectJSONRequestBody = CreateProjectRequest
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectRequest
 
+// RunAdhocJSONRequestBody defines body for RunAdhoc for application/json ContentType.
+type RunAdhocJSONRequestBody = AdhocRequest
+
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CreateCredentialRequest
 
@@ -485,6 +989,15 @@ type CreateNodeJSONRequestBody = CreateNodeRequest
 
 // UpdateNodeJSONRequestBody defines body for UpdateNode for application/json ContentType.
 type UpdateNodeJSONRequestBody = UpdateNodeRequest
+
+// CreateJobJSONRequestBody defines body for CreateJob for application/json ContentType.
+type CreateJobJSONRequestBody = CreateJobRequest
+
+// UpdateJobJSONRequestBody defines body for UpdateJob for application/json ContentType.
+type UpdateJobJSONRequestBody = UpdateJobRequest
+
+// RunJobJSONRequestBody defines body for RunJob for application/json ContentType.
+type RunJobJSONRequestBody = RunJobRequest
 
 // SetRoleBindingJSONRequestBody defines body for SetRoleBinding for application/json ContentType.
 type SetRoleBindingJSONRequestBody = SetRoleBindingRequest
@@ -680,6 +1193,20 @@ type ClientInterface interface {
 	// Corresponds with PATCH /projects/{project} (the `UpdateProject` operationId).
 	UpdateProject(ctx context.Context, project ProjectName, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RunAdhocWithBody Run a one-off command on matching nodes (editor, D-021)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+	RunAdhocWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+	RunAdhoc(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCredentials List a project's credentials (metadata only)
 	//
 	// Corresponds with GET /projects/{project}/credentials (the `ListCredentials` operationId).
@@ -728,6 +1255,46 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/credentials/{credential} (the `UpdateCredential` operationId).
 	UpdateCredential(ctx context.Context, project ProjectName, credential CredentialName, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListExecutions List executions, newest first
+	//
+	// Corresponds with GET /projects/{project}/executions (the `ListExecutions` operationId).
+	ListExecutions(ctx context.Context, project ProjectName, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetExecution Get an execution with per-node and per-step results
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution} (the `GetExecution` operationId).
+	GetExecution(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelExecution Cancel a queued or running execution (operator)
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/cancel (the `CancelExecution` operationId).
+	CancelExecution(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetExecutionOutput Read stored output after a sequence number
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution}/output (the `GetExecutionOutput` operationId).
+	GetExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, params *GetExecutionOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
+	//
+	// Sends stored output, then live output, as `output` events whose data is
+	// an OutputChunk, plus `status` events whose data is the execution status.
+	// Event IDs are sequence numbers, so reconnecting with `Last-Event-ID`
+	// resumes without gaps. The stream ends after the execution finishes.
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
+	StreamExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHostKeys List SSH host keys trusted in the project (D-020)
+	//
+	// Corresponds with GET /projects/{project}/host-keys (the `ListHostKeys` operationId).
+	ListHostKeys(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ForgetHostKey Forget a learned host key so the next connection trusts the current one (project-admin)
+	//
+	// Corresponds with DELETE /projects/{project}/host-keys/{hostKey} (the `ForgetHostKey` operationId).
+	ForgetHostKey(ctx context.Context, project ProjectName, hostKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListInventories List a project's inventories
 	//
@@ -814,6 +1381,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 	UpdateNode(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListJobs List a project's jobs
+	//
+	// Corresponds with GET /projects/{project}/jobs (the `ListJobs` operationId).
+	ListJobs(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateJobWithBody Create a job (editor)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+	CreateJobWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateJob Create a job (editor)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+	CreateJob(ctx context.Context, project ProjectName, body CreateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteJob Delete a job; its executions are kept (editor)
+	//
+	// Corresponds with DELETE /projects/{project}/jobs/{job} (the `DeleteJob` operationId).
+	DeleteJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetJob Get a job
+	//
+	// Corresponds with GET /projects/{project}/jobs/{job} (the `GetJob` operationId).
+	GetJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateJobWithBody Update a job (editor); each change increments its version
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+	UpdateJobWithBody(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateJob Update a job (editor); each change increments its version
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+	UpdateJob(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunJobWithBody Queue an execution of the job (operator)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+	RunJobWithBody(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunJob Queue an execution of the job (operator)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+	RunJob(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRoleBindings List who has which role in the project
 	//
@@ -1178,6 +1802,40 @@ func (c *Client) UpdateProject(ctx context.Context, project ProjectName, body Up
 	return c.Client.Do(req)
 }
 
+// RunAdhocWithBody Run a one-off command on matching nodes (editor, D-021)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+func (c *Client) RunAdhocWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunAdhocRequestWithBody(c.Server, project, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+func (c *Client) RunAdhoc(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunAdhocRequest(c.Server, project, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCredentials List a project's credentials (metadata only)
 //
 // Corresponds with GET /projects/{project}/credentials (the `ListCredentials` operationId).
@@ -1287,6 +1945,116 @@ func (c *Client) UpdateCredentialWithBody(ctx context.Context, project ProjectNa
 // Corresponds with PATCH /projects/{project}/credentials/{credential} (the `UpdateCredential` operationId).
 func (c *Client) UpdateCredential(ctx context.Context, project ProjectName, credential CredentialName, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCredentialRequest(c.Server, project, credential, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListExecutions List executions, newest first
+//
+// Corresponds with GET /projects/{project}/executions (the `ListExecutions` operationId).
+func (c *Client) ListExecutions(ctx context.Context, project ProjectName, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListExecutionsRequest(c.Server, project, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetExecution Get an execution with per-node and per-step results
+//
+// Corresponds with GET /projects/{project}/executions/{execution} (the `GetExecution` operationId).
+func (c *Client) GetExecution(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetExecutionRequest(c.Server, project, execution)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelExecution Cancel a queued or running execution (operator)
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/cancel (the `CancelExecution` operationId).
+func (c *Client) CancelExecution(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelExecutionRequest(c.Server, project, execution)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetExecutionOutput Read stored output after a sequence number
+//
+// Corresponds with GET /projects/{project}/executions/{execution}/output (the `GetExecutionOutput` operationId).
+func (c *Client) GetExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, params *GetExecutionOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetExecutionOutputRequest(c.Server, project, execution, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamExecutionOutput Follow output live (Server-Sent Events, API-7)
+//
+// Sends stored output, then live output, as `output` events whose data is
+// an OutputChunk, plus `status` events whose data is the execution status.
+// Event IDs are sequence numbers, so reconnecting with `Last-Event-ID`
+// resumes without gaps. The stream ends after the execution finishes.
+//
+// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
+func (c *Client) StreamExecutionOutput(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamExecutionOutputRequest(c.Server, project, execution)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListHostKeys List SSH host keys trusted in the project (D-020)
+//
+// Corresponds with GET /projects/{project}/host-keys (the `ListHostKeys` operationId).
+func (c *Client) ListHostKeys(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHostKeysRequest(c.Server, project)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ForgetHostKey Forget a learned host key so the next connection trusts the current one (project-admin)
+//
+// Corresponds with DELETE /projects/{project}/host-keys/{hostKey} (the `ForgetHostKey` operationId).
+func (c *Client) ForgetHostKey(ctx context.Context, project ProjectName, hostKey string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewForgetHostKeyRequest(c.Server, project, hostKey)
 	if err != nil {
 		return nil, err
 	}
@@ -1513,6 +2281,153 @@ func (c *Client) UpdateNodeWithBody(ctx context.Context, project ProjectName, in
 // Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 func (c *Client) UpdateNode(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateNodeRequest(c.Server, project, inventory, node, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListJobs List a project's jobs
+//
+// Corresponds with GET /projects/{project}/jobs (the `ListJobs` operationId).
+func (c *Client) ListJobs(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListJobsRequest(c.Server, project)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateJobWithBody Create a job (editor)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+func (c *Client) CreateJobWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateJobRequestWithBody(c.Server, project, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateJob Create a job (editor)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+func (c *Client) CreateJob(ctx context.Context, project ProjectName, body CreateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateJobRequest(c.Server, project, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteJob Delete a job; its executions are kept (editor)
+//
+// Corresponds with DELETE /projects/{project}/jobs/{job} (the `DeleteJob` operationId).
+func (c *Client) DeleteJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteJobRequest(c.Server, project, job)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetJob Get a job
+//
+// Corresponds with GET /projects/{project}/jobs/{job} (the `GetJob` operationId).
+func (c *Client) GetJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetJobRequest(c.Server, project, job)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateJobWithBody Update a job (editor); each change increments its version
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+func (c *Client) UpdateJobWithBody(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateJobRequestWithBody(c.Server, project, job, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateJob Update a job (editor); each change increments its version
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+func (c *Client) UpdateJob(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateJobRequest(c.Server, project, job, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunJobWithBody Queue an execution of the job (operator)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+func (c *Client) RunJobWithBody(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunJobRequestWithBody(c.Server, project, job, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunJob Queue an execution of the job (operator)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+func (c *Client) RunJob(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunJobRequest(c.Server, project, job, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2200,6 +3115,53 @@ func NewUpdateProjectRequestWithBody(server string, project ProjectName, content
 	return req, nil
 }
 
+// NewRunAdhocRequest calls the generic RunAdhoc builder with application/json body
+func NewRunAdhocRequest(server string, project ProjectName, body RunAdhocJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRunAdhocRequestWithBody(server, project, "application/json", bodyReader)
+}
+
+// NewRunAdhocRequestWithBody constructs an http.Request for the RunAdhoc method, with any body, and a specified content type
+func NewRunAdhocRequestWithBody(server string, project ProjectName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/adhoc"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListCredentialsRequest constructs an http.Request for the ListCredentials method
 func NewListCredentialsRequest(server string, project ProjectName) (*http.Request, error) {
 	var err error
@@ -2413,6 +3375,381 @@ func NewUpdateCredentialRequestWithBody(server string, project ProjectName, cred
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListExecutionsRequest constructs an http.Request for the ListExecutions method
+func NewListExecutionsRequest(server string, project ProjectName, params *ListExecutionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Job != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "job", *params.Job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetExecutionRequest constructs an http.Request for the GetExecution method
+func NewGetExecutionRequest(server string, project ProjectName, execution ExecutionID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "execution", execution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelExecutionRequest constructs an http.Request for the CancelExecution method
+func NewCancelExecutionRequest(server string, project ProjectName, execution ExecutionID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "execution", execution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions/" + pathParam1 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetExecutionOutputRequest constructs an http.Request for the GetExecutionOutput method
+func NewGetExecutionOutputRequest(server string, project ProjectName, execution ExecutionID, params *GetExecutionOutputParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "execution", execution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions/" + pathParam1 + "/output"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamExecutionOutputRequest constructs an http.Request for the StreamExecutionOutput method
+func NewStreamExecutionOutputRequest(server string, project ProjectName, execution ExecutionID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "execution", execution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/executions/" + pathParam1 + "/output/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListHostKeysRequest constructs an http.Request for the ListHostKeys method
+func NewListHostKeysRequest(server string, project ProjectName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/host-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewForgetHostKeyRequest constructs an http.Request for the ForgetHostKey method
+func NewForgetHostKeyRequest(server string, project ProjectName, hostKey string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hostKey", hostKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/host-keys/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -2904,6 +4241,277 @@ func NewUpdateNodeRequestWithBody(server string, project ProjectName, inventory 
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListJobsRequest constructs an http.Request for the ListJobs method
+func NewListJobsRequest(server string, project ProjectName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateJobRequest calls the generic CreateJob builder with application/json body
+func NewCreateJobRequest(server string, project ProjectName, body CreateJobJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateJobRequestWithBody(server, project, "application/json", bodyReader)
+}
+
+// NewCreateJobRequestWithBody constructs an http.Request for the CreateJob method, with any body, and a specified content type
+func NewCreateJobRequestWithBody(server string, project ProjectName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteJobRequest constructs an http.Request for the DeleteJob method
+func NewDeleteJobRequest(server string, project ProjectName, job JobName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "job", job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetJobRequest constructs an http.Request for the GetJob method
+func NewGetJobRequest(server string, project ProjectName, job JobName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "job", job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateJobRequest calls the generic UpdateJob builder with application/json body
+func NewUpdateJobRequest(server string, project ProjectName, job JobName, body UpdateJobJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateJobRequestWithBody(server, project, job, "application/json", bodyReader)
+}
+
+// NewUpdateJobRequestWithBody constructs an http.Request for the UpdateJob method, with any body, and a specified content type
+func NewUpdateJobRequestWithBody(server string, project ProjectName, job JobName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "job", job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRunJobRequest calls the generic RunJob builder with application/json body
+func NewRunJobRequest(server string, project ProjectName, job JobName, body RunJobJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRunJobRequestWithBody(server, project, job, "application/json", bodyReader)
+}
+
+// NewRunJobRequestWithBody constructs an http.Request for the RunJob method, with any body, and a specified content type
+func NewRunJobRequestWithBody(server string, project ProjectName, job JobName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "job", job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs/" + pathParam1 + "/run"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -3512,6 +5120,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /projects/{project} (the `UpdateProject` operationId).
 	UpdateProjectWithResponse(ctx context.Context, project ProjectName, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectResponse, error)
 
+	// RunAdhocWithBodyWithResponse Run a one-off command on matching nodes (editor, D-021)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+	RunAdhocWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunAdhocResponse, error)
+
+	// RunAdhocWithResponse Run a one-off command on matching nodes (editor, D-021)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+	RunAdhocWithResponse(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*RunAdhocResponse, error)
+
 	// ListCredentialsWithResponse List a project's credentials (metadata only)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3566,6 +5188,60 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/credentials/{credential} (the `UpdateCredential` operationId).
 	UpdateCredentialWithResponse(ctx context.Context, project ProjectName, credential CredentialName, body UpdateCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCredentialResponse, error)
+
+	// ListExecutionsWithResponse List executions, newest first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/executions (the `ListExecutions` operationId).
+	ListExecutionsWithResponse(ctx context.Context, project ProjectName, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*ListExecutionsResponse, error)
+
+	// GetExecutionWithResponse Get an execution with per-node and per-step results
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution} (the `GetExecution` operationId).
+	GetExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*GetExecutionResponse, error)
+
+	// CancelExecutionWithResponse Cancel a queued or running execution (operator)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/executions/{execution}/cancel (the `CancelExecution` operationId).
+	CancelExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*CancelExecutionResponse, error)
+
+	// GetExecutionOutputWithResponse Read stored output after a sequence number
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution}/output (the `GetExecutionOutput` operationId).
+	GetExecutionOutputWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, params *GetExecutionOutputParams, reqEditors ...RequestEditorFn) (*GetExecutionOutputResponse, error)
+
+	// StreamExecutionOutputWithResponse Follow output live (Server-Sent Events, API-7)
+	//
+	// Sends stored output, then live output, as `output` events whose data is
+	// an OutputChunk, plus `status` events whose data is the execution status.
+	// Event IDs are sequence numbers, so reconnecting with `Last-Event-ID`
+	// resumes without gaps. The stream ends after the execution finishes.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
+	StreamExecutionOutputWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*StreamExecutionOutputResponse, error)
+
+	// ListHostKeysWithResponse List SSH host keys trusted in the project (D-020)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/host-keys (the `ListHostKeys` operationId).
+	ListHostKeysWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListHostKeysResponse, error)
+
+	// ForgetHostKeyWithResponse Forget a learned host key so the next connection trusts the current one (project-admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /projects/{project}/host-keys/{hostKey} (the `ForgetHostKey` operationId).
+	ForgetHostKeyWithResponse(ctx context.Context, project ProjectName, hostKey string, reqEditors ...RequestEditorFn) (*ForgetHostKeyResponse, error)
 
 	// ListInventoriesWithResponse List a project's inventories
 	//
@@ -3664,6 +5340,69 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 	UpdateNodeWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error)
+
+	// ListJobsWithResponse List a project's jobs
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/jobs (the `ListJobs` operationId).
+	ListJobsWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListJobsResponse, error)
+
+	// CreateJobWithBodyWithResponse Create a job (editor)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+	CreateJobWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateJobResponse, error)
+
+	// CreateJobWithResponse Create a job (editor)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+	CreateJobWithResponse(ctx context.Context, project ProjectName, body CreateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateJobResponse, error)
+
+	// DeleteJobWithResponse Delete a job; its executions are kept (editor)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /projects/{project}/jobs/{job} (the `DeleteJob` operationId).
+	DeleteJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*DeleteJobResponse, error)
+
+	// GetJobWithResponse Get a job
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/jobs/{job} (the `GetJob` operationId).
+	GetJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*GetJobResponse, error)
+
+	// UpdateJobWithBodyWithResponse Update a job (editor); each change increments its version
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+	UpdateJobWithBodyWithResponse(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateJobResponse, error)
+
+	// UpdateJobWithResponse Update a job (editor); each change increments its version
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+	UpdateJobWithResponse(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateJobResponse, error)
+
+	// RunJobWithBodyWithResponse Queue an execution of the job (operator)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+	RunJobWithBodyWithResponse(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunJobResponse, error)
+
+	// RunJobWithResponse Queue an execution of the job (operator)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+	RunJobWithResponse(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*RunJobResponse, error)
 
 	// ListRoleBindingsWithResponse List who has which role in the project
 	//
@@ -4327,6 +6066,54 @@ func (r UpdateProjectResponse) ContentType() string {
 	return ""
 }
 
+type RunAdhocResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Execution
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RunAdhocResponse) GetJSON201() *Execution {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RunAdhocResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunAdhocResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunAdhocResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunAdhocResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunAdhocResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCredentialsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4554,6 +6341,321 @@ func (r UpdateCredentialResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListExecutionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ExecutionList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListExecutionsResponse) GetJSON200() *ExecutionList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListExecutionsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListExecutionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListExecutionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListExecutionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListExecutionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetExecutionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ExecutionDetail
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetExecutionResponse) GetJSON200() *ExecutionDetail {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetExecutionResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetExecutionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetExecutionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetExecutionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetExecutionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelExecutionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r CancelExecutionResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelExecutionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelExecutionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelExecutionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelExecutionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetExecutionOutputResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OutputPage
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetExecutionOutputResponse) GetJSON200() *OutputPage {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetExecutionOutputResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetExecutionOutputResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetExecutionOutputResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetExecutionOutputResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetExecutionOutputResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamExecutionOutputResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r StreamExecutionOutputResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamExecutionOutputResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamExecutionOutputResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamExecutionOutputResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamExecutionOutputResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListHostKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HostKeyList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHostKeysResponse) GetJSON200() *HostKeyList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListHostKeysResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHostKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHostKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHostKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHostKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ForgetHostKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ForgetHostKeyResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ForgetHostKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ForgetHostKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ForgetHostKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ForgetHostKeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5020,6 +7122,287 @@ func (r UpdateNodeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListJobsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *JobList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListJobsResponse) GetJSON200() *JobList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListJobsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListJobsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListJobsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListJobsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListJobsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateJobResponse) GetJSON201() *Job {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r CreateJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DeleteJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetJobResponse) GetJSON200() *Job {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateJobResponse) GetJSON200() *Job {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RunJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Execution
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RunJobResponse) GetJSON201() *Execution {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RunJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunJobResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5698,6 +8081,32 @@ func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, pro
 	return ParseUpdateProjectResponse(rsp)
 }
 
+// RunAdhocWithBodyWithResponse Run a one-off command on matching nodes (editor, D-021)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+func (c *ClientWithResponses) RunAdhocWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunAdhocResponse, error) {
+	rsp, err := c.RunAdhocWithBody(ctx, project, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunAdhocResponse(rsp)
+}
+
+// RunAdhocWithResponse Run a one-off command on matching nodes (editor, D-021)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
+func (c *ClientWithResponses) RunAdhocWithResponse(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*RunAdhocResponse, error) {
+	rsp, err := c.RunAdhoc(ctx, project, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunAdhocResponse(rsp)
+}
+
 // ListCredentialsWithResponse List a project's credentials (metadata only)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5793,6 +8202,102 @@ func (c *ClientWithResponses) UpdateCredentialWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateCredentialResponse(rsp)
+}
+
+// ListExecutionsWithResponse List executions, newest first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/executions (the `ListExecutions` operationId).
+func (c *ClientWithResponses) ListExecutionsWithResponse(ctx context.Context, project ProjectName, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*ListExecutionsResponse, error) {
+	rsp, err := c.ListExecutions(ctx, project, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListExecutionsResponse(rsp)
+}
+
+// GetExecutionWithResponse Get an execution with per-node and per-step results
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/executions/{execution} (the `GetExecution` operationId).
+func (c *ClientWithResponses) GetExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*GetExecutionResponse, error) {
+	rsp, err := c.GetExecution(ctx, project, execution, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetExecutionResponse(rsp)
+}
+
+// CancelExecutionWithResponse Cancel a queued or running execution (operator)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/executions/{execution}/cancel (the `CancelExecution` operationId).
+func (c *ClientWithResponses) CancelExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*CancelExecutionResponse, error) {
+	rsp, err := c.CancelExecution(ctx, project, execution, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelExecutionResponse(rsp)
+}
+
+// GetExecutionOutputWithResponse Read stored output after a sequence number
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/executions/{execution}/output (the `GetExecutionOutput` operationId).
+func (c *ClientWithResponses) GetExecutionOutputWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, params *GetExecutionOutputParams, reqEditors ...RequestEditorFn) (*GetExecutionOutputResponse, error) {
+	rsp, err := c.GetExecutionOutput(ctx, project, execution, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetExecutionOutputResponse(rsp)
+}
+
+// StreamExecutionOutputWithResponse Follow output live (Server-Sent Events, API-7)
+//
+// Sends stored output, then live output, as `output` events whose data is
+// an OutputChunk, plus `status` events whose data is the execution status.
+// Event IDs are sequence numbers, so reconnecting with `Last-Event-ID`
+// resumes without gaps. The stream ends after the execution finishes.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/executions/{execution}/output/stream (the `StreamExecutionOutput` operationId).
+func (c *ClientWithResponses) StreamExecutionOutputWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, reqEditors ...RequestEditorFn) (*StreamExecutionOutputResponse, error) {
+	rsp, err := c.StreamExecutionOutput(ctx, project, execution, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamExecutionOutputResponse(rsp)
+}
+
+// ListHostKeysWithResponse List SSH host keys trusted in the project (D-020)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/host-keys (the `ListHostKeys` operationId).
+func (c *ClientWithResponses) ListHostKeysWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListHostKeysResponse, error) {
+	rsp, err := c.ListHostKeys(ctx, project, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHostKeysResponse(rsp)
+}
+
+// ForgetHostKeyWithResponse Forget a learned host key so the next connection trusts the current one (project-admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /projects/{project}/host-keys/{hostKey} (the `ForgetHostKey` operationId).
+func (c *ClientWithResponses) ForgetHostKeyWithResponse(ctx context.Context, project ProjectName, hostKey string, reqEditors ...RequestEditorFn) (*ForgetHostKeyResponse, error) {
+	rsp, err := c.ForgetHostKey(ctx, project, hostKey, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseForgetHostKeyResponse(rsp)
 }
 
 // ListInventoriesWithResponse List a project's inventories
@@ -5975,6 +8480,123 @@ func (c *ClientWithResponses) UpdateNodeWithResponse(ctx context.Context, projec
 		return nil, err
 	}
 	return ParseUpdateNodeResponse(rsp)
+}
+
+// ListJobsWithResponse List a project's jobs
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/jobs (the `ListJobs` operationId).
+func (c *ClientWithResponses) ListJobsWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListJobsResponse, error) {
+	rsp, err := c.ListJobs(ctx, project, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListJobsResponse(rsp)
+}
+
+// CreateJobWithBodyWithResponse Create a job (editor)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+func (c *ClientWithResponses) CreateJobWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateJobResponse, error) {
+	rsp, err := c.CreateJobWithBody(ctx, project, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateJobResponse(rsp)
+}
+
+// CreateJobWithResponse Create a job (editor)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/jobs (the `CreateJob` operationId).
+func (c *ClientWithResponses) CreateJobWithResponse(ctx context.Context, project ProjectName, body CreateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateJobResponse, error) {
+	rsp, err := c.CreateJob(ctx, project, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateJobResponse(rsp)
+}
+
+// DeleteJobWithResponse Delete a job; its executions are kept (editor)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /projects/{project}/jobs/{job} (the `DeleteJob` operationId).
+func (c *ClientWithResponses) DeleteJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*DeleteJobResponse, error) {
+	rsp, err := c.DeleteJob(ctx, project, job, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteJobResponse(rsp)
+}
+
+// GetJobWithResponse Get a job
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/jobs/{job} (the `GetJob` operationId).
+func (c *ClientWithResponses) GetJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*GetJobResponse, error) {
+	rsp, err := c.GetJob(ctx, project, job, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetJobResponse(rsp)
+}
+
+// UpdateJobWithBodyWithResponse Update a job (editor); each change increments its version
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+func (c *ClientWithResponses) UpdateJobWithBodyWithResponse(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateJobResponse, error) {
+	rsp, err := c.UpdateJobWithBody(ctx, project, job, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateJobResponse(rsp)
+}
+
+// UpdateJobWithResponse Update a job (editor); each change increments its version
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
+func (c *ClientWithResponses) UpdateJobWithResponse(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateJobResponse, error) {
+	rsp, err := c.UpdateJob(ctx, project, job, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateJobResponse(rsp)
+}
+
+// RunJobWithBodyWithResponse Queue an execution of the job (operator)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+func (c *ClientWithResponses) RunJobWithBodyWithResponse(ctx context.Context, project ProjectName, job JobName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunJobResponse, error) {
+	rsp, err := c.RunJobWithBody(ctx, project, job, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunJobResponse(rsp)
+}
+
+// RunJobWithResponse Queue an execution of the job (operator)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
+func (c *ClientWithResponses) RunJobWithResponse(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*RunJobResponse, error) {
+	rsp, err := c.RunJob(ctx, project, job, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunJobResponse(rsp)
 }
 
 // ListRoleBindingsWithResponse List who has which role in the project
@@ -6560,6 +9182,39 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 	return response, nil
 }
 
+// ParseRunAdhocResponse parses an HTTP response from a RunAdhocWithResponse call
+func ParseRunAdhocResponse(rsp *http.Response) (*RunAdhocResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunAdhocResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Execution
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCredentialsResponse parses an HTTP response from a ListCredentialsWithResponse call
 func ParseListCredentialsResponse(rsp *http.Response) (*ListCredentialsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6708,6 +9363,222 @@ func ParseUpdateCredentialResponse(rsp *http.Response) (*UpdateCredentialRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListExecutionsResponse parses an HTTP response from a ListExecutionsWithResponse call
+func ParseListExecutionsResponse(rsp *http.Response) (*ListExecutionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListExecutionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ExecutionList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetExecutionResponse parses an HTTP response from a GetExecutionWithResponse call
+func ParseGetExecutionResponse(rsp *http.Response) (*GetExecutionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetExecutionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ExecutionDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelExecutionResponse parses an HTTP response from a CancelExecutionWithResponse call
+func ParseCancelExecutionResponse(rsp *http.Response) (*CancelExecutionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelExecutionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetExecutionOutputResponse parses an HTTP response from a GetExecutionOutputWithResponse call
+func ParseGetExecutionOutputResponse(rsp *http.Response) (*GetExecutionOutputResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetExecutionOutputResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OutputPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamExecutionOutputResponse parses an HTTP response from a StreamExecutionOutputWithResponse call
+func ParseStreamExecutionOutputResponse(rsp *http.Response) (*StreamExecutionOutputResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamExecutionOutputResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHostKeysResponse parses an HTTP response from a ListHostKeysWithResponse call
+func ParseListHostKeysResponse(rsp *http.Response) (*ListHostKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHostKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HostKeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseForgetHostKeyResponse parses an HTTP response from a ForgetHostKeyWithResponse call
+func ParseForgetHostKeyResponse(rsp *http.Response) (*ForgetHostKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ForgetHostKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -7030,6 +9901,200 @@ func ParseUpdateNodeResponse(rsp *http.Response) (*UpdateNodeResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListJobsResponse parses an HTTP response from a ListJobsWithResponse call
+func ParseListJobsResponse(rsp *http.Response) (*ListJobsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListJobsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest JobList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateJobResponse parses an HTTP response from a CreateJobWithResponse call
+func ParseCreateJobResponse(rsp *http.Response) (*CreateJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Job
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteJobResponse parses an HTTP response from a DeleteJobWithResponse call
+func ParseDeleteJobResponse(rsp *http.Response) (*DeleteJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetJobResponse parses an HTTP response from a GetJobWithResponse call
+func ParseGetJobResponse(rsp *http.Response) (*GetJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Job
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateJobResponse parses an HTTP response from a UpdateJobWithResponse call
+func ParseUpdateJobResponse(rsp *http.Response) (*UpdateJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Job
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRunJobResponse parses an HTTP response from a RunJobWithResponse call
+func ParseRunJobResponse(rsp *http.Response) (*RunJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Execution
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

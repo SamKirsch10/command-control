@@ -51,3 +51,28 @@
   {{end}}
 </div>
 {{end}}
+
+{{/* Execution list; call with (dict "Project" name "Executions" list). */}}
+{{define "executions-table"}}
+{{if .Executions}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Execution</th><th>Job</th><th>Status</th><th>Trigger</th><th>Queued</th><th>Duration</th></tr></thead>
+  <tbody>
+  {{range .Executions}}
+  <tr>
+    <td><a class="mono" href="/projects/{{$.Project}}/executions/{{.ID}}">{{short .ID}}</a></td>
+    <td>{{if eq .Kind "adhoc"}}<span class="muted">ad-hoc</span>{{else}}{{.JobName}}{{end}}</td>
+    <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+    <td class="small">{{.Trigger}}{{with .TriggeredByName}} · {{.}}{{end}}</td>
+    <td class="small">{{ts .QueuedAt}}</td>
+    <td class="small">{{if .StartedAt}}{{dur .StartedAt .FinishedAt}}{{else}}-{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty muted">No executions yet.</p>
+{{end}}
+{{end}}

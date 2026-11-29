@@ -1,0 +1,500 @@
+// Package engine is the server side of execution (sdd/execution.md): it
+// hands queued executions to workers as fully resolved plans, records their
+// progress, and handles cancellation and recovery.
+//
+// Workers claim work with a conditional status update (queued ->
+// dispatched), so an execution can't be dispatched twice. The embedded
+// worker calls the engine in-process through Gateway; remote workers will
+// reach the same code over gRPC (milestone 5).
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/inventory/filter"
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/obs"
+	"github.com/samkirsch10/command-control/internal/secrets"
+	"github.com/samkirsch10/command-control/internal/store"
+	"github.com/samkirsch10/command-control/internal/workerapi"
+)
+
+// Engine dispatches and tracks executions.
+type Engine struct {
+	store   store.Store
+	keyring *secrets.Keyring
+	logs    logstore.Store
+	hub     *logstore.Hub
+	logger  *slog.Logger
+	metrics *metrics
+
+	// claimMu serializes claims so concurrency limits see a consistent count.
+	claimMu sync.Mutex
+
+	wakeMu sync.Mutex
+	wake   chan struct{}
+
+	cancelMu sync.Mutex
+	cancels  map[string]chan struct{}
+}
+
+// pollInterval bounds how long a waiting worker goes without re-checking the queue.
+const pollInterval = 2 * time.Second
+
+// New creates an Engine. reg may be nil.
+func New(st store.Store, keyring *secrets.Keyring, logs logstore.Store, hub *logstore.Hub, logger *slog.Logger, reg prometheus.Registerer) *Engine {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &Engine{
+		store: st, keyring: keyring, logs: logs, hub: hub, logger: logger, metrics: newMetrics(reg),
+		wake: make(chan struct{}), cancels: map[string]chan struct{}{},
+	}
+}
+
+// Notify wakes waiting workers, e.g. after an execution was queued.
+func (e *Engine) Notify() {
+	e.wakeMu.Lock()
+	close(e.wake)
+	e.wake = make(chan struct{})
+	e.wakeMu.Unlock()
+}
+
+func (e *Engine) waitChan() <-chan struct{} {
+	e.wakeMu.Lock()
+	defer e.wakeMu.Unlock()
+	return e.wake
+}
+
+// Gateway returns the in-process gateway for a worker.
+func (e *Engine) Gateway(worker string) workerapi.Gateway {
+	return &localGateway{e: e, worker: worker}
+}
+
+type localGateway struct {
+	e      *Engine
+	worker string
+}
+
+func (g *localGateway) Next(ctx context.Context) (workerapi.Assignment, workerapi.Reporter, error) {
+	for {
+		wake := g.e.waitChan()
+		a, rep, err := g.e.claim(ctx, g.worker)
+		if err != nil || rep != nil {
+			return a, rep, err
+		}
+		select {
+		case <-ctx.Done():
+			return workerapi.Assignment{}, nil, ctx.Err()
+		case <-wake:
+		case <-time.After(pollInterval):
+		}
+	}
+}
+
+// claim dispatches the oldest dispatchable execution to worker, if any.
+func (e *Engine) claim(ctx context.Context, worker string) (workerapi.Assignment, workerapi.Reporter, error) {
+	e.claimMu.Lock()
+	defer e.claimMu.Unlock()
+	queued, err := e.store.ListQueuedExecutions(ctx, 100)
+	if err != nil {
+		return workerapi.Assignment{}, nil, err
+	}
+	e.metrics.queueDepth.Set(float64(len(queued)))
+	held := map[string]bool{} // jobs at their concurrency limit this round
+	for _, ex := range queued {
+		if ex.JobID != nil && held[*ex.JobID] {
+			continue
+		}
+		spec, err := jobs.DecodeJSON(ex.Spec)
+		if err != nil {
+			e.failEarly(ctx, ex, fmt.Errorf("stored job spec is invalid: %w", err))
+			continue
+		}
+		if ok, err := e.withinLimits(ctx, ex, spec); err != nil {
+			return workerapi.Assignment{}, nil, err
+		} else if !ok {
+			held[*ex.JobID] = true
+			continue
+		}
+		ok, err := e.store.MarkExecutionDispatched(ctx, ex.ID, worker)
+		if err != nil {
+			return workerapi.Assignment{}, nil, err
+		}
+		if !ok {
+			continue // claimed or cancelled meanwhile
+		}
+		plan, err := e.buildPlan(ctx, ex, spec)
+		if err != nil {
+			e.failEarly(ctx, ex, err)
+			continue
+		}
+		cancel := e.registerCancel(ex.ID)
+		if cur, err := e.store.GetExecution(ctx, ex.ID); err == nil && cur.CancelRequested {
+			e.closeCancel(ex.ID) // cancelled between queueing and now
+		}
+		e.metrics.started.Inc()
+		e.publish(ex.ID, logstore.Event{Status: store.ExecDispatched})
+		return workerapi.Assignment{Plan: plan, Cancel: cancel}, &reporter{e: e, ex: ex, start: time.Now()}, nil
+	}
+	return workerapi.Assignment{}, nil, nil
+}
+
+// withinLimits applies the job's concurrency policy and max_concurrent (D-033).
+func (e *Engine) withinLimits(ctx context.Context, ex store.Execution, spec jobs.Spec) (bool, error) {
+	if ex.JobID == nil || (spec.Concurrency != jobs.ConcurrencyQueue && spec.MaxConcurrent == 0) {
+		return true, nil
+	}
+	c, err := e.store.CountJobExecutions(ctx, *ex.JobID)
+	if err != nil {
+		return false, err
+	}
+	if spec.Concurrency == jobs.ConcurrencyQueue && c.Active > 0 {
+		return false, nil
+	}
+	if spec.MaxConcurrent > 0 && c.Active >= int64(spec.MaxConcurrent) {
+		return false, nil
+	}
+	return true, nil
+}
+
+// buildPlan resolves targets and decrypts what the worker needs.
+func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Spec) (workerapi.Plan, error) {
+	project, err := e.store.GetProject(ctx, ex.ProjectID)
+	if err != nil {
+		return workerapi.Plan{}, err
+	}
+	inv, err := e.store.GetInventoryByName(ctx, ex.ProjectID, spec.Targets.Inventory)
+	if errors.Is(err, store.ErrNotFound) {
+		return workerapi.Plan{}, fmt.Errorf("inventory %s doesn't exist", spec.Targets.Inventory)
+	}
+	if err != nil {
+		return workerapi.Plan{}, err
+	}
+	expr, err := filter.Parse(spec.Targets.Filter)
+	if err != nil {
+		return workerapi.Plan{}, fmt.Errorf("target filter: %w", err)
+	}
+
+	options := map[string]string{}
+	for k, v := range ex.Options {
+		options[k] = v
+	}
+	var masks []string
+	if ex.SecretOptions != "" {
+		pt, err := e.keyring.Open(ex.SecretOptions, secrets.ExecutionAAD(ex.ID))
+		if err != nil {
+			return workerapi.Plan{}, fmt.Errorf("secret options: %w", err)
+		}
+		var sec map[string]string
+		if err := json.Unmarshal(pt, &sec); err != nil {
+			return workerapi.Plan{}, fmt.Errorf("secret options: %w", err)
+		}
+		for k, v := range sec {
+			options[k] = v
+			masks = append(masks, v)
+		}
+	}
+	// A node-list option narrows the targets (D-047).
+	var only map[string]bool
+	for _, o := range spec.Options {
+		if o.Type == jobs.OptionNodeList && options[o.Name] != "" {
+			only = map[string]bool{}
+			for _, n := range strings.Split(options[o.Name], ",") {
+				only[strings.TrimSpace(n)] = true
+			}
+		}
+	}
+
+	all, err := e.store.ListNodes(ctx, inv.ID)
+	if err != nil {
+		return workerapi.Plan{}, err
+	}
+	creds, err := e.store.ListCredentials(ctx, ex.ProjectID)
+	if err != nil {
+		return workerapi.Plan{}, err
+	}
+	credsByID := make(map[string]store.Credential, len(creds))
+	for _, c := range creds {
+		credsByID[c.ID] = c
+	}
+	decrypted := map[string]*workerapi.Credential{}
+
+	var nodes []workerapi.Node
+	for _, n := range all {
+		if !expr.Match(filter.Target{Name: n.Name, Hostname: n.Hostname, Tags: n.Tags, Attributes: n.Attributes}) {
+			continue
+		}
+		if only != nil && !only[n.Name] {
+			continue
+		}
+		username, port, cred := inventory.Effective(n, inv, credsByID)
+		node := workerapi.Node{
+			Name: n.Name, Hostname: n.Hostname, Port: port, Username: username, Tags: n.Tags,
+			Attributes: n.Attributes, HostKeyPolicy: inv.HostKeyPolicy,
+		}
+		if n.HostKey != "" {
+			node.HostKeys = append(node.HostKeys, n.HostKey)
+		}
+		if k, err := e.store.GetHostKey(ctx, ex.ProjectID, n.Hostname, port); err == nil {
+			node.HostKeys = append(node.HostKeys, k.PublicKey)
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return workerapi.Plan{}, err
+		}
+		if cred != nil {
+			wc, ok := decrypted[cred.ID]
+			if !ok {
+				if wc, err = e.decrypt(*cred); err != nil {
+					return workerapi.Plan{}, err
+				}
+				decrypted[cred.ID] = wc
+				for _, v := range wc.Secrets {
+					masks = append(masks, v)
+				}
+			}
+			node.Credential = wc
+		}
+		nodes = append(nodes, node)
+	}
+	if len(nodes) == 0 {
+		return workerapi.Plan{}, fmt.Errorf("no nodes in inventory %s match the targets (filter %q)", inv.Name, spec.Targets.Filter)
+	}
+	for i, n := range nodes {
+		if err := e.store.CreateExecutionNode(ctx, store.ExecutionNode{
+			ExecutionID: ex.ID, Name: n.Name, Position: i, Hostname: n.Hostname, Status: store.ResultPending,
+		}); err != nil {
+			return workerapi.Plan{}, err
+		}
+	}
+	return workerapi.Plan{
+		ExecutionID: ex.ID, Project: project.Name, Kind: ex.Kind, JobName: ex.JobName, Trigger: ex.Trigger,
+		TriggeredBy: ex.TriggeredByName, Spec: spec, Options: options, Nodes: nodes, Masks: masks,
+	}, nil
+}
+
+func (e *Engine) decrypt(c store.Credential) (*workerapi.Credential, error) {
+	pt, err := e.keyring.Open(c.SecretData, secrets.CredentialAAD(c.ID))
+	if err != nil {
+		return nil, fmt.Errorf("credential %s: %w", c.Name, err)
+	}
+	var sec map[string]string
+	if err := json.Unmarshal(pt, &sec); err != nil {
+		return nil, fmt.Errorf("credential %s: %w", c.Name, err)
+	}
+	return &workerapi.Credential{Name: c.Name, Type: c.Type, Fields: c.Fields, Secrets: sec}, nil
+}
+
+// failEarly fails an execution that couldn't start.
+func (e *Engine) failEarly(ctx context.Context, ex store.Execution, cause error) {
+	e.logger.Warn("execution failed before starting", "execution", ex.ID, "error", cause)
+	e.systemMessage(ctx, ex.ID, "could not start: "+cause.Error())
+	e.finish(ctx, ex.ID, store.ExecFailed, cause.Error())
+}
+
+// finish marks an execution done, closes its output and tells viewers.
+func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
+	ok, err := e.store.FinishExecution(ctx, id, status, msg, store.Now())
+	if err != nil {
+		e.logger.Error("finishing execution", "execution", id, "error", err)
+	}
+	if err := e.logs.Finalize(ctx, id); err != nil {
+		e.logger.Error("finalizing output", "execution", id, "error", err)
+	}
+	e.closeCancel(id)
+	e.unregisterCancel(id)
+	if ok {
+		e.metrics.finished.WithLabelValues(status).Inc()
+		e.publish(id, logstore.Event{Status: status})
+		e.Notify() // queued executions may be waiting on this one
+	}
+	return ok
+}
+
+// systemMessage appends a command-control message after any worker output.
+func (e *Engine) systemMessage(ctx context.Context, id, msg string) {
+	last, err := e.logs.LastSeq(ctx, id)
+	if err != nil {
+		e.logger.Error("reading output", "execution", id, "error", err)
+		return
+	}
+	c := logstore.Chunk{Seq: last + 1, Time: time.Now().UTC(), Step: -1, Stream: logstore.System, Data: msg + "\n"}
+	if err := e.logs.Append(ctx, id, []logstore.Chunk{c}); err == nil {
+		e.publish(id, logstore.Event{Chunks: []logstore.Chunk{c}})
+	}
+}
+
+func (e *Engine) publish(id string, ev logstore.Event) {
+	if e.hub != nil {
+		e.hub.Publish(id, ev)
+	}
+}
+
+// Cancel cancels an execution: queued ones immediately, running ones by
+// signalling their worker. It returns false if the execution already finished.
+func (e *Engine) Cancel(ctx context.Context, id string) (bool, error) {
+	e.claimMu.Lock() // a claim in progress sees the request
+	defer e.claimMu.Unlock()
+	ok, err := e.store.RequestExecutionCancel(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	ex, err := e.store.GetExecution(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if ex.Status == store.ExecQueued {
+		e.systemMessage(ctx, id, "canceled before it started")
+		e.finish(ctx, id, store.ExecCanceled, "canceled before it started")
+		return true, nil
+	}
+	e.closeCancel(id)
+	return true, nil
+}
+
+// Recover marks executions a worker was running as lost, e.g. after the
+// embedded worker's process restarted (EXE-3).
+func (e *Engine) Recover(ctx context.Context, worker string) error {
+	active, err := e.store.ListActiveExecutionsForWorker(ctx, worker)
+	if err != nil {
+		return err
+	}
+	for _, ex := range active {
+		const msg = "lost: the worker stopped while this execution was running"
+		e.systemMessage(ctx, ex.ID, msg)
+		e.finish(ctx, ex.ID, store.ExecLost, msg)
+		e.logger.Warn("marked execution lost", "execution", ex.ID, "worker", worker)
+	}
+	return nil
+}
+
+func (e *Engine) registerCancel(id string) chan struct{} {
+	e.cancelMu.Lock()
+	defer e.cancelMu.Unlock()
+	ch := make(chan struct{})
+	e.cancels[id] = ch
+	return ch
+}
+
+func (e *Engine) closeCancel(id string) {
+	e.cancelMu.Lock()
+	defer e.cancelMu.Unlock()
+	if ch, ok := e.cancels[id]; ok {
+		select {
+		case <-ch:
+		default:
+			close(ch)
+		}
+	}
+}
+
+func (e *Engine) unregisterCancel(id string) {
+	e.cancelMu.Lock()
+	defer e.cancelMu.Unlock()
+	delete(e.cancels, id)
+}
+
+// --- reporter
+
+// reporter records one execution's progress.
+type reporter struct {
+	e     *Engine
+	ex    store.Execution
+	start time.Time
+}
+
+func (r *reporter) Started(ctx context.Context) error {
+	ok, err := r.e.store.MarkExecutionRunning(ctx, r.ex.ID, store.Now())
+	if ok {
+		r.e.publish(r.ex.ID, logstore.Event{Status: store.ExecRunning})
+	}
+	return err
+}
+
+func (r *reporter) NodeStatus(ctx context.Context, node, status, errMsg string) error {
+	n := store.ExecutionNode{ExecutionID: r.ex.ID, Name: node, Status: status, Error: errMsg}
+	now := store.Now()
+	if status == store.ResultRunning {
+		n.StartedAt = &now
+	} else {
+		n.FinishedAt = &now
+	}
+	err := r.e.store.UpdateExecutionNode(ctx, n)
+	r.e.publish(r.ex.ID, logstore.Event{Status: "progress"})
+	return err
+}
+
+func (r *reporter) StepResult(ctx context.Context, s workerapi.StepResult) error {
+	err := r.e.store.UpsertStepResult(ctx, store.StepResult{
+		ExecutionID: r.ex.ID, StepIndex: s.StepIndex, StepID: s.StepID, NodeName: s.Node, Status: s.Status,
+		ExitCode: s.ExitCode, Attempts: s.Attempts, Outputs: s.Outputs, Error: s.Error,
+		StartedAt: s.StartedAt, FinishedAt: s.FinishedAt,
+	})
+	r.e.publish(r.ex.ID, logstore.Event{Status: "progress"})
+	return err
+}
+
+func (r *reporter) Output(ctx context.Context, chunks []logstore.Chunk) error {
+	if err := r.e.logs.Append(ctx, r.ex.ID, chunks); err != nil {
+		return err
+	}
+	r.e.publish(r.ex.ID, logstore.Event{Chunks: chunks})
+	return nil
+}
+
+func (r *reporter) HostKeyLearned(ctx context.Context, host string, port int, key string) error {
+	_, err := r.e.store.CreateHostKey(ctx, store.NewHostKey{
+		ProjectID: r.ex.ProjectID, Host: host, Port: port, PublicKey: key, Fingerprint: secrets.SSHFingerprint(key),
+	})
+	if errors.Is(err, store.ErrConflict) {
+		return nil // learned concurrently by another execution
+	}
+	return err
+}
+
+func (r *reporter) Finished(ctx context.Context, status, msg string) error {
+	r.e.metrics.duration.Observe(time.Since(r.start).Seconds())
+	r.e.finish(ctx, r.ex.ID, status, msg)
+	return nil
+}
+
+// --- metrics
+
+type metrics struct {
+	started    prometheus.Counter
+	finished   *prometheus.CounterVec
+	duration   prometheus.Histogram
+	queueDepth prometheus.Gauge
+}
+
+func newMetrics(reg prometheus.Registerer) *metrics {
+	m := &metrics{
+		started: prometheus.NewCounter(prometheus.CounterOpts{
+			Namespace: obs.MetricsNamespace, Name: "executions_started_total", Help: "Executions dispatched to a worker.",
+		}),
+		finished: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: obs.MetricsNamespace, Name: "executions_total", Help: "Finished executions by status.",
+		}, []string{"status"}),
+		duration: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Namespace: obs.MetricsNamespace, Name: "execution_duration_seconds", Help: "Execution run time.",
+			Buckets: prometheus.ExponentialBuckets(0.5, 2, 14),
+		}),
+		queueDepth: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: obs.MetricsNamespace, Name: "queue_depth", Help: "Queued executions seen at the last claim.",
+		}),
+	}
+	if reg != nil {
+		reg.MustRegister(m.started, m.finished, m.duration, m.queueDepth)
+	}
+	return m
+}

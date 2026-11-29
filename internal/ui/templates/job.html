@@ -1,0 +1,56 @@
+{{define "title"}}{{.Data.Job.Name}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{$d.Job.Name}}</h1>
+    {{with $d.Job.Description}}<p class="muted">{{.}}</p>{{end}}
+  </div>
+  <div class="head-actions">
+    {{if $d.CanRun}}<a class="button" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run">Run</a>{{end}}
+    {{if $d.CanEdit}}<a class="button secondary" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/edit">Edit</a>{{end}}
+  </div>
+</div>
+
+<dl class="facts">
+  <div><dt>Targets</dt><dd><span class="mono">{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</dd></div>
+  <div><dt>Strategy</dt><dd>{{$d.Job.Spec.Strategy.Order}}, {{$d.Job.Spec.Strategy.Parallelism}} at a time, {{$d.Job.Spec.Strategy.NodeFailure}} on failure</dd></div>
+  <div><dt>Timeout</dt><dd>{{if $d.Job.Spec.Timeout}}{{$d.Job.Spec.Timeout}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
+  <div><dt>Version</dt><dd>{{$d.Job.Version}} · updated {{ts $d.Job.UpdatedAt}}</dd></div>
+</dl>
+
+<section class="section">
+  <h2>Steps</h2>
+  <ol class="steps">
+    {{range $d.Job.Spec.Steps}}
+    <li><strong>{{.Label}}</strong> <span class="muted small mono">{{.ID}}</span>
+      {{if .Script}}<pre>{{.Script.Inline}}</pre>{{else}}<pre>{{.Command}}</pre>{{end}}
+    </li>
+    {{end}}
+  </ol>
+</section>
+
+{{if $d.Job.Spec.Options}}
+<section class="section">
+  <h2>Options</h2>
+  <table class="table">
+    <thead><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+    <tbody>{{range $d.Job.Spec.Options}}<tr><td class="mono">{{.Name}}{{if .Required}} <span class="muted">*</span>{{end}}</td><td>{{.Type}}</td><td class="mono">{{.Default}}</td><td>{{.Description}}</td></tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}
+
+<section class="section">
+  <h2>Recent executions</h2>
+  {{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions)}}
+</section>
+
+<section class="section">
+  <details>
+    <summary>YAML</summary>
+    <pre>{{$d.YAML}}</pre>
+  </details>
+  {{if $d.CanEdit}}<p class="small"><a class="danger-text" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/delete">Delete this job</a></p>{{end}}
+</section>
+{{end}}

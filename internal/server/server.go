@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	"github.com/samkirsch10/command-control/internal/api"
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
+	"github.com/samkirsch10/command-control/internal/engine"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
@@ -39,6 +42,9 @@ type Server struct {
 	httpLn     net.Listener
 	metricsSrv *http.Server
 	metricsLn  net.Listener
+
+	engine *engine.Engine
+	logs   *logstore.FS
 }
 
 // New opens the store, applies or verifies migrations, and binds listeners.
@@ -70,7 +76,7 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 		return nil
 	})
 
-	app, err := s.appHandler(ctx)
+	app, err := s.appHandler(ctx, reg)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +104,7 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 
 // appHandler builds the authenticated application: REST API under /api/ and
 // the web UI everywhere else.
-func (s *Server) appHandler(ctx context.Context) (http.Handler, error) {
+func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (http.Handler, error) {
 	keyring, err := secrets.LoadKeyring(secrets.Source{
 		Key:              s.cfg.Secrets.MasterKey,
 		KeyFile:          s.cfg.Secrets.MasterKeyFile,
@@ -131,6 +137,12 @@ func (s *Server) appHandler(ctx context.Context) (http.Handler, error) {
 	}
 
 	svc := service.New(s.store, keyring, s.logger)
+	if s.logs, err = logstore.NewFS(filepath.Join(s.cfg.DataDir, "logs")); err != nil {
+		return nil, err
+	}
+	hub := logstore.NewHub()
+	s.engine = engine.New(s.store, keyring, s.logs, hub, s.logger.With("component", "engine"), reg)
+	svc.UseExecution(s.engine, s.logs, hub)
 	apiHandler, err := api.Handler(svc, authn, s.logger)
 	if err != nil {
 		return nil, err
@@ -211,13 +223,16 @@ func (s *Server) MetricsAddr() string {
 	return s.metricsLn.Addr().String()
 }
 
+// Engine is the execution engine, for the standalone embedded worker.
+func (s *Server) Engine() *engine.Engine { return s.engine }
+
 // Health exposes readiness checks so co-located components (the standalone
 // embedded worker) can register their own.
 func (s *Server) Health() *obs.Health { return s.health }
 
-// Run serves until ctx is cancelled, then shuts down gracefully and closes the store.
+// Run serves until ctx is cancelled, then shuts down the listeners
+// gracefully. Call Close afterwards to release the store.
 func (s *Server) Run(ctx context.Context) error {
-	defer s.closeAll()
 
 	g, gctx := errgroup.WithContext(ctx)
 	tls := s.cfg.HTTP.TLS
@@ -242,11 +257,18 @@ func (s *Server) Run(ctx context.Context) error {
 	return err
 }
 
+// Close releases the store and log files. Call it after Run returns and
+// after anything else using the engine (the embedded worker) has stopped.
+func (s *Server) Close() { s.closeAll() }
+
 func (s *Server) closeAll() {
 	for _, ln := range []net.Listener{s.httpLn, s.metricsLn} {
 		if ln != nil {
 			_ = ln.Close()
 		}
+	}
+	if s.logs != nil {
+		_ = s.logs.Close()
 	}
 	if s.store != nil {
 		if err := s.store.Close(); err != nil {

@@ -85,7 +85,7 @@ v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x 
 Typed cloud credential types are deferred.
 
 ### Secret hygiene
-- SEC-H1: Known secret values (credential fields and secret options) MUST be masked in log output (`****`) before storage and streaming.
+- SEC-H1: Known secret values (credential secrets and secret options) MUST be masked in log output (`****`) before storage and streaming. *(Implemented on the worker: values shorter than 4 characters aren't masked, because they would mask ordinary text, and multi-line secrets such as private keys are also masked line by line. Step outputs are masked too.)*
 - SEC-H2: Secrets on workers live only in memory or in `0600` files inside the execution workspace, and are wiped after the execution.
 - SEC-H3: Secrets never appear in execution snapshots, audit details or error messages.
 

@@ -22,6 +22,8 @@ queued ──> dispatched ──> running ──> succeeded
 
 ## Dispatch
 
+*Implemented in milestone 4 as a claim model (D-072):* a worker asks for work, and the engine picks the oldest queued execution that passes the job's concurrency limits, then marks it `dispatched` with a conditional update (`WHERE status = 'queued'`), so it can never be dispatched twice. It builds the plan (resolved nodes, effective settings, decrypted credentials, secret option values, trusted host keys) and records the target nodes. Plan errors (missing inventory, no matching nodes) fail the execution with a message in its output. The embedded worker claims through an in-process gateway; remote workers will make the same call over gRPC (milestone 5). Label and capability matching below arrives with remote workers.
+
 - The dispatcher matches a queued execution to a worker on these criteria:
   1. `worker_selector` labels on the job are a subset of the worker's labels.
   2. The required capabilities (`ssh`, `ansible-host`, `ansible-container`) are supported.
@@ -66,6 +68,12 @@ The worker always initiates the connection to the server, using mTLS.
 6. **Revocation:** an admin revokes a worker in the UI. The server rejects its certificate serial immediately (a deny list checked on every connection), and the worker's active session is closed. Its running executions become `lost`.
 7. **Built-in CA:** generated on first server start. The CA key is stored **encrypted with the master key in the DB**, so all server replicas share it *(proposed)*. File-based `grpc.ca.cert_file`/`key_file` overrides it. Bring-your-own-PKI is not in v1.
 
+## Shutdown and recovery (D-077)
+
+- On shutdown a worker stops taking work and gives running executions `drain_timeout` (default 30s) to finish, then cancels them ("canceled: the worker shut down…").
+- On startup, standalone mode marks anything its embedded worker was running as `lost`.
+- In plain `server` mode there is no embedded worker: executions stay `queued` (the UI says "Waiting for a worker…") until remote workers exist (milestone 5).
+
 ## Executor interface
 
 Node-scoped steps run through an `Executor` interface, so Windows (D-035) and possibly agent executors can be added in v2 without touching the runner. The node's `transport` attribute (`ssh` default, later `winrm`) selects the executor, and the step's `shell` (`sh` default, later `powershell`) selects the command wrapping, quoting rules (D-025 needs a PowerShell variant) and script upload method.
@@ -92,7 +100,10 @@ type Session interface {
   - `insecure`: no verification. Each execution logs a warning, and the inventory shows a warning badge.
   - Known keys for the target nodes are delivered in the execution plan. If two concurrent first contacts race, the first stored key wins and the other is treated as a mismatch.
   - A `project-admin` can accept a changed key in the UI. This is audit-logged.
-- Scripts are uploaded over SFTP or `cat > file` to a temp path, run, then removed.
+- Script steps take three execs (D-075): upload with `cat` into a `mktemp` file as the login user, run it (possibly escalated), and remove it as the login user, even after a failure or cancel.
+- Become with sudo (D-048): `sudo -S -p '' -u <user> -- sh -c 'exec </dev/null; …'` with the become password on stdin (`sudo -n` without one). `exec </dev/null` keeps the password from reaching the command if sudo didn't need it.
+- Every command runs through `sh -c '…'`, whatever the user's login shell, prefixed with `export COMMAND_CONTROL_*=…` (TPL-9).
+- Cancellation sends SIGTERM over the channel, then closes the session after 5s (servers without signal support only see the close).
 - Connections may be pooled for each node within an execution (multiple steps reuse one connection).
 - Each node's output is tagged with the node name. Exit codes are captured per node.
 - The worker scans stdout for `::set-output` marker lines (D-022), strips them from the log stream, and reports captured outputs alongside step and node results.

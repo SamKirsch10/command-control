@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/service"
@@ -48,6 +50,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	for _, name := range []string{
 		"login", "home", "error", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
+		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
 	} {
 		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
@@ -111,6 +114,29 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+cred, u.updateCredential)
 	mux.HandleFunc("GET "+cred+"/delete", u.deletePage(delCred))
 	mux.HandleFunc("POST "+cred+"/delete", u.deleteAction(delCred))
+
+	const job = proj + "/jobs/{job}"
+	const exec = proj + "/executions/{execution}"
+	delJob := u.jobDeletion()
+	mux.HandleFunc("GET "+proj+"/jobs/new", u.newJob)
+	mux.HandleFunc("POST "+proj+"/jobs/new", u.saveJob)
+	mux.HandleFunc("GET "+job, u.jobPage)
+	mux.HandleFunc("GET "+job+"/edit", u.editJob)
+	mux.HandleFunc("POST "+job+"/edit", u.saveJob)
+	mux.HandleFunc("GET "+job+"/run", u.runJobPage)
+	mux.HandleFunc("POST "+job+"/run", u.runJob)
+	mux.HandleFunc("GET "+job+"/delete", u.deletePage(delJob))
+	mux.HandleFunc("POST "+job+"/delete", u.deleteAction(delJob))
+	mux.HandleFunc("GET "+proj+"/executions", u.executionsPage)
+	mux.HandleFunc("GET "+exec, u.executionPage)
+	mux.HandleFunc("GET "+exec+"/summary", u.executionSummary)
+	mux.HandleFunc("GET "+exec+"/stream", u.executionStream)
+	mux.HandleFunc("GET "+exec+"/output.txt", u.executionText)
+	mux.HandleFunc("POST "+exec+"/cancel", u.cancelExecution)
+	mux.HandleFunc("GET "+proj+"/run-command", u.newAdhoc)
+	mux.HandleFunc("POST "+proj+"/run-command", u.runAdhoc)
+	mux.HandleFunc("GET "+proj+"/run-command/preview", u.adhocPreview)
+	mux.HandleFunc("POST "+proj+"/host-keys/{hostKey}/forget", u.forgetHostKey)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		u.render(w, r, http.StatusNotFound, "error", errorPage{Title: "Not found", Message: "There is nothing at this address."})
 	})
@@ -179,8 +205,78 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	// fieldErrorExact matches only the field itself, not its subfields.
+	"fieldErrorExact": func(errs []service.FieldError, field string) string {
+		for _, e := range errs {
+			if e.Field == field {
+				return e.Message
+			}
+		}
+		return ""
+	},
 	"has":   slices.Contains[[]string],
 	"lower": strings.ToLower,
+	"join":  strings.Join,
+	"add":   func(a, b int) int { return a + b },
+	"list":  func(v ...string) []string { return v },
+	"short": shortID,
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i].(string)] = kv[i+1]
+		}
+		return m
+	},
+	"deref": func(p *int) int {
+		if p == nil {
+			return 0
+		}
+		return *p
+	},
+	"becomeMode": func(b *bool) string {
+		switch {
+		case b == nil:
+			return ""
+		case *b:
+			return "yes"
+		default:
+			return "no"
+		}
+	},
+	"statusLabel": func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+	// ts formats a time (or *time.Time) compactly in UTC.
+	"ts": func(v any) string {
+		var t time.Time
+		switch x := v.(type) {
+		case time.Time:
+			t = x
+		case *time.Time:
+			if x == nil {
+				return "-"
+			}
+			t = *x
+		}
+		return t.UTC().Format("Jan 2 15:04:05 UTC")
+	},
+	// dur is the time between start and end (or now, while running).
+	"dur": func(start, end *time.Time) string {
+		if start == nil {
+			return "-"
+		}
+		e := time.Now()
+		if end != nil {
+			e = *end
+		}
+		d := e.Sub(*start)
+		switch {
+		case d < time.Second:
+			return fmt.Sprintf("%dms", d.Milliseconds())
+		case d < time.Minute:
+			return fmt.Sprintf("%.1fs", d.Seconds())
+		default:
+			return d.Truncate(time.Second).String()
+		}
+	},
 }
 
 func (u *UI) internalError(w http.ResponseWriter, r *http.Request, err error) {

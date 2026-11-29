@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -199,4 +201,17 @@ func RewrapAll(ctx context.Context, st store.Store, k *Keyring) (int, error) {
 		return nil
 	})
 	return n, err
+}
+
+// ExecutionAAD is the associated data for an execution's sealed secret options.
+func ExecutionAAD(id string) string { return "execution:" + id }
+
+// SSHFingerprint is the OpenSSH-style SHA256 fingerprint of an
+// authorized_keys-format public key, or "" if it doesn't parse.
+func SSHFingerprint(authorizedKey string) string {
+	k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorizedKey))
+	if err != nil {
+		return ""
+	}
+	return ssh.FingerprintSHA256(k)
 }

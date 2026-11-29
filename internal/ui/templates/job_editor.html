@@ -1,0 +1,281 @@
+{{define "title"}}{{if .Data.New}}New job{{else}}Edit {{.Data.Name}}{{end}} · command-control{{end}}
+{{define "scripts"}}
+<link rel="stylesheet" href="/static/vendor/codemirror/codemirror.css?v={{.AssetVersion}}">
+<script src="/static/vendor/codemirror/codemirror.js?v={{.AssetVersion}}" defer></script>
+<script src="/static/vendor/codemirror/yaml.js?v={{.AssetVersion}}" defer></script>
+{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>{{if $d.New}}New job{{else}}Edit job <span class="mono">{{$d.Name}}</span>{{end}}</h1>
+
+<form method="post" class="form editor" id="job-editor">
+  <input type="hidden" name="tab" value="{{$d.Tab}}">
+  <div class="tabs" role="tablist">
+    <button type="submit" name="op" value="tab-form" role="tab" class="tab {{if eq $d.Tab "form"}}active{{end}}" {{if eq $d.Tab "form"}}aria-selected="true"{{end}}>Form</button>
+    <button type="submit" name="op" value="tab-yaml" role="tab" class="tab {{if eq $d.Tab "yaml"}}active{{end}}" {{if eq $d.Tab "yaml"}}aria-selected="true"{{end}}>YAML</button>
+  </div>
+
+  {{template "form-errors" $d.Errors}}
+  {{with $d.Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+
+  {{if eq $d.Tab "yaml"}}
+  <label for="yaml">Job document</label>
+  <textarea id="yaml" name="yaml" rows="28" class="mono" spellcheck="false" data-yaml-editor>{{$d.YAML}}</textarea>
+  <p class="muted small">The <code>apiVersion</code>/<code>kind</code>/<code>metadata</code>/<code>spec</code> format (D-045), the same one Git sync uses. Unknown fields are errors.</p>
+  {{else}}
+
+  <fieldset class="section-box">
+    <legend>Basics</legend>
+    <div class="grid-2">
+      <div>
+        <label for="name">Name</label>
+        {{if $d.New}}
+        <input id="name" name="name" value="{{$d.Name}}" required placeholder="restart-service" spellcheck="false">
+        {{template "field-error" (fieldError $d.Errors "name")}}
+        {{else}}
+        <input id="name" value="{{$d.Name}}" disabled>
+        {{end}}
+      </div>
+      <div>
+        <label for="description">Description</label>
+        <input id="description" name="description" value="{{$d.Description}}">
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Targets</legend>
+    <div class="grid-2">
+      <div>
+        <label for="inventory">Inventory</label>
+        <select id="inventory" name="inventory">
+          <option value="">Choose…</option>
+          {{range $d.Inventories}}<option value="{{.}}" {{if eq . $d.Spec.Targets.Inventory}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "field-error" (fieldError $d.Errors "spec.targets.inventory")}}
+      </div>
+      <div>
+        <label for="filter">Node filter</label>
+        <input id="filter" name="filter" value="{{$d.Spec.Targets.Filter}}" class="mono" placeholder="tags:web &amp;&amp; env=prod (empty: all nodes)" spellcheck="false">
+        {{template "field-error" (fieldError $d.Errors "spec.targets.filter")}}
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Options</legend>
+    <input type="hidden" name="options_count" value="{{len $d.Spec.Options}}">
+    {{range $i, $o := $d.Spec.Options}}
+    {{$p := printf "spec.options[%d]" $i}}
+    <div class="repeat">
+      <div class="grid-3">
+        <div>
+          <label for="opt-{{$i}}-name">Name</label>
+          <input id="opt-{{$i}}-name" name="opt.{{$i}}.name" value="{{$o.Name}}" class="mono" spellcheck="false" placeholder="service">
+          {{template "field-error" (fieldError $d.Errors (printf "%s.name" $p))}}
+        </div>
+        <div>
+          <label for="opt-{{$i}}-type">Type</label>
+          <select id="opt-{{$i}}-type" name="opt.{{$i}}.type">
+            {{range $d.OptionTypes}}<option value="{{.}}" {{if eq . $o.Type}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+          {{template "field-error" (fieldError $d.Errors (printf "%s.type" $p))}}
+        </div>
+        <div>
+          <label for="opt-{{$i}}-default">Default</label>
+          <input id="opt-{{$i}}-default" name="opt.{{$i}}.default" value="{{$o.Default}}">
+          {{template "field-error" (fieldError $d.Errors (printf "%s.default" $p))}}
+        </div>
+      </div>
+      <div class="grid-3">
+        <div>
+          <label for="opt-{{$i}}-choices">Choices <span class="muted">(enum, comma-separated)</span></label>
+          <input id="opt-{{$i}}-choices" name="opt.{{$i}}.choices" value="{{join $o.Choices ", "}}">
+          {{template "field-error" (fieldError $d.Errors (printf "%s.choices" $p))}}
+        </div>
+        <div>
+          <label for="opt-{{$i}}-pattern">Pattern <span class="muted">(regex)</span></label>
+          <input id="opt-{{$i}}-pattern" name="opt.{{$i}}.pattern" value="{{$o.Pattern}}" class="mono">
+          {{template "field-error" (fieldError $d.Errors (printf "%s.pattern" $p))}}
+        </div>
+        <div>
+          <label for="opt-{{$i}}-description">Description</label>
+          <input id="opt-{{$i}}-description" name="opt.{{$i}}.description" value="{{$o.Description}}">
+        </div>
+      </div>
+      <div class="repeat-actions">
+        <label class="check"><input type="checkbox" name="opt.{{$i}}.required" {{if $o.Required}}checked{{end}}> Required</label>
+        <button type="submit" name="op" value="remove-option-{{$i}}" class="link-button danger-text">Remove option</button>
+      </div>
+    </div>
+    {{else}}
+    <p class="muted small">No options. Options become inputs on the run form and <code>${option.&lt;name&gt;}</code> in commands.</p>
+    {{end}}
+    {{template "field-error" (fieldError $d.Errors "spec.options")}}
+    <button type="submit" name="op" value="add-option" class="secondary">Add option</button>
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Steps</legend>
+    <input type="hidden" name="steps_count" value="{{len $d.Spec.Steps}}">
+    {{template "field-error" (fieldError $d.Errors "spec.steps")}}
+    {{range $i, $s := $d.Spec.Steps}}
+    {{$p := printf "spec.steps[%d]" $i}}
+    {{$kind := $s.Kind}}
+    <div class="repeat step" data-step>
+      <div class="step-head">
+        <strong>Step {{add $i 1}}</strong>
+        <span class="repeat-actions">
+          {{if gt $i 0}}<button type="submit" name="op" value="up-step-{{$i}}" class="link-button" title="Move up">↑ Up</button>{{end}}
+          {{if lt (add $i 1) (len $d.Spec.Steps)}}<button type="submit" name="op" value="down-step-{{$i}}" class="link-button" title="Move down">↓ Down</button>{{end}}
+          <button type="submit" name="op" value="remove-step-{{$i}}" class="link-button danger-text">Remove</button>
+        </span>
+      </div>
+      {{template "field-error" (fieldErrorExact $d.Errors $p)}}
+      <div class="grid-3">
+        <div>
+          <label for="step-{{$i}}-name">Name</label>
+          <input id="step-{{$i}}-name" name="step.{{$i}}.name" value="{{$s.Name}}" placeholder="Restart service">
+        </div>
+        <div>
+          <label for="step-{{$i}}-id">ID <span class="muted">(for outputs)</span></label>
+          <input id="step-{{$i}}-id" name="step.{{$i}}.id" value="{{$s.ID}}" class="mono" placeholder="from the name" spellcheck="false">
+          {{template "field-error" (fieldError $d.Errors (printf "%s.id" $p))}}
+        </div>
+        <div>
+          <label for="step-{{$i}}-kind">Type</label>
+          <select id="step-{{$i}}-kind" name="step.{{$i}}.kind" data-kind-select>
+            <option value="command" {{if eq $kind "command"}}selected{{end}}>Command</option>
+            <option value="script" {{if eq $kind "script"}}selected{{end}}>Inline script</option>
+          </select>
+        </div>
+      </div>
+      <div data-kind="command">
+        <label for="step-{{$i}}-command">Command</label>
+        <textarea id="step-{{$i}}-command" name="step.{{$i}}.command" rows="3" class="mono" spellcheck="false" placeholder="systemctl restart ${option.service}">{{$s.Command}}</textarea>
+        {{template "field-error" (fieldError $d.Errors (printf "%s.command" $p))}}
+      </div>
+      <div data-kind="script">
+        <label for="step-{{$i}}-script">Script</label>
+        <textarea id="step-{{$i}}-script" name="step.{{$i}}.script" rows="6" class="mono" spellcheck="false" placeholder="#!/bin/sh&#10;set -e&#10;...">{{if $s.Script}}{{$s.Script.Inline}}{{end}}</textarea>
+        {{template "field-error" (fieldError $d.Errors (printf "%s.script" $p))}}
+        <div class="grid-2">
+          <div>
+            <label for="step-{{$i}}-interpreter">Interpreter</label>
+            <input id="step-{{$i}}-interpreter" name="step.{{$i}}.interpreter" value="{{if $s.Script}}{{$s.Script.Interpreter}}{{end}}" class="mono" placeholder="/bin/sh">
+          </div>
+          <div>
+            <label for="step-{{$i}}-args">Arguments <span class="muted">(one per line)</span></label>
+            <textarea id="step-{{$i}}-args" name="step.{{$i}}.args" rows="2" class="mono">{{if $s.Script}}{{join $s.Script.Args "\n"}}{{end}}</textarea>
+          </div>
+        </div>
+      </div>
+      <details {{if or $s.Timeout (ne $s.OnError "fail") $s.Become $s.BecomeUser}}open{{end}}>
+        <summary>Error handling, timeout and privileges</summary>
+        <div class="grid-3">
+          <div>
+            <label for="step-{{$i}}-on_error">On error</label>
+            <select id="step-{{$i}}-on_error" name="step.{{$i}}.on_error">
+              {{range $v := list "fail" "continue" "retry"}}<option value="{{$v}}" {{if eq $v $s.OnError}}selected{{end}}>{{$v}}</option>{{end}}
+            </select>
+          </div>
+          <div>
+            <label for="step-{{$i}}-retry_attempts">Retries</label>
+            <input id="step-{{$i}}-retry_attempts" name="step.{{$i}}.retry_attempts" value="{{if $s.Retry}}{{$s.Retry.Attempts}}{{end}}" inputmode="numeric" placeholder="3">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.retry" $p))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-retry_delay">Retry delay</label>
+            <input id="step-{{$i}}-retry_delay" name="step.{{$i}}.retry_delay" value="{{if $s.Retry}}{{$s.Retry.Delay}}{{end}}" placeholder="10s">
+          </div>
+        </div>
+        <div class="grid-3">
+          <div>
+            <label for="step-{{$i}}-timeout">Timeout</label>
+            <input id="step-{{$i}}-timeout" name="step.{{$i}}.timeout" value="{{$s.Timeout}}" placeholder="none">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.timeout" $p))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-become">Become</label>
+            <select id="step-{{$i}}-become" name="step.{{$i}}.become">
+              {{$b := becomeMode $s.Become}}
+              <option value="" {{if eq $b ""}}selected{{end}}>Job default</option>
+              <option value="yes" {{if eq $b "yes"}}selected{{end}}>Yes</option>
+              <option value="no" {{if eq $b "no"}}selected{{end}}>No</option>
+            </select>
+          </div>
+          <div>
+            <label for="step-{{$i}}-become_user">Become user</label>
+            <input id="step-{{$i}}-become_user" name="step.{{$i}}.become_user" value="{{$s.BecomeUser}}" placeholder="root">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.become_user" $p))}}
+          </div>
+        </div>
+      </details>
+    </div>
+    {{end}}
+    <button type="submit" name="op" value="add-step" class="secondary">Add step</button>
+    <p class="muted small">Commands can use <code>${option.x}</code>, <code>${node.name}</code>, <code>${node.attr.key}</code> and <code>${steps.&lt;id&gt;.outputs.&lt;key&gt;}</code>; values are shell-quoted for you. Print <code>::set-output key=value</code> to publish an output.</p>
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Strategy</legend>
+    <div class="grid-3">
+      <div>
+        <label for="parallelism">Parallel nodes</label>
+        <input id="parallelism" name="parallelism" value="{{$d.Spec.Strategy.Parallelism}}" inputmode="numeric">
+        {{template "field-error" (fieldError $d.Errors "spec.strategy.parallelism")}}
+      </div>
+      <div>
+        <label for="order">Order</label>
+        <select id="order" name="order">
+          <option value="step-first" {{if eq $d.Spec.Strategy.Order "step-first"}}selected{{end}}>Step first: each step on all nodes</option>
+          <option value="node-first" {{if eq $d.Spec.Strategy.Order "node-first"}}selected{{end}}>Node first: all steps per node (rolling)</option>
+        </select>
+      </div>
+      <div>
+        <label for="node_failure">When a node fails</label>
+        <select id="node_failure" name="node_failure">
+          <option value="stop" {{if eq $d.Spec.Strategy.NodeFailure "stop"}}selected{{end}}>Stop the job</option>
+          <option value="continue" {{if eq $d.Spec.Strategy.NodeFailure "continue"}}selected{{end}}>Continue on other nodes</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div>
+        <label for="timeout">Job timeout</label>
+        <input id="timeout" name="timeout" value="{{$d.Spec.Timeout}}" placeholder="none">
+        {{template "field-error" (fieldError $d.Errors "spec.timeout")}}
+      </div>
+      <div>
+        <label for="concurrency">If already running</label>
+        <select id="concurrency" name="concurrency">
+          <option value="allow" {{if eq $d.Spec.Concurrency "allow"}}selected{{end}}>Run anyway</option>
+          <option value="queue" {{if eq $d.Spec.Concurrency "queue"}}selected{{end}}>Queue until it finishes</option>
+          <option value="skip" {{if eq $d.Spec.Concurrency "skip"}}selected{{end}}>Refuse to start</option>
+        </select>
+      </div>
+      <div>
+        <label for="max_concurrent">Max concurrent runs</label>
+        <input id="max_concurrent" name="max_concurrent" value="{{if $d.Spec.MaxConcurrent}}{{$d.Spec.MaxConcurrent}}{{end}}" inputmode="numeric" placeholder="no limit">
+      </div>
+    </div>
+    <div class="grid-3">
+      <div>
+        <label class="check"><input type="checkbox" name="become" {{if $d.Spec.Become}}checked{{end}}> Become (sudo) for all steps</label>
+      </div>
+      <div>
+        <label for="become_user">Become user</label>
+        <input id="become_user" name="become_user" value="{{$d.Spec.BecomeUser}}" placeholder="root">
+      </div>
+    </div>
+  </fieldset>
+  {{end}}
+
+  <div class="form-actions sticky-actions">
+    <button type="submit" name="op" value="save" class="primary inline">{{if $d.New}}Create job{{else}}Save{{end}}</button>
+    <button type="submit" name="op" value="validate" class="secondary">Validate</button>
+    <a href="{{$d.CancelURL}}">Cancel</a>
+  </div>
+</form>
+{{end}}

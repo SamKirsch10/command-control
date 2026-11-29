@@ -51,11 +51,18 @@ type projectData struct {
 	Project              store.Project
 	Access               service.Access
 	Crumbs               []crumb
+	Jobs                 []service.JobView
+	Executions           []store.Execution
 	Inventories          []service.InventoryView
 	Credentials          []store.Credential
+	HostKeys             []store.HostKey
 	Members              []store.RoleBinding
 	CanEditInventory     bool
 	CanManageCredentials bool
+	CanEditJobs          bool
+	CanRun               bool
+	CanAdhoc             bool
+	CanForgetKeys        bool
 }
 
 func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
@@ -71,10 +78,23 @@ func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
 	d := projectData{
 		Project: p, Access: access, Crumbs: []crumb{{Label: p.Name}},
 		CanEditInventory: access.Can(auth.PermInventoryEdit), CanManageCredentials: access.Can(auth.PermCredentialManage),
+		CanEditJobs: access.Can(auth.PermJobEdit), CanRun: access.Can(auth.PermExecutionRun),
+		CanAdhoc: access.Can(auth.PermAdhocRun), CanForgetKeys: access.Can(auth.PermHostKeyAccept),
 	}
-	if d.Inventories, err = u.svc.ListInventories(ctx, name); err == nil {
-		if d.Credentials, err = u.svc.ListCredentials(ctx, name); err == nil {
-			d.Members, err = u.svc.ListRoleBindings(ctx, name)
+	steps := []func() error{
+		func() (err error) { d.Jobs, err = u.svc.ListJobs(ctx, name); return },
+		func() (err error) {
+			d.Executions, _, err = u.svc.ListExecutions(ctx, name, service.ExecutionFilter{Limit: 10})
+			return
+		},
+		func() (err error) { d.Inventories, err = u.svc.ListInventories(ctx, name); return },
+		func() (err error) { d.Credentials, err = u.svc.ListCredentials(ctx, name); return },
+		func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return },
+		func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
+	}
+	for _, step := range steps {
+		if err = step(); err != nil {
+			break
 		}
 	}
 	if err != nil {
@@ -665,6 +685,25 @@ func (u *UI) deleteAction(d deletion) http.HandlerFunc {
 			return
 		}
 		u.fail(w, r, err)
+	}
+}
+
+func (u *UI) jobDeletion() deletion {
+	return deletion{
+		perm: auth.PermJobEdit,
+		confirm: func(r *http.Request) (confirmData, error) {
+			p, j := r.PathValue("project"), r.PathValue("job")
+			_, err := u.svc.GetJob(r.Context(), p, j)
+			return confirmData{
+				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: j, URL: jobURL(p, j)}, {Label: "Delete"}},
+				Title:  "Delete job " + j + "?", Button: "Delete job", CancelURL: jobURL(p, j),
+				Message: "The job definition is removed. Its execution history is kept.",
+			}, err
+		},
+		do: func(r *http.Request) error {
+			return u.svc.DeleteJob(r.Context(), r.PathValue("project"), r.PathValue("job"))
+		},
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
 	}
 }
 

@@ -1,0 +1,16 @@
+{{define "title"}}Executions · {{.Data.Project}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>Executions</h1>
+<form method="get" class="filter-row filters">
+  <select name="status" aria-label="Status">
+    <option value="">Any status</option>
+    {{range $d.Statuses}}<option value="{{.}}" {{if eq . $d.Status}}selected{{end}}>{{statusLabel .}}</option>{{end}}
+  </select>
+  <input name="job" value="{{$d.Job}}" placeholder="Job name" aria-label="Job">
+  <button type="submit" class="secondary">Filter</button>
+</form>
+{{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions)}}
+{{if $d.Next}}<p><a href="?status={{$d.Status}}&amp;job={{$d.Job}}&amp;before={{$d.Next}}">Older →</a></p>{{end}}
+{{end}}

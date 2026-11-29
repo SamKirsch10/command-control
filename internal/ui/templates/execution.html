@@ -1,0 +1,77 @@
+{{define "title"}}{{if eq .Data.Exec.Kind "adhoc"}}Ad-hoc command{{else}}{{.Data.Exec.JobName}}{{end}} · {{.Data.Exec.Status}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+{{template "exec-summary" $d}}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Output</h2>
+    <div class="log-controls">
+      <select id="log-node" aria-label="Show node" data-log-filter="node">
+        <option value="">All nodes</option>
+        {{range $d.NodeList}}<option value="{{.}}">{{.}}</option>{{end}}
+      </select>
+      <label class="check"><input type="checkbox" id="log-follow" checked> Follow</label>
+      <a href="{{$d.BaseURL}}/output.txt" class="small">Raw</a>
+    </div>
+  </div>
+  <pre class="log" id="log" data-stream-url="{{$d.BaseURL}}/stream" data-summary-url="{{$d.BaseURL}}/summary" aria-live="polite"><noscript>JavaScript is needed for live output. <a href="{{$d.BaseURL}}/output.txt">View the raw output</a>.</noscript></pre>
+</section>
+{{end}}
+
+{{define "exec-summary"}}
+<div id="exec-summary" {{if not .Finished}}hx-get="{{.BaseURL}}/summary" hx-trigger="refresh, every 5s" hx-swap="outerHTML"{{end}}>
+  <div class="page-head">
+    <div>
+      <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else}}<a class="mono" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
+        <span class="status status-{{.Exec.Status}}" id="exec-status">{{statusLabel .Exec.Status}}</span></h1>
+      <p class="muted small">
+        {{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}} ·
+        queued {{ts .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
+        {{if eq .Exec.Kind "job"}} · version {{.Exec.JobVersion}}{{end}}
+      </p>
+      {{with .Exec.Error}}<p class="alert">{{.}}</p>{{end}}
+      {{if and (not .Finished) (eq .Exec.Status "queued")}}<p class="muted small">Waiting for a worker…</p>{{end}}
+    </div>
+    <div class="head-actions">
+      {{if and .CanRun (not .Finished)}}
+      <form method="post" action="{{.BaseURL}}/cancel"><button type="submit" class="danger" {{if .Exec.CancelRequested}}disabled{{end}}>{{if .Exec.CancelRequested}}Cancelling…{{else}}Cancel{{end}}</button></form>
+      {{end}}
+      {{if and .CanRun .Finished (eq .Exec.Kind "job")}}<a class="button secondary" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}/run?from={{.Exec.ID}}">Run again</a>{{end}}
+    </div>
+  </div>
+
+  {{if .Exec.Options}}
+  <p class="small">{{range $k, $v := .Exec.Options}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</p>
+  {{end}}
+
+  {{if .Rows}}
+  <div class="table-wrap">
+  <table class="table grid">
+    <thead><tr><th>Node</th>{{range .Exec.Spec.Steps}}<th>{{.Label}}</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><span class="mono">{{.Node.Name}}</span> <span class="status status-{{.Node.Status}} small">{{statusLabel .Node.Status}}</span></td>
+      {{range .Cells}}
+      <td><span class="status status-{{.Status}}" title="{{.Error}}">{{statusLabel .Status}}{{if .ExitCode}}{{if ne (deref .ExitCode) 0}} ({{deref .ExitCode}}){{end}}{{end}}{{if gt .Attempts 1}} ×{{.Attempts}}{{end}}</span></td>
+      {{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+
+  {{if .Outputs}}
+  <details class="section" open>
+    <summary>Step outputs</summary>
+    <table class="table">
+      <thead><tr><th>Step</th><th>Node</th><th>Key</th><th>Value</th></tr></thead>
+      <tbody>{{range .Outputs}}<tr><td>{{.Step}}</td><td class="mono">{{.Node}}</td><td class="mono">{{.Key}}</td><td class="mono">{{.Value}}</td></tr>{{end}}</tbody>
+    </table>
+  </details>
+  {{end}}
+</div>
+{{end}}

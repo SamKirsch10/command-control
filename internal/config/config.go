@@ -35,6 +35,7 @@ type Worker struct {
 	Name          string            `yaml:"name" help:"worker name (defaults to the hostname)"`
 	Labels        map[string]string `yaml:"labels" help:"worker labels as k=v,k2=v2"`
 	Capacity      int               `yaml:"capacity" help:"maximum concurrent executions"`
+	DrainTimeout  time.Duration     `yaml:"drain_timeout" help:"on shutdown, how long running executions get to finish before they are canceled"`
 	Log           Log               `yaml:"log"`
 	Metrics       Metrics           `yaml:"metrics"`
 }
@@ -92,10 +93,11 @@ func DefaultServer() Server {
 // DefaultWorker returns the built-in worker defaults.
 func DefaultWorker() Worker {
 	return Worker{
-		DataDir:  "./data/worker",
-		Capacity: 4,
-		Log:      Log{Level: "info", Format: "json"},
-		Metrics:  Metrics{Listen: ":9091"},
+		DataDir:      "./data/worker",
+		Capacity:     4,
+		DrainTimeout: 30 * time.Second,
+		Log:          Log{Level: "info", Format: "json"},
+		Metrics:      Metrics{Listen: ":9091"},
 	}
 }
 

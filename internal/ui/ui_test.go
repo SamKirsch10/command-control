@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -13,10 +14,14 @@ import (
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/config"
+	"github.com/samkirsch10/command-control/internal/engine"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
+	"github.com/samkirsch10/command-control/internal/worker"
 )
 
 func init() { auth.UseFastHashingForTests() }
@@ -45,7 +50,23 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := service.New(st, secrets.EphemeralKeyring(), nil)
+	ring := secrets.EphemeralKeyring()
+	svc := service.New(st, ring, nil)
+	logs, err := logstore.NewFS(filepath.Join(t.TempDir(), "logs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := logstore.NewHub()
+	eng := engine.New(st, ring, logs, hub, nil, nil)
+	svc.UseExecution(eng, logs, hub)
+	w, err := worker.New(config.Worker{Name: "test", Capacity: 2}, slog.New(slog.DiscardHandler), eng.Gateway("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wctx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	go func() { _ = w.Run(wctx); close(workerDone) }()
+	t.Cleanup(func() { stopWorker(); <-workerDone })
 	u, err := New(svc, authn, nil, "")
 	if err != nil {
 		t.Fatal(err)

@@ -1,0 +1,567 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/inventory/filter"
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/secrets"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+// Dispatcher is the execution engine as the service sees it.
+type Dispatcher interface {
+	Notify()
+	Cancel(ctx context.Context, id string) (bool, error)
+}
+
+// UseExecution connects the service to the execution engine and output
+// storage. Without it, jobs can be defined but not run.
+func (s *Service) UseExecution(d Dispatcher, logs logstore.Store, hub *logstore.Hub) {
+	s.dispatcher, s.logs, s.hub = d, logs, hub
+}
+
+// JobView is a job with its parsed spec.
+type JobView struct {
+	store.Job
+	Spec jobs.Spec
+}
+
+// JobInput creates a job.
+type JobInput struct {
+	Name        string
+	Description string
+	Spec        jobs.Spec
+}
+
+// JobUpdate changes a job's non-nil fields.
+type JobUpdate struct {
+	Description *string
+	Spec        *jobs.Spec
+}
+
+func toJobView(j store.Job) (JobView, error) {
+	sp, err := jobs.DecodeJSON(j.Spec)
+	if err != nil {
+		return JobView{}, fmt.Errorf("job %s: stored spec is invalid: %w", j.Name, err)
+	}
+	return JobView{Job: j, Spec: sp}, nil
+}
+
+// ListJobs lists a project's jobs.
+func (s *Service) ListJobs(ctx context.Context, project string) ([]JobView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermProjectView)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.store.ListJobs(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]JobView, 0, len(list))
+	for _, j := range list {
+		v, err := toJobView(j)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// GetJob returns a job.
+func (s *Service) GetJob(ctx context.Context, project, name string) (JobView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermProjectView)
+	if err != nil {
+		return JobView{}, err
+	}
+	j, err := s.jobByName(ctx, p.ID, name)
+	if err != nil {
+		return JobView{}, err
+	}
+	return toJobView(j)
+}
+
+func (s *Service) jobByName(ctx context.Context, projectID, name string) (store.Job, error) {
+	j, err := s.store.GetJobByName(ctx, projectID, name)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Job{}, notFound("job " + name)
+	}
+	return j, err
+}
+
+// ValidateJobSpec normalizes and checks a spec for a project, returning
+// field errors with paths like "spec.steps[0].command". The UI uses it to
+// validate the editor without saving.
+func (s *Service) ValidateJobSpec(ctx context.Context, p store.Project, sp *jobs.Spec) error {
+	sp.Normalize()
+	var v validator
+	for _, prob := range jobs.Validate(*sp) {
+		v.add(prob.Path, "%s", prob.Message)
+	}
+	if inv := strings.TrimSpace(sp.Targets.Inventory); inv != "" {
+		if _, err := s.store.GetInventoryByName(ctx, p.ID, inv); errors.Is(err, store.ErrNotFound) {
+			v.add("spec.targets.inventory", "no inventory named %s in project %s", inv, p.Name)
+		} else if err != nil {
+			return err
+		}
+	}
+	return v.err()
+}
+
+// CreateJob creates a job (job:edit).
+func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (JobView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	if err != nil {
+		return JobView{}, err
+	}
+	name := strings.TrimSpace(in.Name)
+	var v validator
+	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
+	specErr := s.ValidateJobSpec(ctx, p, &in.Spec)
+	if specErr != nil && AsError(specErr).Kind != KindValidation {
+		return JobView{}, specErr
+	}
+	if specErr != nil {
+		v.errs = append(v.errs, AsError(specErr).Details...)
+	}
+	if err := v.err(); err != nil {
+		return JobView{}, err
+	}
+	raw, err := json.Marshal(in.Spec)
+	if err != nil {
+		return JobView{}, err
+	}
+	j, err := s.store.CreateJob(ctx, store.NewJob{ProjectID: p.ID, Name: name, Description: strings.TrimSpace(in.Description), Spec: raw})
+	if errors.Is(err, store.ErrConflict) {
+		return JobView{}, conflict("job_exists", "job "+name+" already exists in project "+project)
+	}
+	if err != nil {
+		return JobView{}, err
+	}
+	return toJobView(j)
+}
+
+// UpdateJob changes a job's description or spec (job:edit). Each change
+// increments the job's version.
+func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpdate) (JobView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	if err != nil {
+		return JobView{}, err
+	}
+	j, err := s.jobByName(ctx, p.ID, name)
+	if err != nil {
+		return JobView{}, err
+	}
+	if in.Description != nil {
+		if utf8.RuneCountInString(*in.Description) > maxDescription {
+			return JobView{}, invalid("description", "must be at most %d characters", maxDescription)
+		}
+		j.Description = strings.TrimSpace(*in.Description)
+	}
+	if in.Spec != nil {
+		if err := s.ValidateJobSpec(ctx, p, in.Spec); err != nil {
+			return JobView{}, err
+		}
+		if j.Spec, err = json.Marshal(in.Spec); err != nil {
+			return JobView{}, err
+		}
+	}
+	j, err = s.store.UpdateJob(ctx, j)
+	if err != nil {
+		return JobView{}, err
+	}
+	return toJobView(j)
+}
+
+// DeleteJob deletes a job; its executions are kept (job:edit).
+func (s *Service) DeleteJob(ctx context.Context, project, name string) error {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	if err != nil {
+		return err
+	}
+	j, err := s.jobByName(ctx, p.ID, name)
+	if err != nil {
+		return err
+	}
+	return s.store.DeleteJob(ctx, j.ID)
+}
+
+// --- running
+
+// RunInput holds option values for a run. Multi-valued options
+// (multi-enum, node-list) may have several values or one comma-separated value.
+type RunInput struct {
+	Options map[string][]string
+	Trigger string // default "manual"
+}
+
+// redacted replaces secret option values in stored executions.
+const redacted = "****"
+
+// RunJob queues an execution of a job (execution:run).
+func (s *Service) RunJob(ctx context.Context, project, name string, in RunInput) (store.Execution, error) {
+	p, pr, err := s.authorizeRun(ctx, project, auth.PermExecutionRun)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	j, err := s.jobByName(ctx, p.ID, name)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	jv, err := toJobView(j)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	options, secretValues, err := s.resolveOptions(ctx, p, jv.Spec, in.Options)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	if jv.Spec.Concurrency == jobs.ConcurrencySkip {
+		c, err := s.store.CountJobExecutions(ctx, j.ID)
+		if err != nil {
+			return store.Execution{}, err
+		}
+		if c.Pending > 0 {
+			return store.Execution{}, conflict("job_running", "job "+name+" is already queued or running (concurrency: skip)")
+		}
+	}
+	trigger := in.Trigger
+	if trigger == "" {
+		trigger = "manual"
+	}
+	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues)
+}
+
+// authorizeRun checks perm and that executions can run at all.
+func (s *Service) authorizeRun(ctx context.Context, project string, perm auth.Permission) (store.Project, *auth.Principal, error) {
+	p, _, err := s.authorizeProject(ctx, project, perm)
+	if err != nil {
+		return store.Project{}, nil, err
+	}
+	if s.dispatcher == nil {
+		return store.Project{}, nil, errors.New("execution engine not configured")
+	}
+	pr, err := principal(ctx)
+	return p, pr, err
+}
+
+func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal, jobID *string, kind, jobName string, version int,
+	spec json.RawMessage, trigger string, options, secretValues map[string]string) (store.Execution, error) {
+	id := store.NewID()
+	sealed := ""
+	if len(secretValues) > 0 {
+		b, err := json.Marshal(secretValues)
+		if err != nil {
+			return store.Execution{}, err
+		}
+		if sealed, err = s.keyring.Seal(b, secrets.ExecutionAAD(id)); err != nil {
+			return store.Execution{}, err
+		}
+	}
+	userID := pr.User.ID
+	ex, err := s.store.CreateExecution(ctx, store.NewExecution{
+		ID: id, ProjectID: p.ID, JobID: jobID, Kind: kind, JobName: jobName, JobVersion: version, Spec: spec,
+		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: &userID, TriggeredByName: pr.User.Username,
+	})
+	if err != nil {
+		return store.Execution{}, err
+	}
+	s.dispatcher.Notify()
+	return ex, nil
+}
+
+// resolveOptions validates run input against the spec's options and
+// applies defaults. Secret values are returned separately (and redacted in
+// the stored options).
+func (s *Service) resolveOptions(ctx context.Context, p store.Project, sp jobs.Spec, given map[string][]string) (map[string]string, map[string]string, error) {
+	var v validator
+	declared := map[string]jobs.Option{}
+	for _, o := range sp.Options {
+		declared[o.Name] = o
+	}
+	for name := range given {
+		if _, ok := declared[name]; !ok {
+			v.add("options."+name, "the job has no option %q", name)
+		}
+	}
+	options, secretValues := map[string]string{}, map[string]string{}
+	for _, o := range sp.Options {
+		vals := given[o.Name]
+		empty := strings.TrimSpace(strings.Join(vals, "")) == ""
+		if empty && o.Default != "" {
+			vals, empty = []string{o.Default}, false
+		}
+		if empty {
+			if o.Required {
+				v.add("options."+o.Name, "is required")
+			}
+			options[o.Name] = ""
+			continue
+		}
+		val, err := o.Coerce(vals)
+		if err != nil {
+			v.add("options."+o.Name, "%s", err)
+			continue
+		}
+		if o.Type == jobs.OptionNodeList {
+			if err := s.checkNodeNames(ctx, p, sp.Targets, val); err != nil {
+				v.add("options."+o.Name, "%s", err)
+				continue
+			}
+		}
+		if o.Type == jobs.OptionSecret {
+			secretValues[o.Name] = val
+			options[o.Name] = redacted
+		} else {
+			options[o.Name] = val
+		}
+	}
+	return options, secretValues, v.err()
+}
+
+// checkNodeNames verifies node-list values are among the job's targets.
+func (s *Service) checkNodeNames(ctx context.Context, p store.Project, t jobs.Targets, csv string) error {
+	nodes, err := s.TargetNodes(ctx, p, t)
+	if err != nil {
+		return err
+	}
+	var unknown []string
+	for _, n := range strings.Split(csv, ",") {
+		if !slices.ContainsFunc(nodes, func(x store.Node) bool { return x.Name == n }) {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("not among the job's target nodes: %s", strings.Join(unknown, ", "))
+	}
+	return nil
+}
+
+// TargetNodes lists the nodes a job's targets currently match.
+func (s *Service) TargetNodes(ctx context.Context, p store.Project, t jobs.Targets) ([]store.Node, error) {
+	inv, err := s.store.GetInventoryByName(ctx, p.ID, t.Inventory)
+	if err != nil {
+		return nil, err
+	}
+	expr, err := filter.Parse(t.Filter)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.store.ListNodes(ctx, inv.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Node
+	for _, n := range all {
+		if expr.Match(filter.Target{Name: n.Name, Hostname: n.Hostname, Tags: n.Tags, Attributes: n.Attributes}) {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// AdhocInput is a one-off command (D-021).
+type AdhocInput struct {
+	Inventory   string
+	Filter      string
+	Command     string
+	Parallelism int
+	Timeout     time.Duration
+	Become      bool
+}
+
+// RunAdhoc queues an ad-hoc command (adhoc:run).
+func (s *Service) RunAdhoc(ctx context.Context, project string, in AdhocInput) (store.Execution, error) {
+	p, pr, err := s.authorizeRun(ctx, project, auth.PermAdhocRun)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	if in.Parallelism == 0 {
+		in.Parallelism = 5
+	}
+	sp := jobs.Spec{
+		Targets:  jobs.Targets{Inventory: in.Inventory, Filter: in.Filter},
+		Strategy: jobs.Strategy{Parallelism: in.Parallelism, NodeFailure: jobs.NodeFailureContinue},
+		Timeout:  jobs.Duration(in.Timeout),
+		Become:   in.Become,
+		Steps:    []jobs.Step{{ID: "command", Name: "Command", Command: in.Command}},
+	}
+	if err := s.ValidateJobSpec(ctx, p, &sp); err != nil {
+		return store.Execution{}, renameFields(err, map[string]string{
+			"spec.steps[0].command": "command", "spec.steps[0]": "command", "spec.targets.inventory": "inventory",
+			"spec.targets.filter": "filter", "spec.strategy.parallelism": "parallelism", "spec.timeout": "timeout",
+		})
+	}
+	if _, err := s.TargetNodes(ctx, p, sp.Targets); err != nil {
+		return store.Execution{}, err
+	}
+	raw, err := json.Marshal(sp)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil)
+}
+
+// renameFields maps spec paths to the input's own field names.
+func renameFields(err error, names map[string]string) error {
+	e := AsError(err)
+	if e.Kind != KindValidation {
+		return err
+	}
+	out := *e
+	out.Details = nil
+	for _, d := range e.Details {
+		if n, ok := names[d.Field]; ok {
+			d.Field = n
+		}
+		out.Details = append(out.Details, d)
+	}
+	return &out
+}
+
+// --- executions
+
+// ExecutionView is an execution with its spec and results.
+type ExecutionView struct {
+	store.Execution
+	Spec    jobs.Spec
+	Nodes   []store.ExecutionNode
+	Results []store.StepResult
+}
+
+// ExecutionFilter selects executions in a project.
+type ExecutionFilter struct {
+	Job    string // job name
+	Status string
+	Before string
+	Limit  int
+}
+
+// ListExecutions lists a project's executions, newest first.
+func (s *Service) ListExecutions(ctx context.Context, project string, f ExecutionFilter) ([]store.Execution, string, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermProjectView)
+	if err != nil {
+		return nil, "", err
+	}
+	sf := store.ExecutionFilter{ProjectID: p.ID, Status: f.Status, Before: f.Before, Limit: f.Limit}
+	if f.Job != "" {
+		j, err := s.jobByName(ctx, p.ID, f.Job)
+		if err != nil {
+			return nil, "", err
+		}
+		sf.JobID = &j.ID
+	}
+	list, err := s.store.ListExecutions(ctx, sf)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(list) > 0 && len(list) >= store.NormalizeLimit(f.Limit) {
+		next = list[len(list)-1].ID
+	}
+	return list, next, nil
+}
+
+// GetExecution returns an execution with its node and step results.
+func (s *Service) GetExecution(ctx context.Context, project, id string) (ExecutionView, error) {
+	ex, err := s.executionIn(ctx, project, id, auth.PermProjectView)
+	if err != nil {
+		return ExecutionView{}, err
+	}
+	v := ExecutionView{Execution: ex}
+	if v.Spec, err = jobs.DecodeJSON(ex.Spec); err != nil {
+		return ExecutionView{}, err
+	}
+	if v.Nodes, err = s.store.ListExecutionNodes(ctx, id); err != nil {
+		return ExecutionView{}, err
+	}
+	v.Results, err = s.store.ListStepResults(ctx, id)
+	return v, err
+}
+
+// executionIn loads an execution that belongs to the project, checking perm.
+func (s *Service) executionIn(ctx context.Context, project, id string, perm auth.Permission) (store.Execution, error) {
+	p, _, err := s.authorizeProject(ctx, project, perm)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	ex, err := s.store.GetExecution(ctx, id)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && ex.ProjectID != p.ID) {
+		return store.Execution{}, notFound("execution " + id)
+	}
+	return ex, err
+}
+
+// CancelExecution cancels a queued or running execution (execution:run).
+func (s *Service) CancelExecution(ctx context.Context, project, id string) error {
+	if _, err := s.executionIn(ctx, project, id, auth.PermExecutionRun); err != nil {
+		return err
+	}
+	if s.dispatcher == nil {
+		return errors.New("execution engine not configured")
+	}
+	ok, err := s.dispatcher.Cancel(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return conflict("execution_finished", "the execution already finished")
+	}
+	return nil
+}
+
+// ReadOutput returns stored output after a sequence number.
+func (s *Service) ReadOutput(ctx context.Context, project, id string, after int64, limit int) ([]logstore.Chunk, bool, error) {
+	if _, err := s.executionIn(ctx, project, id, auth.PermProjectView); err != nil {
+		return nil, false, err
+	}
+	return s.logs.Read(ctx, id, after, limit)
+}
+
+// WatchExecution subscribes to an execution's live events. Callers should
+// subscribe first and then read stored output, de-duplicating by Seq, so
+// nothing falls between the two.
+func (s *Service) WatchExecution(ctx context.Context, project, id string) (store.Execution, <-chan logstore.Event, func(), error) {
+	ex, err := s.executionIn(ctx, project, id, auth.PermProjectView)
+	if err != nil {
+		return store.Execution{}, nil, nil, err
+	}
+	ch, unsub := s.hub.Subscribe(id)
+	return ex, ch, unsub, nil
+}
+
+// --- host keys
+
+// ListHostKeys lists the SSH host keys a project trusts.
+func (s *Service) ListHostKeys(ctx context.Context, project string) ([]store.HostKey, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermProjectView)
+	if err != nil {
+		return nil, err
+	}
+	return s.store.ListHostKeys(ctx, p.ID)
+}
+
+// ForgetHostKey removes a learned host key, so the next connection trusts
+// the host's current key again (hostkey:accept, D-020).
+func (s *Service) ForgetHostKey(ctx context.Context, project, id string) error {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermHostKeyAccept)
+	if err != nil {
+		return err
+	}
+	err = s.store.DeleteHostKey(ctx, p.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return notFound("host key")
+	}
+	return err
+}

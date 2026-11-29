@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/inventory/filter"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -467,32 +468,20 @@ func (s *Service) nodeByName(ctx context.Context, inventoryID, name string) (sto
 	return n, err
 }
 
-// nodeView resolves names and effective settings: node values win over
-// inventory defaults, and the username finally falls back to the credential's.
+// nodeView resolves credential names and effective settings (D-067).
 func nodeView(n store.Node, inv store.Inventory, creds []store.Credential) NodeView {
 	byID := make(map[string]store.Credential, len(creds))
 	for _, c := range creds {
 		byID[c.ID] = c
 	}
-	v := NodeView{Node: n, EffectivePort: inv.DefaultPort, EffectiveUsername: n.Username}
-	if n.Port != nil {
-		v.EffectivePort = *n.Port
-	}
-	credID := inv.DefaultCredentialID
+	v := NodeView{Node: n}
 	if n.CredentialID != nil {
 		v.Credential = byID[*n.CredentialID].Name
-		credID = n.CredentialID
 	}
-	var cred store.Credential
-	if credID != nil {
-		cred = byID[*credID]
+	var cred *store.Credential
+	v.EffectiveUsername, v.EffectivePort, cred = inventory.Effective(n, inv, byID)
+	if cred != nil {
 		v.EffectiveCredential = cred.Name
-	}
-	if v.EffectiveUsername == "" {
-		v.EffectiveUsername = inv.DefaultUsername
-	}
-	if v.EffectiveUsername == "" {
-		v.EffectiveUsername = cred.Fields["username"]
 	}
 	return v
 }

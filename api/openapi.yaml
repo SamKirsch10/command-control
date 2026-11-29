@@ -28,6 +28,10 @@ tags:
     description: Encrypted credentials; secrets are write-only
   - name: inventories
     description: Inventories and nodes
+  - name: jobs
+    description: Job definitions (sdd/jobs.md)
+  - name: executions
+    description: Executions, output, ad-hoc commands and host keys
 
 paths:
   /me:
@@ -561,6 +565,231 @@ paths:
         "204": { description: Node removed }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/jobs:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List a project's jobs
+      responses:
+        "200":
+          description: Jobs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a job (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateJobRequest" }
+      responses:
+        "201":
+          description: Job created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/jobs/{job}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/JobName"
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a job
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateJob
+      tags: [jobs]
+      summary: Update a job (editor); each change increments its version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateJobRequest" }
+      responses:
+        "200":
+          description: The updated job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Delete a job; its executions are kept (editor)
+      responses:
+        "204": { description: Job deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/jobs/{job}/run:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/JobName"
+    post:
+      operationId: runJob
+      tags: [jobs]
+      summary: Queue an execution of the job (operator)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunJobRequest" }
+      responses:
+        "201":
+          description: Execution queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Execution" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/adhoc:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    post:
+      operationId: runAdhoc
+      tags: [executions]
+      summary: Run a one-off command on matching nodes (editor, D-021)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdhocRequest" }
+      responses:
+        "201":
+          description: Execution queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Execution" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/executions:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listExecutions
+      tags: [executions]
+      summary: List executions, newest first
+      parameters:
+        - { name: job, in: query, description: Job name., schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ExecutionStatus" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of executions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/executions/{execution}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/ExecutionID"
+    get:
+      operationId: getExecution
+      tags: [executions]
+      summary: Get an execution with per-node and per-step results
+      responses:
+        "200":
+          description: The execution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionDetail" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/executions/{execution}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/ExecutionID"
+    post:
+      operationId: cancelExecution
+      tags: [executions]
+      summary: Cancel a queued or running execution (operator)
+      responses:
+        "202": { description: Cancellation requested }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/executions/{execution}/output:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/ExecutionID"
+    get:
+      operationId: getExecutionOutput
+      tags: [executions]
+      summary: Read stored output after a sequence number
+      parameters:
+        - { name: after, in: query, description: Return chunks with seq greater than this., schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5000 } }
+      responses:
+        "200":
+          description: Output chunks
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OutputPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/executions/{execution}/output/stream:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/ExecutionID"
+    get:
+      operationId: streamExecutionOutput
+      tags: [executions]
+      summary: Follow output live (Server-Sent Events, API-7)
+      description: |
+        Sends stored output, then live output, as `output` events whose data is
+        an OutputChunk, plus `status` events whose data is the execution status.
+        Event IDs are sequence numbers, so reconnecting with `Last-Event-ID`
+        resumes without gaps. The stream ends after the execution finishes.
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/host-keys:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listHostKeys
+      tags: [executions]
+      summary: List SSH host keys trusted in the project (D-020)
+      responses:
+        "200":
+          description: Host keys
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HostKeyList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/host-keys/{hostKey}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: hostKey, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: forgetHostKey
+      tags: [executions]
+      summary: Forget a learned host key so the next connection trusts the current one (project-admin)
+      responses:
+        "204": { description: Host key forgotten }
+        default: { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -607,6 +836,19 @@ components:
       in: path
       required: true
       description: Node name.
+      schema: { type: string }
+
+    JobName:
+      name: job
+      in: path
+      required: true
+      description: Job name.
+      schema: { type: string }
+    ExecutionID:
+      name: execution
+      in: path
+      required: true
+      description: Execution ID.
       schema: { type: string }
 
   responses:
@@ -987,3 +1229,229 @@ components:
         attributes: { $ref: "#/components/schemas/StringMap" }
         credential: { type: string, description: '"" resets to the inventory default.' }
         host_key: { type: string, description: '"" clears it.' }
+
+    Duration:
+      type: string
+      description: 'A duration such as "30s", "5m" or "1h30m".'
+      example: 5m
+
+    JobOption:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [string, int, bool, enum, multi-enum, secret, node-list], default: string }
+        description: { type: string }
+        required: { type: boolean }
+        default: { type: string }
+        choices: { type: array, items: { type: string } }
+        pattern: { type: string, description: Regular expression for string and secret options. }
+
+    JobTargets:
+      type: object
+      required: [inventory]
+      properties:
+        inventory: { type: string }
+        filter: { type: string, description: Node filter (D-044). }
+
+    JobStrategy:
+      type: object
+      properties:
+        parallelism: { type: integer, minimum: 1, default: 1 }
+        order: { type: string, enum: [step-first, node-first], default: step-first }
+        node_failure: { type: string, enum: [stop, continue], default: stop }
+
+    JobScript:
+      type: object
+      properties:
+        inline: { type: string }
+        interpreter: { type: string, default: /bin/sh }
+        args: { type: array, items: { type: string } }
+
+    JobRetry:
+      type: object
+      required: [attempts]
+      properties:
+        attempts: { type: integer, minimum: 1, maximum: 10 }
+        delay: { $ref: "#/components/schemas/Duration" }
+
+    JobStep:
+      type: object
+      description: Set exactly one of command and script.
+      properties:
+        id: { type: string, description: 'Stable id for ${steps.<id>.outputs.<key>}; defaults from the name.' }
+        name: { type: string }
+        command: { type: string }
+        script: { $ref: "#/components/schemas/JobScript" }
+        timeout: { $ref: "#/components/schemas/Duration" }
+        on_error: { type: string, enum: [fail, continue, retry], default: fail }
+        retry: { $ref: "#/components/schemas/JobRetry" }
+        become: { type: boolean, description: Overrides the job's become. }
+        become_user: { type: string }
+
+    JobSpec:
+      type: object
+      required: [targets, steps]
+      properties:
+        options: { type: array, items: { $ref: "#/components/schemas/JobOption" } }
+        targets: { $ref: "#/components/schemas/JobTargets" }
+        strategy: { $ref: "#/components/schemas/JobStrategy" }
+        timeout: { $ref: "#/components/schemas/Duration" }
+        concurrency: { type: string, enum: [allow, skip, queue], default: allow }
+        max_concurrent: { type: integer, minimum: 0 }
+        become: { type: boolean }
+        become_user: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/JobStep" } }
+
+    Job:
+      type: object
+      required: [id, name, description, version, spec, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        version: { type: integer }
+        spec: { $ref: "#/components/schemas/JobSpec" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    JobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Job" } }
+
+    CreateJobRequest:
+      type: object
+      required: [name, spec]
+      properties:
+        name: { type: string, example: restart-service }
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/JobSpec" }
+
+    UpdateJobRequest:
+      type: object
+      properties:
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/JobSpec" }
+
+    RunJobRequest:
+      type: object
+      properties:
+        options:
+          $ref: "#/components/schemas/StringMap"
+          description: Option values; multi-enum and node-list values are comma-separated.
+
+    AdhocRequest:
+      type: object
+      required: [inventory, command]
+      properties:
+        inventory: { type: string }
+        filter: { type: string }
+        command: { type: string }
+        parallelism: { type: integer, minimum: 1, default: 5 }
+        timeout: { $ref: "#/components/schemas/Duration" }
+        become: { type: boolean }
+
+    ExecutionStatus:
+      type: string
+      enum: [queued, dispatched, running, succeeded, failed, canceled, timed_out, lost]
+
+    Execution:
+      type: object
+      required: [id, kind, job_version, status, trigger, triggered_by, worker, error, cancel_requested, options, queued_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [job, adhoc] }
+        job: { type: string, description: Job name (absent for ad-hoc commands). }
+        job_version: { type: integer }
+        status: { $ref: "#/components/schemas/ExecutionStatus" }
+        trigger: { type: string }
+        triggered_by: { type: string }
+        worker: { type: string }
+        error: { type: string }
+        cancel_requested: { type: boolean }
+        options:
+          $ref: "#/components/schemas/StringMap"
+          description: Resolved options; secret values are shown as ****.
+        queued_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
+    ExecutionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Execution" } }
+        next_cursor: { type: string }
+
+    ExecutionNode:
+      type: object
+      required: [name, hostname, status, error]
+      properties:
+        name: { type: string }
+        hostname: { type: string }
+        status: { type: string }
+        error: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
+    StepResult:
+      type: object
+      required: [step, step_id, node, status, attempts, outputs, error]
+      properties:
+        step: { type: integer, description: Step index. }
+        step_id: { type: string }
+        node: { type: string }
+        status: { type: string }
+        exit_code: { type: integer }
+        attempts: { type: integer }
+        outputs: { $ref: "#/components/schemas/StringMap" }
+        error: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
+    ExecutionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Execution"
+        - type: object
+          required: [spec, nodes, steps]
+          properties:
+            spec: { $ref: "#/components/schemas/JobSpec" }
+            nodes: { type: array, items: { $ref: "#/components/schemas/ExecutionNode" } }
+            steps: { type: array, items: { $ref: "#/components/schemas/StepResult" } }
+
+    OutputChunk:
+      type: object
+      required: [seq, ts, step, stream, data]
+      properties:
+        seq: { type: integer, format: int64 }
+        ts: { type: string, format: date-time }
+        step: { type: integer, description: Step index, or -1 for execution-level messages. }
+        node: { type: string }
+        stream: { type: string, enum: [stdout, stderr, system] }
+        data: { type: string }
+
+    OutputPage:
+      type: object
+      required: [items, more]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OutputChunk" } }
+        more: { type: boolean }
+
+    HostKey:
+      type: object
+      required: [id, host, port, public_key, fingerprint, created_at]
+      properties:
+        id: { type: string }
+        host: { type: string }
+        port: { type: integer }
+        public_key: { type: string }
+        fingerprint: { type: string }
+        created_at: { type: string, format: date-time }
+
+    HostKeyList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/HostKey" } }

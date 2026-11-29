@@ -2,7 +2,10 @@ package opener
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/samkirsch10/command-control/internal/store"
@@ -49,5 +52,23 @@ func TestMigrationsInLockstep(t *testing.T) {
 	}
 	if !reflect.DeepEqual(sq, pg) {
 		t.Fatalf("migration files differ between dialects:\n  sqlite:   %v\n  postgres: %v", sq, pg)
+	}
+}
+
+// TestSharedAdaptersInSync checks that the adapter files shared between the
+// dialects are identical apart from the package clause and gen import.
+func TestSharedAdaptersInSync(t *testing.T) {
+	for _, name := range []string{"executions.go"} {
+		read := func(dialect string) string {
+			b, err := os.ReadFile(filepath.Join("..", dialect, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := strings.Replace(string(b), "package "+dialect+"\n", "package X\n", 1)
+			return strings.Replace(s, "internal/store/"+dialect+"/gen\"", "internal/store/X/gen\"", 1)
+		}
+		if read("sqlite") != read("postgres") {
+			t.Errorf("%s differs between sqlite and postgres; regenerate one from the other", name)
+		}
 	}
 }

@@ -1,0 +1,443 @@
+package ui
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/service"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+// The job editor (D-038) has a forms tab and a YAML tab over the same state.
+// Structural buttons ("add step", "move up", tab switches) post the whole
+// form; the server applies the change and re-renders without saving, so the
+// editor works without JavaScript.
+
+type editorData struct {
+	Crumbs      []crumb
+	New         bool
+	Tab         string // "form" or "yaml"
+	Name        string
+	Description string
+	Spec        jobs.Spec
+	YAML        string
+	Errors      []service.FieldError
+	Notice      string
+	Inventories []string
+	OptionTypes []string
+	CancelURL   string
+}
+
+func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + j }
+
+func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d editorData) {
+	pname := r.PathValue("project")
+	invs, err := u.svc.ListInventories(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	for _, inv := range invs {
+		d.Inventories = append(d.Inventories, inv.Name)
+	}
+	d.OptionTypes = jobs.OptionTypes
+	if d.Tab == "" {
+		d.Tab = "form"
+	}
+	if d.New {
+		d.CancelURL = projectURL(pname)
+		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New job"}}
+	} else {
+		d.CancelURL = jobURL(pname, d.Name)
+		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: d.Name, URL: d.CancelURL}, {Label: "Edit"}}
+	}
+	if d.Tab == "yaml" && d.YAML == "" {
+		d.YAML = u.toYAML(pname, d)
+	}
+	u.render(w, r, status, "job_editor", d)
+}
+
+func (u *UI) toYAML(project string, d editorData) string {
+	b, err := jobs.MarshalYAML(jobs.Document{
+		Metadata: jobs.Metadata{Name: d.Name, Project: project, Description: d.Description}, Spec: d.Spec,
+	})
+	if err != nil {
+		return "# could not render YAML: " + err.Error()
+	}
+	return string(b)
+}
+
+func (u *UI) newJob(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermJobEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	sp := jobs.Spec{Steps: []jobs.Step{{Name: "", Command: ""}}}
+	if invs, err := u.svc.ListInventories(r.Context(), r.PathValue("project")); err == nil && len(invs) == 1 {
+		sp.Targets.Inventory = invs[0].Name
+	}
+	sp.Normalize()
+	sp.Steps[0].ID = ""
+	u.editorPage(w, r, http.StatusOK, editorData{New: true, Spec: sp, Tab: r.URL.Query().Get("tab")})
+}
+
+func (u *UI) editJob(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermJobEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	j, err := u.svc.GetJob(r.Context(), r.PathValue("project"), r.PathValue("job"))
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.editorPage(w, r, http.StatusOK, editorData{Name: j.Name, Description: j.Description, Spec: j.Spec, Tab: r.URL.Query().Get("tab")})
+}
+
+// saveJob handles every editor submission: structural ops, tab switches,
+// validation and saving.
+func (u *UI) saveJob(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname := r.PathValue("project")
+	isNew := r.PathValue("job") == ""
+	d := editorData{New: isNew, Tab: r.PostForm.Get("tab")}
+	op := r.PostForm.Get("op")
+
+	// Read the current state from whichever tab was showing.
+	if d.Tab == "yaml" {
+		d.YAML = r.PostForm.Get("yaml")
+		doc, err := jobs.ParseYAML([]byte(d.YAML))
+		if err != nil {
+			d.Errors = []service.FieldError{{Field: "yaml", Message: err.Error()}}
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+		d.Name, d.Description, d.Spec = doc.Metadata.Name, doc.Metadata.Description, doc.Spec
+		if !isNew && d.Name != r.PathValue("job") {
+			d.Errors = []service.FieldError{{Field: "yaml", Message: fmt.Sprintf("metadata.name can't be changed (it is %s)", r.PathValue("job"))}}
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+		if doc.Metadata.Project != "" && doc.Metadata.Project != pname {
+			d.Errors = []service.FieldError{{Field: "yaml", Message: "metadata.project must be " + pname}}
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+	} else {
+		var errs []service.FieldError
+		d.Name, d.Description, d.Spec, errs = readEditorForm(r)
+		if !isNew {
+			d.Name = r.PathValue("job")
+		}
+		if len(errs) > 0 && (op == "save" || op == "validate" || op == "tab-yaml") {
+			d.Errors = errs
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+	}
+
+	switch {
+	case op == "tab-yaml":
+		d.Tab, d.YAML = "yaml", ""
+	case op == "tab-form":
+		d.Tab, d.YAML = "form", ""
+	case op == "add-option":
+		d.Spec.Options = append(d.Spec.Options, jobs.Option{Type: jobs.OptionString})
+	case op == "add-step":
+		d.Spec.Steps = append(d.Spec.Steps, jobs.Step{})
+	case strings.HasPrefix(op, "remove-option-"):
+		if i, ok := index(op, "remove-option-", len(d.Spec.Options)); ok {
+			d.Spec.Options = slices.Delete(d.Spec.Options, i, i+1)
+		}
+	case strings.HasPrefix(op, "remove-step-"):
+		if i, ok := index(op, "remove-step-", len(d.Spec.Steps)); ok {
+			d.Spec.Steps = slices.Delete(d.Spec.Steps, i, i+1)
+		}
+	case strings.HasPrefix(op, "up-step-"):
+		if i, ok := index(op, "up-step-", len(d.Spec.Steps)); ok && i > 0 {
+			d.Spec.Steps[i-1], d.Spec.Steps[i] = d.Spec.Steps[i], d.Spec.Steps[i-1]
+		}
+	case strings.HasPrefix(op, "down-step-"):
+		if i, ok := index(op, "down-step-", len(d.Spec.Steps)); ok && i < len(d.Spec.Steps)-1 {
+			d.Spec.Steps[i+1], d.Spec.Steps[i] = d.Spec.Steps[i], d.Spec.Steps[i+1]
+		}
+	case op == "validate":
+		p, _, err := u.svc.ProjectAccess(r.Context(), pname)
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		sp := d.Spec
+		if err := u.svc.ValidateJobSpec(r.Context(), p, &sp); err != nil {
+			if d.Errors = formErrors(err); d.Errors == nil {
+				u.fail(w, r, err)
+				return
+			}
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+		d.Notice = "The job is valid."
+	case op == "save":
+		var j service.JobView
+		var err error
+		if isNew {
+			j, err = u.svc.CreateJob(r.Context(), pname, service.JobInput{Name: d.Name, Description: d.Description, Spec: d.Spec})
+		} else {
+			j, err = u.svc.UpdateJob(r.Context(), pname, d.Name, service.JobUpdate{Description: &d.Description, Spec: &d.Spec})
+		}
+		if err == nil {
+			http.Redirect(w, r, jobURL(pname, j.Name), http.StatusSeeOther)
+			return
+		}
+		if d.Errors = formErrors(err); d.Errors == nil {
+			u.fail(w, r, err)
+			return
+		}
+		if d.Tab == "yaml" {
+			d.YAML = r.PostForm.Get("yaml") // keep the user's text, not a re-render
+		}
+		u.editorPage(w, r, http.StatusBadRequest, d)
+		return
+	}
+	u.editorPage(w, r, http.StatusOK, d)
+}
+
+func index(op, prefix string, n int) (int, bool) {
+	i, err := strconv.Atoi(strings.TrimPrefix(op, prefix))
+	return i, err == nil && i >= 0 && i < n
+}
+
+// readEditorForm parses the forms tab. Field errors use spec paths, so they
+// display next to the same inputs as service validation errors.
+func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []service.FieldError) {
+	f := r.PostForm
+	get := func(k string) string { return strings.TrimSpace(f.Get(k)) }
+	fail := func(path, msg string) { errs = append(errs, service.FieldError{Field: path, Message: msg}) }
+	dur := func(path, v string) jobs.Duration {
+		var d jobs.Duration
+		if err := d.UnmarshalText([]byte(v)); err != nil {
+			fail(path, err.Error())
+		}
+		return d
+	}
+	num := func(path, v string) int {
+		if v == "" {
+			return 0
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			fail(path, "must be a whole number")
+		}
+		return n
+	}
+	count := func(k string) int { n, _ := strconv.Atoi(f.Get(k)); return min(max(n, 0), 200) }
+
+	name, desc = get("name"), get("description")
+	for i := range count("options_count") {
+		pre := fmt.Sprintf("opt.%d.", i)
+		o := jobs.Option{
+			Name: get(pre + "name"), Type: get(pre + "type"), Description: get(pre + "description"),
+			Required: f.Get(pre+"required") != "", Default: f.Get(pre + "default"), Pattern: get(pre + "pattern"),
+		}
+		for _, c := range strings.Split(get(pre+"choices"), ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				o.Choices = append(o.Choices, c)
+			}
+		}
+		sp.Options = append(sp.Options, o)
+	}
+	sp.Targets = jobs.Targets{Inventory: get("inventory"), Filter: get("filter")}
+	sp.Strategy = jobs.Strategy{
+		Parallelism: num("spec.strategy.parallelism", get("parallelism")),
+		Order:       get("order"), NodeFailure: get("node_failure"),
+	}
+	sp.Timeout = dur("spec.timeout", get("timeout"))
+	sp.Concurrency = get("concurrency")
+	sp.MaxConcurrent = num("spec.max_concurrent", get("max_concurrent"))
+	sp.Become, sp.BecomeUser = f.Get("become") != "", get("become_user")
+
+	for i := range count("steps_count") {
+		pre := fmt.Sprintf("step.%d.", i)
+		path := fmt.Sprintf("spec.steps[%d]", i)
+		st := jobs.Step{ID: get(pre + "id"), Name: get(pre + "name"), OnError: get(pre + "on_error"), BecomeUser: get(pre + "become_user")}
+		if get(pre+"kind") == "script" {
+			st.Script = &jobs.Script{Inline: f.Get(pre + "script"), Interpreter: get(pre + "interpreter")}
+			for _, a := range strings.Split(f.Get(pre+"args"), "\n") {
+				if a = strings.TrimRight(a, "\r"); strings.TrimSpace(a) != "" {
+					st.Script.Args = append(st.Script.Args, a)
+				}
+			}
+		} else {
+			st.Command = strings.TrimRight(strings.ReplaceAll(f.Get(pre+"command"), "\r\n", "\n"), "\n ")
+		}
+		st.Timeout = dur(path+".timeout", get(pre+"timeout"))
+		if st.OnError == jobs.OnErrorRetry {
+			st.Retry = &jobs.Retry{Attempts: num(path+".retry.attempts", get(pre+"retry_attempts")), Delay: dur(path+".retry.delay", get(pre+"retry_delay"))}
+		}
+		switch get(pre + "become") {
+		case "yes":
+			st.Become = ptr(true)
+		case "no":
+			st.Become = ptr(false)
+		}
+		sp.Steps = append(sp.Steps, st)
+	}
+	return name, desc, sp, errs
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// --- job page and run form
+
+type jobData struct {
+	Project    string
+	Crumbs     []crumb
+	Job        service.JobView
+	Access     service.Access
+	CanRun     bool
+	CanEdit    bool
+	Executions []store.Execution
+	YAML       string
+}
+
+func (u *UI) jobPage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	pname, jname := r.PathValue("project"), r.PathValue("job")
+	_, access, err := u.svc.ProjectAccess(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	j, err := u.svc.GetJob(r.Context(), pname, jname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	execs, _, err := u.svc.ListExecutions(r.Context(), pname, service.ExecutionFilter{Job: jname, Limit: 20})
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.render(w, r, http.StatusOK, "job", jobData{
+		Project: pname,
+		Crumbs:  []crumb{{Label: pname, URL: projectURL(pname)}, {Label: jname}},
+		Job:     j, Access: access, CanRun: access.Can(auth.PermExecutionRun), CanEdit: access.Can(auth.PermJobEdit),
+		Executions: execs, YAML: u.toYAML(pname, editorData{Name: j.Name, Description: j.Description, Spec: j.Spec}),
+	})
+}
+
+type runOption struct {
+	jobs.Option
+	Value  string
+	Values []string // selected values for multi-valued options
+	Nodes  []string // node-list choices
+}
+
+type runData struct {
+	Project string
+	Crumbs  []crumb
+	Job     service.JobView
+	Options []runOption
+	Errors  []service.FieldError
+}
+
+func (u *UI) runForm(w http.ResponseWriter, r *http.Request, status int, values map[string][]string, errs []service.FieldError) {
+	pname, jname := r.PathValue("project"), r.PathValue("job")
+	p, _, err := u.svc.ProjectAccess(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	j, err := u.svc.GetJob(r.Context(), pname, jname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d := runData{Project: pname, Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: jname, URL: jobURL(pname, jname)}, {Label: "Run"}}, Job: j, Errors: errs}
+	for _, o := range j.Spec.Options {
+		ro := runOption{Option: o, Values: values[o.Name]}
+		if o.Type == jobs.OptionSecret {
+			ro.Values = nil // secret values are never put back into the form
+		} else if v := values[o.Name]; len(v) > 0 {
+			ro.Value = v[0]
+		} else {
+			ro.Value = o.Default
+			if o.Default != "" {
+				ro.Values = strings.Split(o.Default, ",")
+			}
+		}
+		if o.Type == jobs.OptionNodeList {
+			nodes, err := u.svc.TargetNodes(r.Context(), p, j.Spec.Targets)
+			if err != nil {
+				u.fail(w, r, err)
+				return
+			}
+			for _, n := range nodes {
+				ro.Nodes = append(ro.Nodes, n.Name)
+			}
+		}
+		d.Options = append(d.Options, ro)
+	}
+	u.render(w, r, status, "job_run", d)
+}
+
+func (u *UI) runJobPage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermExecutionRun); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	// Re-run: prefill from a previous execution (secret values are never prefilled).
+	values := map[string][]string{}
+	if from := r.URL.Query().Get("from"); from != "" {
+		if ex, err := u.svc.GetExecution(r.Context(), r.PathValue("project"), from); err == nil {
+			for k, v := range ex.Options {
+				if v != "****" && v != "" {
+					values[k] = strings.Split(v, ",")
+				}
+			}
+		}
+	}
+	u.runForm(w, r, http.StatusOK, values, nil)
+}
+
+func (u *UI) runJob(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname, jname := r.PathValue("project"), r.PathValue("job")
+	values := map[string][]string{}
+	for k, v := range r.PostForm {
+		if name, ok := strings.CutPrefix(k, "opt."); ok {
+			values[name] = v
+		}
+	}
+	ex, err := u.svc.RunJob(r.Context(), pname, jname, service.RunInput{Options: values})
+	if err == nil {
+		http.Redirect(w, r, executionURL(pname, ex.ID), http.StatusSeeOther)
+		return
+	}
+	errs := formErrors(err)
+	if errs == nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.runForm(w, r, http.StatusBadRequest, values, errs)
+}

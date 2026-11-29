@@ -11,6 +11,42 @@
 
 <section class="section">
   <div class="section-head">
+    <h2>Jobs</h2>
+    <div class="head-actions">
+      {{if .Data.CanAdhoc}}<a class="button secondary" href="/projects/{{.Data.Project.Name}}/run-command">Run command</a>{{end}}
+      {{if .Data.CanEditJobs}}<a class="button" href="/projects/{{.Data.Project.Name}}/jobs/new">New job</a>{{end}}
+    </div>
+  </div>
+  {{if .Data.Jobs}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Targets</th><th>Steps</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    {{range .Data.Jobs}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$.Data.Project.Name}}/jobs/{{.Name}}">{{.Name}}</a></td>
+        <td class="small"><span class="mono">{{.Spec.Targets.Inventory}}</span>{{with .Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</td>
+        <td>{{len .Spec.Steps}}</td>
+        <td>{{.Description}}</td>
+        <td class="actions">{{if $.Data.CanRun}}<a href="/projects/{{$.Data.Project.Name}}/jobs/{{.Name}}/run">Run</a>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No jobs yet.</p>
+  {{end}}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Recent executions</h2>
+    <a href="/projects/{{.Data.Project.Name}}/executions">All executions</a>
+  </div>
+  {{template "executions-table" (dict "Project" .Data.Project.Name "Executions" .Data.Executions)}}
+</section>
+
+<section class="section">
+  <div class="section-head">
     <h2>Inventories</h2>
     {{if .Data.CanEditInventory}}<a class="button" href="/projects/{{.Data.Project.Name}}/inventories/new">New inventory</a>{{end}}
   </div>
@@ -55,6 +91,28 @@
   </table>
   {{else}}
   <p class="empty muted">No credentials yet.</p>
+  {{end}}
+</section>
+
+<section class="section" id="host-keys">
+  <h2>Trusted host keys</h2>
+  {{if .Data.HostKeys}}
+  <table class="table">
+    <thead><tr><th>Host</th><th>Fingerprint</th><th>Learned</th>{{if .Data.CanForgetKeys}}<th></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Data.HostKeys}}
+      <tr>
+        <td class="mono">{{.Host}}:{{.Port}}</td>
+        <td class="mono small">{{.Fingerprint}}</td>
+        <td class="small">{{ts .CreatedAt}}</td>
+        {{if $.Data.CanForgetKeys}}<td class="actions"><form method="post" action="/projects/{{$.Data.Project.Name}}/host-keys/{{.ID}}/forget"><button type="submit" class="link-button danger-text" title="Trust the host's current key on the next connection">Forget</button></form></td>{{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="muted small">Keys are learned on first connection (trust on first use). If a host was rebuilt, forget its old key.</p>
+  {{else}}
+  <p class="empty muted">No host keys learned yet.</p>
   {{end}}
 </section>
 

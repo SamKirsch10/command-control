@@ -1,0 +1,52 @@
+{{define "title"}}Run command · {{.Data.Project}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>Run a command</h1>
+<p class="muted">Runs once on every matching node, using each node's credential. It is recorded like any other execution.</p>
+{{template "form-errors" $d.Errors}}
+<form method="post" class="form">
+  <div class="grid-2">
+    <div>
+      <label for="inventory">Inventory</label>
+      <select id="inventory" name="inventory" hx-get="/projects/{{$d.Project}}/run-command/preview" hx-trigger="change" hx-include="#filter, #inventory" hx-target="#node-results" hx-swap="outerHTML">
+        <option value="">Choose…</option>
+        {{range $d.Inventories}}<option value="{{.}}" {{if eq . $d.Form.Inventory}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      {{template "field-error" (fieldError $d.Errors "inventory")}}
+    </div>
+    <div>
+      <label for="filter">Node filter</label>
+      <input id="filter" name="filter" value="{{$d.Form.Filter}}" class="mono" spellcheck="false" placeholder="empty: all nodes" autocomplete="off"
+             hx-get="/projects/{{$d.Project}}/run-command/preview" hx-trigger="input changed delay:250ms" hx-include="#filter, #inventory" hx-target="#node-results" hx-swap="outerHTML">
+      {{template "field-error" (fieldError $d.Errors "filter")}}
+    </div>
+  </div>
+  <div id="node-results" class="small muted">Choose an inventory to see the matching nodes.</div>
+
+  <label for="command">Command</label>
+  <textarea id="command" name="command" rows="3" class="mono" required spellcheck="false" placeholder="uptime">{{$d.Form.Command}}</textarea>
+  <p class="muted small">Runs with <code>sh</code>. You can use <code>${node.name}</code>, <code>${node.hostname}</code> and <code>${node.attr.key}</code>.</p>
+  {{template "field-error" (fieldError $d.Errors "command")}}
+
+  <div class="grid-3">
+    <div>
+      <label for="parallelism">Parallel nodes</label>
+      <input id="parallelism" name="parallelism" value="{{$d.Form.Parallelism}}" inputmode="numeric">
+      {{template "field-error" (fieldError $d.Errors "parallelism")}}
+    </div>
+    <div>
+      <label for="timeout">Timeout</label>
+      <input id="timeout" name="timeout" value="{{$d.Form.Timeout}}" placeholder="none">
+      {{template "field-error" (fieldError $d.Errors "timeout")}}
+    </div>
+    <div>
+      <label class="check pad-top"><input type="checkbox" name="become" {{if $d.Form.Become}}checked{{end}}> Become (sudo)</label>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="primary inline">Run</button>
+    <a href="/projects/{{$d.Project}}">Cancel</a>
+  </div>
+</form>
+{{end}}

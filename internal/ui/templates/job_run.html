@@ -1,0 +1,48 @@
+{{define "title"}}Run {{.Data.Job.Name}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>Run <span class="mono">{{$d.Job.Name}}</span></h1>
+<p class="muted">On <span class="mono">{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} matching <code>{{.}}</code>{{end}}.</p>
+{{template "form-errors" $d.Errors}}
+<form method="post" class="form">
+  {{range $d.Options}}
+  {{$id := printf "opt-%s" .Name}}
+  {{$field := printf "options.%s" .Name}}
+  <label for="{{$id}}">{{.Name}}{{if .Required}} <span class="muted">(required)</span>{{end}}</label>
+  {{if eq .Type "enum"}}
+    {{$v := .Value}}
+    <select id="{{$id}}" name="opt.{{.Name}}">
+      {{if not .Required}}<option value="">-</option>{{end}}
+      {{range .Choices}}<option value="{{.}}" {{if eq . $v}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  {{else if eq .Type "multi-enum"}}
+    {{$sel := .Values}}{{$name := .Name}}
+    <div class="checks">{{range .Choices}}<label class="check"><input type="checkbox" name="opt.{{$name}}" value="{{.}}" {{if has $sel .}}checked{{end}}> {{.}}</label>{{end}}</div>
+  {{else if eq .Type "node-list"}}
+    {{$sel := .Values}}{{$name := .Name}}
+    <div class="checks">{{range .Nodes}}<label class="check"><input type="checkbox" name="opt.{{$name}}" value="{{.}}" {{if has $sel .}}checked{{end}}> <span class="mono">{{.}}</span></label>{{else}}<p class="muted small">No target nodes match.</p>{{end}}</div>
+    <p class="muted small">Leave all unchecked to run on every target node.</p>
+  {{else if eq .Type "bool"}}
+    {{$v := .Value}}
+    <select id="{{$id}}" name="opt.{{.Name}}">
+      {{if not .Required}}<option value="" {{if eq $v ""}}selected{{end}}>-</option>{{end}}
+      <option value="true" {{if eq $v "true"}}selected{{end}}>true</option>
+      <option value="false" {{if eq $v "false"}}selected{{end}}>false</option>
+    </select>
+  {{else if eq .Type "secret"}}
+    <input id="{{$id}}" name="opt.{{.Name}}" type="password" autocomplete="off">
+  {{else}}
+    <input id="{{$id}}" name="opt.{{.Name}}" value="{{.Value}}" {{if eq .Type "int"}}inputmode="numeric"{{end}}>
+  {{end}}
+  {{with .Description}}<p class="muted small">{{.}}</p>{{end}}
+  {{template "field-error" (fieldError $d.Errors $field)}}
+  {{else}}
+  <p class="muted">This job has no options.</p>
+  {{end}}
+  <div class="form-actions">
+    <button type="submit" class="primary inline">Run job</button>
+    <a href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}">Cancel</a>
+  </div>
+</form>
+{{end}}

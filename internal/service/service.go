@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -18,6 +19,11 @@ type Service struct {
 	store   store.Store
 	keyring *secrets.Keyring
 	logger  *slog.Logger
+
+	// Set by UseExecution.
+	dispatcher Dispatcher
+	logs       logstore.Store
+	hub        *logstore.Hub
 }
 
 // New creates a Service. keyring encrypts credential secrets.

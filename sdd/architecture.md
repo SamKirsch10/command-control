@@ -96,13 +96,19 @@ internal/executor/ansible/
 internal/gitsync/
 internal/inventory/
 internal/secrets/         builtin + provider interface
-internal/logstore/        db | fs | s3
+internal/logstore/        fs today (db, s3 later) plus the live output hub
 internal/store/           Store/Queries interfaces, domain types, goose Migrator (D-019)
 internal/store/sqlite/    SQLite impl: migrations/, queries/, gen/ (sqlc)
 internal/store/postgres/  Postgres impl: migrations/, queries/, gen/ (sqlc)
 internal/store/opener/    picks the backend from the DSN (kept separate to avoid an import cycle)
 internal/store/storetest/ conformance suite run against both backends
-internal/template/        ${...} substitution engine (D-017)
+internal/subst/           ${...} substitution with context-aware shell quoting (D-017, D-071)
+internal/jobs/            job spec, YAML envelope, defaults, validation
+internal/engine/          server side of execution: claims, plans, reporter, cancel, recovery
+internal/workerapi/       server <-> worker contract (in-process now, gRPC in milestone 5)
+internal/executor/        Executor/Conn interface; ssh/ implementation and ssh/sshtest test server
+internal/inventory/       effective node settings; filter/ node filter language
+tools/vendorassets/       downloads and verifies vendored browser assets (D-070)
 internal/auth/            local, tokens, OIDC, RBAC
 internal/audit/
 proto/                    worker protocol .proto files

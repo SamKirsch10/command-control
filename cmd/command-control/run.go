@@ -35,6 +35,7 @@ func newServerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			defer srv.Close()
 			return srv.Run(cmd.Context())
 		},
 	}
@@ -62,11 +63,18 @@ func newStandaloneCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			defer srv.Close() // after the worker has drained (g.Wait below)
+			// The embedded worker restarts with the process: whatever it
+			// was running when the process stopped is lost (EXE-3).
+			const workerName = "standalone"
+			if err := srv.Engine().Recover(cmd.Context(), workerName); err != nil {
+				return err
+			}
 			w, err := worker.New(config.Worker{
-				Name:     "standalone",
+				Name:     workerName,
 				DataDir:  filepath.Join(res.Config.DataDir, "worker"),
-				Capacity: config.DefaultWorker().Capacity,
-			}, logger.With("component", "worker"))
+				Capacity: config.DefaultWorker().Capacity, DrainTimeout: config.DefaultWorker().DrainTimeout,
+			}, logger.With("component", "worker"), srv.Engine().Gateway(workerName))
 			if err != nil {
 				return err
 			}
@@ -94,7 +102,7 @@ func newWorkerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w, err := worker.New(res.Config, logger)
+			w, err := worker.New(res.Config, logger, nil) // remote workers connect in milestone 5
 			if err != nil {
 				return err
 			}

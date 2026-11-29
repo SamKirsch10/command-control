@@ -1,0 +1,562 @@
+// Package jobs defines job specifications (sdd/jobs.md): their YAML and JSON
+// form (D-045), defaults, and structural validation. Checks that need the
+// database (does the inventory exist?) live in internal/service.
+package jobs
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/samkirsch10/command-control/internal/inventory/filter"
+	"github.com/samkirsch10/command-control/internal/subst"
+)
+
+// Option types (D-047).
+const (
+	OptionString    = "string"
+	OptionInt       = "int"
+	OptionBool      = "bool"
+	OptionEnum      = "enum"
+	OptionMultiEnum = "multi-enum"
+	OptionSecret    = "secret"
+	OptionNodeList  = "node-list"
+)
+
+// OptionTypes lists the option types in display order.
+var OptionTypes = []string{OptionString, OptionInt, OptionBool, OptionEnum, OptionMultiEnum, OptionSecret, OptionNodeList}
+
+// Strategy values (D-042, D-043) and policies.
+const (
+	OrderStepFirst = "step-first"
+	OrderNodeFirst = "node-first"
+
+	NodeFailureStop     = "stop"
+	NodeFailureContinue = "continue"
+
+	OnErrorFail     = "fail"
+	OnErrorContinue = "continue"
+	OnErrorRetry    = "retry"
+
+	ConcurrencyAllow = "allow"
+	ConcurrencySkip  = "skip"
+	ConcurrencyQueue = "queue"
+)
+
+// Spec is a job definition's spec.
+type Spec struct {
+	Options     []Option `json:"options,omitempty" yaml:"options,omitempty"`
+	Targets     Targets  `json:"targets" yaml:"targets"`
+	Strategy    Strategy `json:"strategy" yaml:"strategy"`
+	Timeout     Duration `json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	Concurrency string   `json:"concurrency,omitempty" yaml:"concurrency,omitempty"`
+	// MaxConcurrent limits running executions of this job (0: no limit, D-033).
+	MaxConcurrent int `json:"max_concurrent,omitempty" yaml:"max_concurrent,omitempty"`
+	// Become and BecomeUser are defaults for every step (D-048).
+	Become     bool   `json:"become,omitempty" yaml:"become,omitempty"`
+	BecomeUser string `json:"become_user,omitempty" yaml:"become_user,omitempty"`
+	Steps      []Step `json:"steps" yaml:"steps"`
+}
+
+// Option is a typed job input.
+type Option struct {
+	Name        string   `json:"name" yaml:"name"`
+	Type        string   `json:"type,omitempty" yaml:"type,omitempty"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Required    bool     `json:"required,omitempty" yaml:"required,omitempty"`
+	Default     string   `json:"default,omitempty" yaml:"default,omitempty"`
+	Choices     []string `json:"choices,omitempty" yaml:"choices,omitempty"`
+	Pattern     string   `json:"pattern,omitempty" yaml:"pattern,omitempty"`
+}
+
+// Targets selects the nodes a job runs on.
+type Targets struct {
+	Inventory string `json:"inventory" yaml:"inventory"`
+	Filter    string `json:"filter,omitempty" yaml:"filter,omitempty"`
+}
+
+// Strategy controls how steps run across nodes.
+type Strategy struct {
+	Parallelism int    `json:"parallelism,omitempty" yaml:"parallelism,omitempty"`
+	Order       string `json:"order,omitempty" yaml:"order,omitempty"`
+	NodeFailure string `json:"node_failure,omitempty" yaml:"node_failure,omitempty"`
+}
+
+// Step is one unit of work. Exactly one of Command and Script is set.
+type Step struct {
+	ID         string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Name       string   `json:"name,omitempty" yaml:"name,omitempty"`
+	Command    string   `json:"command,omitempty" yaml:"command,omitempty"`
+	Script     *Script  `json:"script,omitempty" yaml:"script,omitempty"`
+	Timeout    Duration `json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	OnError    string   `json:"on_error,omitempty" yaml:"on_error,omitempty"`
+	Retry      *Retry   `json:"retry,omitempty" yaml:"retry,omitempty"`
+	Become     *bool    `json:"become,omitempty" yaml:"become,omitempty"`
+	BecomeUser string   `json:"become_user,omitempty" yaml:"become_user,omitempty"`
+	// Ansible is accepted by the parser only to give a clear error until
+	// Ansible steps exist (milestone 6).
+	Ansible any `json:"ansible,omitempty" yaml:"ansible,omitempty"`
+}
+
+// Script is an inline script uploaded to each node.
+type Script struct {
+	Inline      string   `json:"inline,omitempty" yaml:"inline,omitempty"`
+	Path        string   `json:"path,omitempty" yaml:"path,omitempty"`
+	Interpreter string   `json:"interpreter,omitempty" yaml:"interpreter,omitempty"`
+	Args        []string `json:"args,omitempty" yaml:"args,omitempty"`
+}
+
+// Retry configures on_error: retry.
+type Retry struct {
+	Attempts int      `json:"attempts" yaml:"attempts"`
+	Delay    Duration `json:"delay,omitempty" yaml:"delay,omitempty"`
+}
+
+// Kind reports "command" or "script".
+func (s Step) Kind() string {
+	if s.Script != nil {
+		return "script"
+	}
+	return "command"
+}
+
+// Label is the step's name, or its ID.
+func (s Step) Label() string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return s.ID
+}
+
+// BecomeFor returns whether and as whom the step escalates privileges.
+func (sp Spec) BecomeFor(st Step) (bool, string) {
+	become, user := sp.Become, sp.BecomeUser
+	if st.Become != nil {
+		become = *st.Become
+	}
+	if st.BecomeUser != "" {
+		user = st.BecomeUser
+	}
+	if user == "" {
+		user = "root"
+	}
+	return become, user
+}
+
+// Duration is a time.Duration written as "30s", "5m", "1h30m".
+type Duration time.Duration
+
+func (d Duration) String() string {
+	if d == 0 {
+		return ""
+	}
+	return time.Duration(d).String()
+}
+
+func (d Duration) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
+
+func (d *Duration) UnmarshalText(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	if s == "" || s == "0" {
+		*d = 0
+		return nil
+	}
+	v, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("invalid duration %q (use e.g. 30s, 5m, 1h)", s)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+func (d Duration) IsZero() bool { return d == 0 }
+
+// Normalize fills in defaults so stored specs are explicit.
+func (sp *Spec) Normalize() {
+	if sp.Strategy.Parallelism == 0 {
+		sp.Strategy.Parallelism = 1
+	}
+	if sp.Strategy.Order == "" {
+		sp.Strategy.Order = OrderStepFirst
+	}
+	if sp.Strategy.NodeFailure == "" {
+		sp.Strategy.NodeFailure = NodeFailureStop
+	}
+	if sp.Concurrency == "" {
+		sp.Concurrency = ConcurrencyAllow
+	}
+	for i := range sp.Options {
+		if sp.Options[i].Type == "" {
+			sp.Options[i].Type = OptionString
+		}
+	}
+	used := map[string]bool{}
+	for i := range sp.Steps {
+		st := &sp.Steps[i]
+		if st.ID == "" {
+			st.ID = uniqueID(slug(st.Name), i, used)
+		}
+		used[st.ID] = true
+		if st.OnError == "" {
+			st.OnError = OnErrorFail
+		}
+		if st.Script != nil && st.Script.Interpreter == "" {
+			st.Script.Interpreter = "/bin/sh"
+		}
+	}
+}
+
+func uniqueID(base string, i int, used map[string]bool) string {
+	if base == "" {
+		base = fmt.Sprintf("step-%d", i+1)
+	}
+	id := base
+	for n := 2; used[id]; n++ {
+		id = fmt.Sprintf("%s-%d", base, n)
+	}
+	return id
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+func slug(s string) string {
+	s = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(s), "-"), "-")
+	if len(s) > 64 {
+		s = strings.TrimRight(s[:64], "-")
+	}
+	return s
+}
+
+// Problem is one validation error at a path such as "spec.steps[1].command".
+type Problem struct {
+	Path    string
+	Message string
+}
+
+type problems []Problem
+
+func (p *problems) add(path, format string, args ...any) {
+	*p = append(*p, Problem{Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+var (
+	optionNameRe = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,63}$`)
+	stepIDRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+)
+
+const (
+	maxSteps    = 100
+	maxOptions  = 50
+	maxTimeout  = 7 * 24 * time.Hour
+	maxParallel = 1000
+)
+
+// Validate checks a normalized spec. Template references are checked
+// against the declared options and earlier steps.
+func Validate(sp Spec) []Problem {
+	var p problems
+	names := map[string]bool{}
+	nodeLists := 0
+	if len(sp.Options) > maxOptions {
+		p.add("spec.options", "at most %d options", maxOptions)
+	}
+	for i, o := range sp.Options {
+		path := fmt.Sprintf("spec.options[%d]", i)
+		switch {
+		case !optionNameRe.MatchString(o.Name):
+			p.add(path+".name", "must be lowercase letters, digits and _, not starting with a digit")
+		case names[o.Name]:
+			p.add(path+".name", "duplicate option %q", o.Name)
+		}
+		names[o.Name] = true
+		if !slices.Contains(OptionTypes, o.Type) {
+			p.add(path+".type", "must be one of %s", strings.Join(OptionTypes, ", "))
+		}
+		if (o.Type == OptionEnum || o.Type == OptionMultiEnum) && len(o.Choices) == 0 {
+			p.add(path+".choices", "required for %s options", o.Type)
+		}
+		if len(o.Choices) > 0 && o.Type != OptionEnum && o.Type != OptionMultiEnum {
+			p.add(path+".choices", "only enum and multi-enum options have choices")
+		}
+		if o.Pattern != "" {
+			if o.Type != OptionString && o.Type != OptionSecret {
+				p.add(path+".pattern", "only string and secret options have a pattern")
+			} else if _, err := regexp.Compile(o.Pattern); err != nil {
+				p.add(path+".pattern", "invalid regular expression: %v", err)
+			}
+		}
+		if o.Type == OptionSecret && o.Default != "" {
+			p.add(path+".default", "secret options can't have a default")
+		}
+		if o.Type == OptionNodeList {
+			nodeLists++
+			if o.Default != "" {
+				p.add(path+".default", "node-list options can't have a default")
+			}
+		}
+		if o.Default != "" && o.Type != OptionSecret && o.Type != OptionNodeList {
+			if _, err := o.Coerce([]string{o.Default}); err != nil {
+				p.add(path+".default", "%v", err)
+			}
+		}
+	}
+	if nodeLists > 1 {
+		p.add("spec.options", "at most one node-list option")
+	}
+
+	if strings.TrimSpace(sp.Targets.Inventory) == "" {
+		p.add("spec.targets.inventory", "required")
+	}
+	if _, err := filter.Parse(sp.Targets.Filter); err != nil {
+		p.add("spec.targets.filter", "%v", err)
+	}
+
+	st := sp.Strategy
+	if st.Parallelism < 1 || st.Parallelism > maxParallel {
+		p.add("spec.strategy.parallelism", "must be between 1 and %d", maxParallel)
+	}
+	if st.Order != OrderStepFirst && st.Order != OrderNodeFirst {
+		p.add("spec.strategy.order", "must be step-first or node-first")
+	}
+	if st.NodeFailure != NodeFailureStop && st.NodeFailure != NodeFailureContinue {
+		p.add("spec.strategy.node_failure", "must be stop or continue")
+	}
+	if !slices.Contains([]string{ConcurrencyAllow, ConcurrencySkip, ConcurrencyQueue}, sp.Concurrency) {
+		p.add("spec.concurrency", "must be allow, skip or queue")
+	}
+	if sp.MaxConcurrent < 0 {
+		p.add("spec.max_concurrent", "must not be negative")
+	}
+	checkTimeout(&p, "spec.timeout", sp.Timeout)
+	if sp.BecomeUser != "" && !userRe.MatchString(sp.BecomeUser) {
+		p.add("spec.become_user", "is not a valid user name")
+	}
+
+	if len(sp.Steps) == 0 {
+		p.add("spec.steps", "a job needs at least one step")
+	}
+	if len(sp.Steps) > maxSteps {
+		p.add("spec.steps", "at most %d steps", maxSteps)
+	}
+	seen := map[string]bool{}
+	for i, s := range sp.Steps {
+		path := fmt.Sprintf("spec.steps[%d]", i)
+		switch {
+		case !stepIDRe.MatchString(s.ID):
+			p.add(path+".id", "must be 1-64 lowercase letters, digits, '_' or '-'")
+		case seen[s.ID]:
+			p.add(path+".id", "duplicate step id %q", s.ID)
+		}
+		if s.Ansible != nil {
+			p.add(path+".ansible", "Ansible steps aren't available yet")
+		}
+		switch {
+		case s.Ansible != nil:
+		case s.Command == "" && s.Script == nil:
+			p.add(path, "set command or script")
+		case s.Command != "" && s.Script != nil:
+			p.add(path, "set only one of command and script")
+		case s.Script != nil && s.Script.Path != "":
+			p.add(path+".script.path", "scripts from repositories need Git sync, which isn't available yet; use inline")
+		case s.Script != nil && strings.TrimSpace(s.Script.Inline) == "":
+			p.add(path+".script.inline", "required")
+		}
+		if s.Script != nil && strings.ContainsAny(s.Script.Interpreter, "\n'\"") {
+			p.add(path+".script.interpreter", "must be a plain command such as /bin/bash or /usr/bin/env python3")
+		}
+		checkTimeout(&p, path+".timeout", s.Timeout)
+		switch s.OnError {
+		case OnErrorFail, OnErrorContinue:
+			if s.Retry != nil {
+				p.add(path+".retry", "only used with on_error: retry")
+			}
+		case OnErrorRetry:
+			if s.Retry == nil || s.Retry.Attempts < 1 || s.Retry.Attempts > 10 {
+				p.add(path+".retry.attempts", "must be between 1 and 10")
+			} else {
+				checkTimeout(&p, path+".retry.delay", s.Retry.Delay)
+			}
+		default:
+			p.add(path+".on_error", "must be fail, continue or retry")
+		}
+		if s.BecomeUser != "" && !userRe.MatchString(s.BecomeUser) {
+			p.add(path+".become_user", "is not a valid user name")
+		}
+		texts := map[string]string{path + ".command": s.Command}
+		if s.Script != nil {
+			for j, a := range s.Script.Args {
+				texts[fmt.Sprintf("%s.script.args[%d]", path, j)] = a
+			}
+		}
+		for field, text := range texts {
+			checkRefs(&p, field, text, names, seen)
+		}
+		seen[s.ID] = true
+	}
+	slices.SortStableFunc(p, func(a, b Problem) int { return strings.Compare(a.Path, b.Path) })
+	return p
+}
+
+var userRe = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._@-]{0,63}$`)
+
+func checkTimeout(p *problems, path string, d Duration) {
+	if d < 0 || time.Duration(d) > maxTimeout {
+		p.add(path, "must be between 0 and %s", maxTimeout)
+	}
+}
+
+var (
+	jobFields       = map[string]bool{"name": true, "project": true}
+	executionFields = map[string]bool{"id": true, "trigger": true, "user": true}
+	nodeFields      = map[string]bool{"name": true, "hostname": true, "port": true, "username": true, "tags": true}
+)
+
+// checkRefs validates template references in a step's text.
+func checkRefs(p *problems, path, text string, options, priorSteps map[string]bool) {
+	for _, r := range subst.Refs(text) {
+		ok, why := true, ""
+		switch r.Namespace {
+		case "option":
+			ok, why = options[r.Path], "no option named "+r.Path
+		case "job":
+			ok, why = jobFields[r.Path], "unknown job field "+r.Path
+		case "execution":
+			ok, why = executionFields[r.Path], "unknown execution field "+r.Path
+		case "node":
+			ok = nodeFields[r.Path] || (strings.HasPrefix(r.Path, "attr.") && len(r.Path) > 5)
+			why = "unknown node field " + r.Path + " (use node.attr.<key> for attributes)"
+		case "steps":
+			id, rest, _ := strings.Cut(r.Path, ".")
+			ok = priorSteps[id] && (strings.HasPrefix(rest, "outputs.") || strings.HasPrefix(rest, "nodes."))
+			why = "steps references must name an earlier step: steps.<id>.outputs.<key>"
+		default:
+			ok, why = false, r.Namespace+" values aren't available in job steps"
+		}
+		if !ok {
+			p.add(path, "%s: %s", r.Text, why)
+		}
+	}
+}
+
+// Coerce validates raw input for the option and returns its canonical
+// string form (multi-valued options are comma-joined). It does not apply
+// defaults or check required.
+func (o Option) Coerce(values []string) (string, error) {
+	var vals []string
+	for _, v := range values {
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				vals = append(vals, part)
+			}
+		}
+	}
+	single := strings.Join(values, "")
+	switch o.Type {
+	case OptionInt:
+		if _, err := strconv.Atoi(strings.TrimSpace(single)); err != nil {
+			return "", fmt.Errorf("must be a whole number")
+		}
+		return strings.TrimSpace(single), nil
+	case OptionBool:
+		b, err := strconv.ParseBool(strings.TrimSpace(single))
+		if err != nil {
+			return "", fmt.Errorf("must be true or false")
+		}
+		return strconv.FormatBool(b), nil
+	case OptionEnum:
+		if !slices.Contains(o.Choices, strings.TrimSpace(single)) {
+			return "", fmt.Errorf("must be one of %s", strings.Join(o.Choices, ", "))
+		}
+		return strings.TrimSpace(single), nil
+	case OptionMultiEnum:
+		for _, v := range vals {
+			if !slices.Contains(o.Choices, v) {
+				return "", fmt.Errorf("%q is not one of %s", v, strings.Join(o.Choices, ", "))
+			}
+		}
+		return strings.Join(vals, ","), nil
+	case OptionNodeList:
+		return strings.Join(vals, ","), nil
+	default: // string, secret
+		if o.Pattern != "" {
+			re, err := regexp.Compile(o.Pattern)
+			if err == nil && !re.MatchString(single) {
+				return "", fmt.Errorf("must match %s", o.Pattern)
+			}
+		}
+		return single, nil
+	}
+}
+
+// --- YAML / JSON documents (D-045)
+
+// APIVersion and Kind identify job documents.
+const (
+	APIVersion = "command-control/v1"
+	KindJob    = "Job"
+)
+
+// Document is a job in the D-045 envelope.
+type Document struct {
+	APIVersion string   `json:"apiVersion" yaml:"apiVersion"`
+	Kind       string   `json:"kind" yaml:"kind"`
+	Metadata   Metadata `json:"metadata" yaml:"metadata"`
+	Spec       Spec     `json:"spec" yaml:"spec"`
+}
+
+// Metadata names a job.
+type Metadata struct {
+	Name        string `json:"name" yaml:"name"`
+	Project     string `json:"project,omitempty" yaml:"project,omitempty"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// MarshalYAML renders a job document.
+func MarshalYAML(doc Document) ([]byte, error) {
+	doc.APIVersion, doc.Kind = APIVersion, KindJob
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), enc.Close()
+}
+
+// ParseYAML strictly decodes a job document; unknown fields are errors.
+func ParseYAML(data []byte) (Document, error) {
+	var doc Document
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil {
+		var te *yaml.TypeError
+		if errors.As(err, &te) {
+			return doc, fmt.Errorf("%s", strings.Join(te.Errors, "; "))
+		}
+		return doc, err
+	}
+	if doc.APIVersion != APIVersion {
+		return doc, fmt.Errorf("apiVersion must be %s", APIVersion)
+	}
+	if doc.Kind != KindJob {
+		return doc, fmt.Errorf("kind must be %s", KindJob)
+	}
+	return doc, nil
+}
+
+// DecodeJSON strictly decodes a spec stored or received as JSON.
+func DecodeJSON(data []byte) (Spec, error) {
+	var sp Spec
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&sp)
+	return sp, err
+}

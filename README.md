@@ -3,10 +3,10 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–3 are done: run modes, configuration,
-> SQLite/Postgres storage, users, sessions, API tokens, projects, RBAC, the REST API,
-> encrypted credentials, static inventories with a node filter, and a web UI to manage
-> them. Running jobs comes next. See [`sdd/roadmap.md`](sdd/roadmap.md).
+> **Status:** early development. Milestones 1–4 are done: users, RBAC, encrypted credentials,
+> static inventories, and **running jobs over SSH**: a forms + YAML job editor, ad-hoc
+> commands, live output in the browser, and per-node/per-step results. `standalone` mode
+> runs jobs with its embedded worker; remote workers are next. See [`sdd/roadmap.md`](sdd/roadmap.md).
 
 The full spec lives in [`sdd/`](sdd/main.md).
 
@@ -59,6 +59,7 @@ settings also accept `<NAME>_FILE`. See [`sdd/configuration.md`](sdd/configurati
 make test            # unit tests; Postgres tests skip without a DSN
 make test-postgres   # Postgres store tests, DSN from env or .env.test (see .env.example)
 make generate        # regenerate sqlc + OpenAPI code after editing SQL or api/openapi.yaml
+make vendor-assets   # re-download vendored browser assets and verify their checksums
 make all             # fmt-check, vet, test, build
 ```
 

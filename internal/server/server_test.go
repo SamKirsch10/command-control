@@ -42,6 +42,7 @@ func start(t *testing.T, cfg config.Server) (*Server, func()) {
 		case <-time.After(5 * time.Second):
 			t.Error("server did not shut down")
 		}
+		srv.Close()
 	}
 }
 
