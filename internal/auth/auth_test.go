@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
 )
@@ -403,20 +404,49 @@ func TestMiddleware(t *testing.T) {
 func TestLoadSessionKey(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	k1, err := LoadSessionKey(ctx, s, "")
+	ring := secrets.EphemeralKeyring()
+	k1, err := LoadSessionKey(ctx, s, ring, "")
 	if err != nil || len(k1) != 32 {
 		t.Fatalf("generated key = %d bytes, %v", len(k1), err)
 	}
-	k2, _ := LoadSessionKey(ctx, s, "")
+	stored, _ := s.GetSetting(ctx, SessionKeySetting)
+	if !secrets.IsSealed(stored.Value) {
+		t.Fatalf("session key stored unsealed: %q", stored.Value)
+	}
+	k2, _ := LoadSessionKey(ctx, s, ring, "")
 	if string(k1) != string(k2) {
 		t.Fatal("generated key not stable across loads")
 	}
+	if _, err := LoadSessionKey(ctx, s, secrets.EphemeralKeyring(), ""); err == nil {
+		t.Fatal("session key opened with the wrong master key")
+	}
 	configured := "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // base64 of 32 bytes
-	if k, err := LoadSessionKey(ctx, s, configured); err != nil || string(k) != string(testKey) {
+	if k, err := LoadSessionKey(ctx, s, ring, configured); err != nil || string(k) != string(testKey) {
 		t.Fatalf("configured key = %q, %v", k, err)
 	}
-	if _, err := LoadSessionKey(ctx, s, "c2hvcnQ="); err == nil {
+	if _, err := LoadSessionKey(ctx, s, ring, "c2hvcnQ="); err == nil {
 		t.Fatal("short configured key accepted")
+	}
+}
+
+func TestLoadSessionKeySealsLegacyPlaintext(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	ring := secrets.EphemeralKeyring()
+	legacy := "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // as stored by milestone 2
+	if _, err := s.PutSetting(ctx, SessionKeySetting, legacy); err != nil {
+		t.Fatal(err)
+	}
+	k, err := LoadSessionKey(ctx, s, ring, "")
+	if err != nil || string(k) != string(testKey) {
+		t.Fatalf("legacy key = %q, %v", k, err)
+	}
+	stored, _ := s.GetSetting(ctx, SessionKeySetting)
+	if !secrets.IsSealed(stored.Value) {
+		t.Fatal("legacy plaintext key was not sealed")
+	}
+	if k, _ := LoadSessionKey(ctx, s, ring, ""); string(k) != string(testKey) {
+		t.Fatal("sealed legacy key changed value")
 	}
 }
 

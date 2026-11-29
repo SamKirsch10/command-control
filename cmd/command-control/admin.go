@@ -15,6 +15,7 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -29,8 +30,72 @@ func newAdminCmd() *cobra.Command {
 	}
 	user := &cobra.Command{Use: "user", Short: "Manage local users"}
 	user.AddCommand(newAdminUserCreateCmd(), newAdminUserSetPasswordCmd(), newAdminUserListCmd())
-	admin.AddCommand(user)
+	sec := &cobra.Command{Use: "secrets", Short: "Manage the master key that encrypts credentials"}
+	sec.AddCommand(newAdminSecretsGenerateKeyCmd(), newAdminSecretsRewrapCmd())
+	admin.AddCommand(user, sec)
 	return admin
+}
+
+func newAdminSecretsGenerateKeyCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "generate-key",
+		Short: "Print a new random master key",
+		Long: "Print a new random master key (base64). Save it to a file readable only by the\n" +
+			"server and point secrets.master_key_file at it.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			k, err := secrets.GenerateKey()
+			if err != nil {
+				return err
+			}
+			printf(cmd, "%s\n", k)
+			return nil
+		},
+	}
+}
+
+func newAdminSecretsRewrapCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "rewrap",
+		Short: "Re-encrypt all secrets with the current master key",
+		Long: "Re-encrypt all secrets with the current master key, after rotating it.\n\n" +
+			"To rotate: set secrets.master_key_file to the new key and list the old key in\n" +
+			"secrets.previous_master_key_files, run this command, then remove the old key.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			res, err := loadConfig(cmd, config.DefaultServer())
+			if err != nil {
+				return err
+			}
+			st, err := openMigratedStore(cmd)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			c := res.Config.Secrets
+			ring, err := secrets.LoadKeyring(secrets.Source{
+				Key: c.MasterKey, KeyFile: c.MasterKeyFile, PreviousKeyFiles: c.PreviousMasterKeyFiles,
+				DataDir: res.Config.DataDir, Dialect: st.Dialect(),
+			}, nil)
+			if err != nil {
+				return err
+			}
+			if err := secrets.VerifyCanary(cmd.Context(), st, ring); err != nil {
+				return err
+			}
+			n, err := secrets.RewrapAll(cmd.Context(), st, ring)
+			if err != nil {
+				return err
+			}
+			printf(cmd, "Re-encrypted %d values with master key %s.\n", n, ring.CurrentKeyID())
+			if len(c.PreviousMasterKeyFiles) > 0 {
+				printf(cmd, "You can now remove secrets.previous_master_key_files.\n")
+			}
+			return nil
+		},
+	}
+	withConfigFlags(cmd, config.DefaultServer())
+	return cmd
 }
 
 func newAdminUserCreateCmd() *cobra.Command {

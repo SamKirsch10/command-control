@@ -18,6 +18,48 @@ type ApiToken struct {
 	CreatedAt  string
 }
 
+type Credential struct {
+	ID          string
+	ProjectID   string
+	Name        string
+	Type        string
+	Description string
+	Fields      string
+	SecretKeys  string
+	SecretData  string
+	CreatedAt   string
+	UpdatedAt   string
+}
+
+type Inventory struct {
+	ID                  string
+	ProjectID           string
+	Name                string
+	Kind                string
+	Description         string
+	HostKeyPolicy       string
+	DefaultUsername     string
+	DefaultPort         int64
+	DefaultCredentialID sql.NullString
+	CreatedAt           string
+	UpdatedAt           string
+}
+
+type Node struct {
+	ID           string
+	InventoryID  string
+	Name         string
+	Hostname     string
+	Port         sql.NullInt64
+	Username     string
+	Tags         string
+	Attributes   string
+	CredentialID sql.NullString
+	HostKey      string
+	CreatedAt    string
+	UpdatedAt    string
+}
+
 type Project struct {
 	ID          string
 	Name        string

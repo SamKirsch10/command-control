@@ -6,6 +6,7 @@ package pggen
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -17,6 +18,48 @@ type ApiToken struct {
 	ExpiresAt  sql.NullTime
 	LastUsedAt sql.NullTime
 	CreatedAt  time.Time
+}
+
+type Credential struct {
+	ID          string
+	ProjectID   string
+	Name        string
+	Type        string
+	Description string
+	Fields      json.RawMessage
+	SecretKeys  json.RawMessage
+	SecretData  string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type Inventory struct {
+	ID                  string
+	ProjectID           string
+	Name                string
+	Kind                string
+	Description         string
+	HostKeyPolicy       string
+	DefaultUsername     string
+	DefaultPort         int32
+	DefaultCredentialID sql.NullString
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type Node struct {
+	ID           string
+	InventoryID  string
+	Name         string
+	Hostname     string
+	Port         sql.NullInt32
+	Username     string
+	Tags         json.RawMessage
+	Attributes   json.RawMessage
+	CredentialID sql.NullString
+	HostKey      string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Project struct {

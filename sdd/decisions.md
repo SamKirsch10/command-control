@@ -66,6 +66,12 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-060 | API token format | `cmdctl_<ULID>_<secret>`, SHA-256 hashed | Decided |
 | D-061 | Admin and groups | Global admin is a user flag; groups arrive with OIDC | Decided |
 | D-062 | Milestone 2 UI scope | Login, sign-out and a home page on the htmx layout | Decided |
+| D-063 | Master key sourcing | Generated for SQLite when unset; required for Postgres | Decided |
+| D-064 | Envelope format | AES-256-GCM DEK and KEK, record-bound AAD, canary, rewrap rotation | Decided |
+| D-065 | Credential storage | Plain non-secret fields plus one sealed secrets blob; write-only merge | Decided |
+| D-066 | Credential references | Deferred FKs: in-use deletes refused, project deletes cascade | Decided |
+| D-067 | Node attributes and defaults | String attributes; node, then inventory, then credential precedence | Decided |
+| D-068 | Milestone 3 UI scope | Full CRUD forms for inventories, nodes and credentials | Decided |
 
 ---
 
@@ -328,3 +334,24 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-062: Milestone 2 UI scope
 - **Decision:** The UI shell (html/template layout, vendored htmx 2.0.4, CSS with light and dark themes, a strict CSP, cache-busted embedded assets) plus login, sign-out, a home page listing your projects and roles, and 404/error pages. Admin screens come later.
+
+## D-063: Master key sourcing
+- **Decision:** Use `secrets.master_key_file` or `secrets.master_key` when set. Otherwise, with SQLite, generate `<data_dir>/master.key` (0600, created exclusively) and warn to back it up. With Postgres, refuse to start without a configured key.
+- **Alternatives:** always require one; always auto-generate.
+- **Rationale:** Zero-config standalone keeps working, and multi-replica Postgres can't silently end up with one key per replica.
+
+## D-064: Envelope encryption format
+- **Decision:** `v1.<8-hex key id>.<base64url wrapped DEK>.<base64url nonce‖ciphertext>`, AES-256-GCM at both layers, with associated data `credential:<id>` or `setting:<key>`. A sealed canary (`secrets.canary`) checks the key at startup. The keyring opens values with the current key or any previous key and seals with the current one. `admin secrets rewrap` re-seals everything (in one transaction) for rotation.
+
+## D-065: Credential storage and update semantics
+- **Decision:** Per-type field definitions (D-049) drive validation, the API (`GET /credential-types`) and the UI forms. Non-secret fields are plain JSON. All secrets are one sealed JSON object, and `secret_keys` lists which ones are set. Updates merge fields and secrets, where an empty value deletes. The type and name are immutable. SSH keys and passphrases are validated at save time.
+
+## D-066: Credential reference integrity
+- **Decision:** `inventories.default_credential_id` and `nodes.credential_id` are `DEFERRABLE INITIALLY DEFERRED` foreign keys. Deleting a credential in use fails (`409 credential_in_use`, with a reference count), while deleting a project cascades cleanly.
+- **Why deferred:** with an immediate check, Postgres evaluates the credential delete inside a project cascade before the referencing nodes are gone. The conformance suite caught this, and SQLite didn't show it.
+
+## D-067: Node attributes and effective connection settings
+- **Decision:** Node attributes are string-to-string (filterable, easy to edit). Nested Ansible host vars (milestone 7) will be stored JSON-encoded. Effective settings: the node's port and username, else the inventory default, with the username finally falling back to the credential's `username`. The credential is the node's own, else the inventory default. The UI shows inherited values greyed out. Node, inventory and credential names are immutable (recreate to rename), and `new` is reserved because UI routes use it.
+
+## D-068: Milestone 3 UI scope
+- **Decision:** Full CRUD forms: the project page (inventories, credentials, members), the inventory page with a live htmx node-filter preview, create and edit forms for inventories, nodes and credentials (generated from the credential type definitions), and delete confirmation pages. Controls are hidden when the caller lacks the permission, and the server enforces it regardless.

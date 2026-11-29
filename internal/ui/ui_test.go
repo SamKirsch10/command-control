@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
@@ -44,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := service.New(st, nil)
+	svc := service.New(st, secrets.EphemeralKeyring(), nil)
 	u, err := New(svc, authn, nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -196,4 +197,13 @@ func TestSafeNext(t *testing.T) {
 			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+func withUser(t *testing.T, st store.Store, username string) context.Context {
+	t.Helper()
+	u, err := st.GetUserByUsername(context.Background(), username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth.WithPrincipal(context.Background(), &auth.Principal{User: u, Method: "session"})
 }

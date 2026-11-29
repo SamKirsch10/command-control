@@ -27,6 +27,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"APITokens", testAPITokens},
 		{"Projects", testProjects},
 		{"RoleBindings", testRoleBindings},
+		{"Credentials", testCredentials},
+		{"InventoriesAndNodes", testInventoriesAndNodes},
+		{"ProjectDeleteCascades", testProjectDeleteCascadesThroughReferences},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

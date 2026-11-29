@@ -22,6 +22,7 @@ type Server struct {
 	HTTP     HTTP     `yaml:"http"`
 	Database Database `yaml:"database"`
 	Auth     Auth     `yaml:"auth"`
+	Secrets  Secrets  `yaml:"secrets"`
 	Log      Log      `yaml:"log"`
 	Metrics  Metrics  `yaml:"metrics"`
 }
@@ -59,6 +60,12 @@ type Auth struct {
 	SessionTTL             time.Duration `yaml:"session_ttl" help:"idle session lifetime; sessions in use are renewed"`
 	SessionMaxAge          time.Duration `yaml:"session_max_age" help:"absolute session lifetime after sign-in"`
 	BootstrapAdminPassword string        `yaml:"bootstrap_admin_password" secret:"true" help:"password for the initial admin user (default: generated and logged once)"`
+}
+
+type Secrets struct {
+	MasterKey              string   `yaml:"master_key" secret:"true" help:"base64 32-byte key that encrypts credentials; prefer master_key_file"`
+	MasterKeyFile          string   `yaml:"master_key_file" help:"file holding the base64 master key (SQLite default: <data_dir>/master.key, generated; required with Postgres)"`
+	PreviousMasterKeyFiles []string `yaml:"previous_master_key_files" help:"retired master keys still needed for decryption, comma-separated"`
 }
 
 type Log struct {

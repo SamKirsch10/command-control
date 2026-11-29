@@ -5,30 +5,46 @@ import (
 	"errors"
 	"log/slog"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
 // Service is the application's business logic.
 type Service struct {
-	store  store.Store
-	logger *slog.Logger
+	store   store.Store
+	keyring *secrets.Keyring
+	logger  *slog.Logger
 }
 
-// New creates a Service.
-func New(st store.Store, logger *slog.Logger) *Service {
+// New creates a Service. keyring encrypts credential secrets.
+func New(st store.Store, keyring *secrets.Keyring, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{store: st, logger: logger}
+	return &Service{store: st, keyring: keyring, logger: logger}
 }
 
 var (
 	usernameRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	projectNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	// resourceNameRe names credentials and inventories.
+	resourceNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$`)
 )
+
+// reservedNames can't name credentials, inventories or nodes, because UI
+// routes such as /inventories/new would shadow them.
+var reservedNames = []string{"new"}
+
+func validResourceName(v *validator, field, name string, re *regexp.Regexp, rule string) {
+	v.check(re.MatchString(name), field, "%s", rule)
+	v.check(!slices.Contains(reservedNames, name), field, "%q is reserved", name)
+}
+
+const resourceNameRule = "must be 1-63 lowercase letters, digits, '.', '_' or '-', starting and ending with a letter or digit"
 
 const (
 	maxDisplayName = 128
@@ -60,34 +76,50 @@ func requireAdmin(ctx context.Context) (*auth.Principal, error) {
 	return p, nil
 }
 
-// authorizeProject loads a project by name and checks perm. Callers who
-// can't view the project get "not found", so project names don't leak.
-func (s *Service) authorizeProject(ctx context.Context, name string, perm auth.Permission) (store.Project, *auth.Principal, error) {
+// Access is the caller's effective access to a project.
+type Access struct {
+	Admin bool
+	Role  string // project role, "" for admins without a binding
+}
+
+// Can reports whether the access grants perm.
+func (a Access) Can(perm auth.Permission) bool { return a.Admin || auth.RoleAllows(a.Role, perm) }
+
+// ProjectAccess returns a project the caller can view and what they may do in it.
+func (s *Service) ProjectAccess(ctx context.Context, name string) (store.Project, Access, error) {
 	p, err := principal(ctx)
 	if err != nil {
-		return store.Project{}, nil, err
+		return store.Project{}, Access{}, err
 	}
 	proj, err := s.store.GetProjectByName(ctx, name)
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Project{}, nil, notFound("project " + name)
+		return store.Project{}, Access{}, notFound("project " + name)
 	}
 	if err != nil {
-		return store.Project{}, nil, err
-	}
-	if p.User.IsAdmin {
-		return proj, p, nil
+		return store.Project{}, Access{}, err
 	}
 	role, err := s.store.GetUserProjectRole(ctx, p.User.ID, proj.ID)
-	if errors.Is(err, store.ErrNotFound) {
-		return store.Project{}, nil, notFound("project " + name)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.Project{}, Access{}, err
 	}
+	a := Access{Admin: p.User.IsAdmin, Role: role}
+	if !a.Can(auth.PermProjectView) {
+		return store.Project{}, Access{}, notFound("project " + name)
+	}
+	return proj, a, nil
+}
+
+// authorizeProject loads a project by name and checks perm. Callers who
+// can't view the project get "not found", so project names don't leak.
+func (s *Service) authorizeProject(ctx context.Context, name string, perm auth.Permission) (store.Project, Access, error) {
+	proj, a, err := s.ProjectAccess(ctx, name)
 	if err != nil {
-		return store.Project{}, nil, err
+		return store.Project{}, Access{}, err
 	}
-	if !auth.RoleAllows(role, perm) {
-		return store.Project{}, nil, errForbidden
+	if !a.Can(perm) {
+		return store.Project{}, Access{}, errForbidden
 	}
-	return proj, p, nil
+	return proj, a, nil
 }
 
 func validDisplayName(v *validator, field, name string) {

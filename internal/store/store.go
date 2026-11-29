@@ -46,6 +46,9 @@ type Queries interface {
 	APITokenQueries
 	ProjectQueries
 	RoleBindingQueries
+	CredentialQueries
+	InventoryQueries
+	NodeQueries
 }
 
 // SettingQueries manages runtime settings.

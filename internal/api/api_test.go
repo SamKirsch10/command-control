@@ -13,6 +13,7 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/api"
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
@@ -45,7 +46,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := api.Handler(service.New(st, nil), authn, nil)
+	h, err := api.Handler(service.New(st, secrets.EphemeralKeyring(), nil), authn, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,4 +297,96 @@ func TestMalformedRequestsAndSpec(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.HasPrefix(string(body), "openapi: 3.0.3") {
 		t.Fatalf("openapi.yaml = %d", resp.StatusCode)
 	}
+}
+
+func TestCredentialsInventoriesAndNodes(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	admin := e.user("root", true)
+	if r, _ := admin.CreateProjectWithResponse(ctx, client.CreateProjectJSONRequestBody{Name: "web"}); r.JSON201 == nil {
+		t.Fatalf("create project: %s", r.Body)
+	}
+
+	types, _ := admin.ListCredentialTypesWithResponse(ctx)
+	if types.JSON200 == nil || len(types.JSON200.Items) != 6 || types.JSON200.Items[0].Name != "ssh-key" {
+		t.Fatalf("credential types = %s", types.Body)
+	}
+
+	const secret = "correct-horse-battery-staple"
+	created, _ := admin.CreateCredentialWithResponse(ctx, "web", client.CreateCredentialJSONRequestBody{
+		Name: "deploy", Type: "ssh-password",
+		Fields:  &client.StringMap{"username": "deploy"},
+		Secrets: &client.StringMap{"password": secret},
+	})
+	if created.JSON201 == nil || strings.Join(created.JSON201.SecretsSet, ",") != "password" {
+		t.Fatalf("create credential = %s", created.Body)
+	}
+	got, _ := admin.GetCredentialWithResponse(ctx, "web", "deploy")
+	list, _ := admin.ListCredentialsWithResponse(ctx, "web")
+	for _, body := range [][]byte{created.Body, got.Body, list.Body} {
+		if strings.Contains(string(body), secret) || strings.Contains(string(body), "secret_data") {
+			t.Fatalf("secret leaked in response: %s", body)
+		}
+	}
+	bad, _ := admin.CreateCredentialWithResponse(ctx, "web", client.CreateCredentialJSONRequestBody{Name: "x", Type: "ssh-key"})
+	wantStatus(t, bad.HTTPResponse, bad.Body, 400, "validation_failed")
+	if !strings.Contains(string(bad.Body), `"field":"secrets.private_key"`) {
+		t.Errorf("details: %s", bad.Body)
+	}
+
+	cred := "deploy"
+	inv, _ := admin.CreateInventoryWithResponse(ctx, "web", client.CreateInventoryJSONRequestBody{Name: "prod", DefaultCredential: &cred})
+	if inv.JSON201 == nil || inv.JSON201.HostKeyPolicy != client.Tofu || deref(inv.JSON201.DefaultCredential) != "deploy" {
+		t.Fatalf("create inventory = %s", inv.Body)
+	}
+	for _, n := range []client.CreateNodeJSONRequestBody{
+		{Name: "web-01", Hostname: "10.0.1.11", Tags: &[]string{"web"}, Attributes: &client.StringMap{"env": "prod"}},
+		{Name: "web-02", Hostname: "10.0.1.12", Tags: &[]string{"web"}, Attributes: &client.StringMap{"env": "staging"}},
+		{Name: "db-01", Hostname: "10.0.2.21", Tags: &[]string{"db"}},
+	} {
+		if r, _ := admin.CreateNodeWithResponse(ctx, "web", "prod", n); r.JSON201 == nil {
+			t.Fatalf("create node: %s", r.Body)
+		}
+	}
+	filter := "tags:web && env=prod"
+	nodes, _ := admin.ListNodesWithResponse(ctx, "web", "prod", &client.ListNodesParams{Filter: &filter})
+	if nodes.JSON200 == nil || len(nodes.JSON200.Items) != 1 {
+		t.Fatalf("filtered nodes = %s", nodes.Body)
+	}
+	n := nodes.JSON200.Items[0]
+	if n.Name != "web-01" || n.Effective.Username != "deploy" || n.Effective.Port != 22 || deref(n.Effective.Credential) != "deploy" || n.Port != nil {
+		t.Fatalf("node = %+v", n)
+	}
+	badFilter := "tags:web &"
+	bf, _ := admin.ListNodesWithResponse(ctx, "web", "prod", &client.ListNodesParams{Filter: &badFilter})
+	wantStatus(t, bf.HTTPResponse, bf.Body, 400, "validation_failed")
+	if !strings.Contains(string(bf.Body), "column 10") {
+		t.Errorf("filter error lacks position: %s", bf.Body)
+	}
+
+	port := 2222
+	upd, _ := admin.UpdateNodeWithResponse(ctx, "web", "prod", "web-01", client.UpdateNodeJSONRequestBody{Port: &port, Tags: &[]string{"web", "canary"}})
+	if upd.JSON200 == nil || upd.JSON200.Effective.Port != 2222 || len(upd.JSON200.Tags) != 2 {
+		t.Fatalf("update node = %s", upd.Body)
+	}
+
+	inUse, _ := admin.DeleteCredentialWithResponse(ctx, "web", "deploy")
+	wantStatus(t, inUse.HTTPResponse, inUse.Body, 409, "credential_in_use")
+
+	invs, _ := admin.ListInventoriesWithResponse(ctx, "web")
+	if invs.JSON200 == nil || len(invs.JSON200.Items) != 1 || invs.JSON200.Items[0].NodeCount != 3 {
+		t.Fatalf("inventories = %s", invs.Body)
+	}
+	del, _ := admin.DeleteInventoryWithResponse(ctx, "web", "prod")
+	wantStatus(t, del.HTTPResponse, del.Body, 204, "")
+	delCred, _ := admin.DeleteCredentialWithResponse(ctx, "web", "deploy")
+	wantStatus(t, delCred.HTTPResponse, delCred.Body, 204, "")
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
 }

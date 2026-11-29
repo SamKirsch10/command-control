@@ -24,6 +24,10 @@ tags:
     description: User administration (admin only)
   - name: projects
     description: Projects and project role bindings
+  - name: credentials
+    description: Encrypted credentials; secrets are write-only
+  - name: inventories
+    description: Inventories and nodes
 
 paths:
   /me:
@@ -324,6 +328,239 @@ paths:
         "204": { description: Role binding removed }
         default: { $ref: "#/components/responses/Error" }
 
+  /credential-types:
+    get:
+      operationId: listCredentialTypes
+      tags: [credentials]
+      summary: Describe the credential types and their fields
+      responses:
+        "200":
+          description: Credential types
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialTypeList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/credentials:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listCredentials
+      tags: [credentials]
+      summary: List a project's credentials (metadata only)
+      responses:
+        "200":
+          description: Credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCredential
+      tags: [credentials]
+      summary: Create a credential (project-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCredentialRequest" }
+      responses:
+        "201":
+          description: Credential created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/credentials/{credential}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/CredentialName"
+    get:
+      operationId: getCredential
+      tags: [credentials]
+      summary: Get a credential's metadata
+      responses:
+        "200":
+          description: The credential
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateCredential
+      tags: [credentials]
+      summary: Update a credential (project-admin)
+      description: |
+        `fields` and `secrets` are merged into the existing values; an empty
+        string removes a key. Secrets can be replaced or removed, never read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCredentialRequest" }
+      responses:
+        "200":
+          description: The updated credential
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteCredential
+      tags: [credentials]
+      summary: Delete a credential nothing uses (project-admin)
+      responses:
+        "204": { description: Credential deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listInventories
+      tags: [inventories]
+      summary: List a project's inventories
+      responses:
+        "200":
+          description: Inventories
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createInventory
+      tags: [inventories]
+      summary: Create a static inventory (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInventoryRequest" }
+      responses:
+        "201":
+          description: Inventory created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inventory" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories/{inventory}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/InventoryName"
+    get:
+      operationId: getInventory
+      tags: [inventories]
+      summary: Get an inventory
+      responses:
+        "200":
+          description: The inventory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inventory" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateInventory
+      tags: [inventories]
+      summary: Update an inventory's settings (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInventoryRequest" }
+      responses:
+        "200":
+          description: The updated inventory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inventory" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteInventory
+      tags: [inventories]
+      summary: Delete an inventory and its nodes (editor)
+      responses:
+        "204": { description: Inventory deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories/{inventory}/nodes:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/InventoryName"
+    get:
+      operationId: listNodes
+      tags: [inventories]
+      summary: List nodes, optionally matching a node filter
+      parameters:
+        - name: filter
+          in: query
+          description: 'Node filter (D-044), e.g. `tags:web && env=prod`. Empty matches all.'
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching nodes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NodeList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createNode
+      tags: [inventories]
+      summary: Add a node (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateNodeRequest" }
+      responses:
+        "201":
+          description: Node created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Node" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories/{inventory}/nodes/{node}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/InventoryName"
+      - $ref: "#/components/parameters/NodeName"
+    get:
+      operationId: getNode
+      tags: [inventories]
+      summary: Get a node
+      responses:
+        "200":
+          description: The node
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Node" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateNode
+      tags: [inventories]
+      summary: Update a node (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateNodeRequest" }
+      responses:
+        "200":
+          description: The updated node
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Node" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteNode
+      tags: [inventories]
+      summary: Remove a node (editor)
+      responses:
+        "204": { description: Node removed }
+        default: { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -351,6 +588,25 @@ components:
       in: path
       required: true
       description: Project name.
+      schema: { type: string }
+
+    CredentialName:
+      name: credential
+      in: path
+      required: true
+      description: Credential name.
+      schema: { type: string }
+    InventoryName:
+      name: inventory
+      in: path
+      required: true
+      description: Inventory name.
+      schema: { type: string }
+    NodeName:
+      name: node
+      in: path
+      required: true
+      description: Node name.
       schema: { type: string }
 
   responses:
@@ -538,3 +794,196 @@ components:
       required: [role]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+
+    StringMap:
+      type: object
+      additionalProperties: { type: string }
+
+    CredentialTypeField:
+      type: object
+      required: [name, label, secret, required, multiline]
+      properties:
+        name: { type: string }
+        label: { type: string }
+        help: { type: string }
+        secret: { type: boolean, description: "Goes in `secrets` (write-only) instead of `fields`." }
+        required: { type: boolean }
+        multiline: { type: boolean }
+        choices:
+          type: array
+          items: { type: string }
+
+    CredentialType:
+      type: object
+      required: [name, label, description, fields, freeform_secrets]
+      properties:
+        name: { type: string, example: ssh-key }
+        label: { type: string }
+        description: { type: string }
+        freeform_secrets:
+          type: boolean
+          description: Secrets are arbitrary NAME=value pairs (generic credentials).
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialTypeField" }
+
+    CredentialTypeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialType" }
+
+    Credential:
+      type: object
+      required: [id, name, type, description, fields, secrets_set, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        description: { type: string }
+        fields: { $ref: "#/components/schemas/StringMap" }
+        secrets_set:
+          type: array
+          description: Names of the secrets that are set. Values are never returned.
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CredentialList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Credential" }
+
+    CreateCredentialRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, example: deploy-key }
+        type: { type: string, example: ssh-key }
+        description: { type: string }
+        fields: { $ref: "#/components/schemas/StringMap" }
+        secrets: { $ref: "#/components/schemas/StringMap" }
+
+    UpdateCredentialRequest:
+      type: object
+      properties:
+        description: { type: string }
+        fields: { $ref: "#/components/schemas/StringMap" }
+        secrets: { $ref: "#/components/schemas/StringMap" }
+
+    HostKeyPolicy:
+      type: string
+      enum: [tofu, strict, insecure]
+
+    Inventory:
+      type: object
+      required: [id, name, kind, description, host_key_policy, default_username, default_port, node_count, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [static] }
+        description: { type: string }
+        host_key_policy: { $ref: "#/components/schemas/HostKeyPolicy" }
+        default_username: { type: string }
+        default_port: { type: integer }
+        default_credential: { type: string, description: Credential name. }
+        node_count: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    InventoryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Inventory" }
+
+    CreateInventoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: production }
+        description: { type: string }
+        host_key_policy: { $ref: "#/components/schemas/HostKeyPolicy" }
+        default_username: { type: string }
+        default_port: { type: integer, default: 22 }
+        default_credential: { type: string, description: Credential name. }
+
+    UpdateInventoryRequest:
+      type: object
+      properties:
+        description: { type: string }
+        host_key_policy: { $ref: "#/components/schemas/HostKeyPolicy" }
+        default_username: { type: string }
+        default_port: { type: integer }
+        default_credential: { type: string, description: 'Credential name; "" clears it.' }
+
+    NodeEffective:
+      type: object
+      description: Connection settings after applying inventory and credential defaults.
+      required: [username, port]
+      properties:
+        username: { type: string }
+        port: { type: integer }
+        credential: { type: string }
+
+    Node:
+      type: object
+      required: [id, name, hostname, username, tags, attributes, effective, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        hostname: { type: string }
+        port: { type: integer, description: Absent means the inventory default. }
+        username: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        attributes: { $ref: "#/components/schemas/StringMap" }
+        credential: { type: string, description: Credential name; absent means the inventory default. }
+        host_key: { type: string }
+        effective: { $ref: "#/components/schemas/NodeEffective" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    NodeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Node" }
+
+    CreateNodeRequest:
+      type: object
+      required: [name, hostname]
+      properties:
+        name: { type: string, example: web-01 }
+        hostname: { type: string, example: 10.0.1.11 }
+        port: { type: integer }
+        username: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        attributes: { $ref: "#/components/schemas/StringMap" }
+        credential: { type: string }
+        host_key: { type: string, description: 'Public host key, e.g. "ssh-ed25519 AAAA...", for the strict policy.' }
+
+    UpdateNodeRequest:
+      type: object
+      properties:
+        hostname: { type: string }
+        port: { type: integer, description: 0 resets to the inventory default. }
+        username: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        attributes: { $ref: "#/components/schemas/StringMap" }
+        credential: { type: string, description: '"" resets to the inventory default.' }
+        host_key: { type: string, description: '"" clears it.' }

@@ -24,7 +24,7 @@ The top-level namespace and RBAC boundary, and the only tenancy level in v1 (D-0
 
 ### Inventory
 A named collection of nodes inside a project.
-- `name`, `kind` (`static` | `ansible-file` | `ansible-plugin`), `source` (`local` | `git:<repo>`), `settings` (for example the file path within a repo), `host_key_policy` (`tofu` | `strict` | `insecure`), `last_sync_status`.
+- `name` (unique per project), `kind` (`static` | `ansible-file` | `ansible-plugin`; only `static` exists so far), `description`, `host_key_policy` (`tofu` | `strict` | `insecure`), `default_username`, `default_port` (22), `default_credential_id`. Still to come: `source` (`local` | `git:<repo>`), `settings` (for example the file path in a repo), `last_sync_status`.
 
 ### KnownHostKey
 An SSH host key the system trusts (D-020).
@@ -32,11 +32,11 @@ An SSH host key the system trusts (D-020).
 
 ### Node
 A target host.
-- `name` (unique within its inventory), `hostname`, `port` (default 22), `username`, `tags[]`, `attributes{}` (free-form key/value, including imported Ansible host vars), `credential_ref` (optional default SSH credential).
+- `name` (unique within its inventory), `hostname`, `port` (null means the inventory default), `username` (empty means the inventory or credential default), `tags[]`, `attributes{}` (string to string, D-067), `credential_id` (null means the inventory default), `host_key` (pre-loaded public key for the strict policy).
 
 ### Credential
 A typed secret. Plaintext is never returned by the API.
-- `name`, `type` (see [security.md](security.md#credential-types)), `provider` (`builtin` | `vault` | …), encrypted `data` or an external `reference`, `description`.
+- `id`, `project_id`, `name` (unique per project, immutable), `type` (see [security.md](security.md#credential-types)), `description`, `fields{}` (non-secret, plain JSON), `secret_keys[]` (which secrets are set), `secret_data` (sealed JSON of all secrets, D-064/D-065). `provider` (`builtin` | `vault` | …) for external secret references comes later.
 
 ### Repository
 A Git source that holds job YAML, inventory files, playbooks and scripts.

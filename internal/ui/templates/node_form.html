@@ -1,0 +1,65 @@
+{{define "title"}}{{if .Data.Editing}}{{.Data.Form.Name}}{{else}}Add node{{end}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<h1>{{if .Data.Editing}}Edit node <span class="mono">{{.Data.Form.Name}}</span>{{else}}Add node{{end}}</h1>
+{{template "form-errors" .Data.Errors}}
+<form method="post" class="form">
+  <div class="grid-2">
+    <div>
+      <label for="name">Name</label>
+      {{if .Data.Editing}}
+      <input id="name" value="{{.Data.Form.Name}}" disabled>
+      {{else}}
+      <input id="name" name="name" value="{{.Data.Form.Name}}" required autofocus placeholder="web-01" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "name")}}
+      {{end}}
+    </div>
+    <div>
+      <label for="hostname">Hostname or IP</label>
+      <input id="hostname" name="hostname" value="{{.Data.Form.Hostname}}" required placeholder="10.0.1.11" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "hostname")}}
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <label for="username">SSH user</label>
+      <input id="username" name="username" value="{{.Data.Form.Username}}" placeholder="{{if .Data.Inventory.DefaultUsername}}{{.Data.Inventory.DefaultUsername}} (inventory default){{else}}inventory or credential default{{end}}" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "username")}}
+    </div>
+    <div>
+      <label for="port">SSH port</label>
+      <input id="port" name="port" value="{{.Data.Form.Port}}" inputmode="numeric" placeholder="{{.Data.Inventory.DefaultPort}} (inventory default)">
+      {{template "field-error" (fieldError .Data.Errors "port")}}
+    </div>
+  </div>
+
+  <label for="credential">Credential</label>
+  <select id="credential" name="credential">
+    <option value="">{{if .Data.Inventory.DefaultCredential}}Inventory default ({{.Data.Inventory.DefaultCredential}}){{else}}Inventory default (none){{end}}</option>
+    {{range .Data.Credentials}}<option value="{{.}}" {{if eq . $.Data.Form.Credential}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  {{template "field-error" (fieldError .Data.Errors "credential")}}
+
+  <label for="tags">Tags</label>
+  <input id="tags" name="tags" value="{{.Data.Form.Tags}}" placeholder="web nginx" spellcheck="false">
+  <p class="muted small">Separated by spaces or commas.</p>
+  {{template "field-error" (fieldError .Data.Errors "tags")}}
+
+  <label for="attributes">Attributes</label>
+  <textarea id="attributes" name="attributes" rows="4" spellcheck="false" placeholder="env=prod&#10;region=us-east-1">{{.Data.Form.Attributes}}</textarea>
+  <p class="muted small">One <code>key=value</code> per line. Usable in node filters, e.g. <code>env=prod</code>.</p>
+  {{template "field-error" (fieldError .Data.Errors "attributes")}}
+
+  <label for="host_key">SSH host key</label>
+  <input id="host_key" name="host_key" value="{{.Data.Form.HostKey}}" placeholder="ssh-ed25519 AAAA..." spellcheck="false">
+  <p class="muted small">Optional. Required for the strict host key policy; otherwise learned on first connect.</p>
+  {{template "field-error" (fieldError .Data.Errors "host_key")}}
+
+  <div class="form-actions">
+    <button type="submit" class="primary inline">{{if .Data.Editing}}Save{{else}}Add node{{end}}</button>
+    <a href="{{.Data.CancelURL}}">Cancel</a>
+    {{if .Data.Editing}}<a class="danger-link" href="{{.Data.DeleteURL}}">Remove node</a>{{end}}
+  </div>
+</form>
+{{end}}

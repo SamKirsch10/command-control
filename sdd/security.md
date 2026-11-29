@@ -9,7 +9,7 @@
 - SEC-A3: **OIDC SSO:** authorization code flow with PKCE. Group claims map to Groups, which can be bound to roles. Just-in-time user provisioning.
 - SEC-A4: **UI sessions (D-058):** an HMAC-SHA256-signed cookie `command_control_session` (HttpOnly, SameSite=Lax, and Secure when TLS is used or `http.public_url` is https). It carries the user ID, the user's `session_epoch`, the issue time and the login time. Sessions expire after `auth.session_ttl` (12h) of inactivity and are renewed after half of that. They expire absolutely after `auth.session_max_age` (7d).
   - **Revocation:** changing a password, "sign out everywhere" (`POST /me/revoke-sessions`) or an admin action bumps `session_epoch`, which invalidates every outstanding cookie. A disabled or deleted user's cookies stop working immediately. Sign-out only clears the browser's cookie: a copied cookie stays valid until it expires or the epoch is bumped.
-  - **Signing key:** `auth.session_key` if configured, otherwise generated once and stored in the database (setting `auth.session_key`), so every replica shares it. *(It is stored in plaintext until the master key exists in milestone 3; it will then be encrypted with it.)*
+  - **Signing key:** `auth.session_key` if configured, otherwise generated once and stored in the database (setting `auth.session_key`), so every replica shares it. It is stored sealed with the master key (D-064). A plaintext key left by milestone 2 is sealed on first start.
 - SEC-A4a: **CSRF (D-059):** all application routes are wrapped in Go's `http.CrossOriginProtection`, which rejects cross-origin state-changing browser requests using `Sec-Fetch-Site` and `Origin`. `http.public_url` is added as a trusted origin. Non-browser clients send neither header and are unaffected. There are no CSRF tokens.
 - SEC-A4b: **UI headers:** a strict CSP (`default-src 'self'`, with no inline scripts or styles), `X-Frame-Options: DENY`, `nosniff`, and `Referrer-Policy: same-origin`. Post-login redirects only go to local paths, so the login form can't be used as an open redirect.
 - SEC-A5: Optional enforcement: disable local login when OIDC is configured (except for a break-glass admin) *(proposed)*.
@@ -59,9 +59,9 @@ Credential secrets are never readable by any role. Roles only allow *using* a cr
 ## Credentials and secrets (D-008)
 
 ### Built-in provider
-- SEC-S1: Envelope encryption. Each secret is encrypted with a random data key (AES-256-GCM), and the data key is wrapped by a master key.
-- SEC-S2: The master key comes from an environment variable or file (`secrets.master_key_file`, see [configuration.md](configuration.md)). KMS-wrapped master keys come later. Master key rotation MUST be supported by rewrapping data keys.
-- SEC-S3: The API never returns plaintext secrets. Updates are write-only.
+- SEC-S1: **Envelope encryption (D-064):** each value is encrypted with a random 256-bit data key (AES-256-GCM), and the data key is wrapped by the master key (AES-256-GCM). The sealed format is `v1.<key id>.<wrapped DEK>.<ciphertext>`. Associated data binds each value to its record (`credential:<id>`, `setting:<key>`), so ciphertexts can't be moved between rows. Credentials store their non-secret fields as plain JSON and all secrets as one sealed JSON object (D-065).
+- SEC-S2: **Master key (D-063):** a base64 32-byte key from `secrets.master_key_file` (or `secrets.master_key`). With SQLite and nothing configured, `<data_dir>/master.key` (0600) is generated on first start, with a back-up warning. Postgres refuses to start without a configured key, because replicas must share it. A sealed canary setting makes a server started with the wrong key fail at startup with the key IDs involved. **Rotation:** set the new key, list the old one in `secrets.previous_master_key_files`, run `command-control admin secrets rewrap`, then remove the old key. `admin secrets generate-key` prints a new key. *(KMS-wrapped master keys come later.)*
+- SEC-S3: The API and UI never return secret values, only `secrets_set` (which secret fields are set). Updates are write-only and merge: omitted or blank secrets keep their stored value, and an explicit empty value (or the UI's remove checkbox) deletes an optional one. SSH private keys are parsed on save, and encrypted keys must come with a passphrase that decrypts them.
 
 ### Provider interface
 ```go

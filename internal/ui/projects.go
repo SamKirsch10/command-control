@@ -1,0 +1,785 @@
+package ui
+
+import (
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/service"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+type crumb struct{ Label, URL string }
+
+func projectURL(p string) string        { return "/projects/" + p }
+func inventoryURL(p, inv string) string { return projectURL(p) + "/inventories/" + inv }
+func credentialURL(p, c string) string  { return projectURL(p) + "/credentials/" + c }
+
+// fail renders the right page for a service error on a GET request.
+func (u *UI) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch e := service.AsError(err); e.Kind {
+	case service.KindUnauthenticated:
+		http.Redirect(w, r, "/login?next="+r.URL.RequestURI(), http.StatusSeeOther)
+	case service.KindNotFound:
+		u.render(w, r, http.StatusNotFound, "error", errorPage{Title: "Not found", Message: e.Message + "."})
+	case service.KindForbidden:
+		u.render(w, r, http.StatusForbidden, "error", errorPage{Title: "Not allowed", Message: "Your role in this project doesn't allow this."})
+	default:
+		u.internalError(w, r, err)
+	}
+}
+
+// formErrors returns the field errors of a validation or conflict error, or
+// nil if err is some other failure the caller should fail() on.
+func formErrors(err error) []service.FieldError {
+	switch e := service.AsError(err); e.Kind {
+	case service.KindValidation:
+		return e.Details
+	case service.KindConflict:
+		return []service.FieldError{{Message: e.Message}}
+	}
+	return nil
+}
+
+// --- project page
+
+type projectData struct {
+	Project              store.Project
+	Access               service.Access
+	Crumbs               []crumb
+	Inventories          []service.InventoryView
+	Credentials          []store.Credential
+	Members              []store.RoleBinding
+	CanEditInventory     bool
+	CanManageCredentials bool
+}
+
+func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	ctx, name := r.Context(), r.PathValue("project")
+	p, access, err := u.svc.ProjectAccess(ctx, name)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d := projectData{
+		Project: p, Access: access, Crumbs: []crumb{{Label: p.Name}},
+		CanEditInventory: access.Can(auth.PermInventoryEdit), CanManageCredentials: access.Can(auth.PermCredentialManage),
+	}
+	if d.Inventories, err = u.svc.ListInventories(ctx, name); err == nil {
+		if d.Credentials, err = u.svc.ListCredentials(ctx, name); err == nil {
+			d.Members, err = u.svc.ListRoleBindings(ctx, name)
+		}
+	}
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.render(w, r, http.StatusOK, "project", d)
+}
+
+// --- inventory page and node filter
+
+type nodeResults struct {
+	Filter  string
+	Nodes   []service.NodeView
+	Total   int
+	Error   string
+	CanEdit bool
+	BaseURL string
+}
+
+type inventoryData struct {
+	Project   store.Project
+	Inventory service.InventoryView
+	Crumbs    []crumb
+	BaseURL   string
+	CanEdit   bool
+	Results   nodeResults
+}
+
+func (u *UI) nodeResults(r *http.Request, project, inventory string, canEdit bool) (nodeResults, error) {
+	res := nodeResults{Filter: r.URL.Query().Get("filter"), CanEdit: canEdit, BaseURL: inventoryURL(project, inventory)}
+	all, err := u.svc.ListNodes(r.Context(), project, inventory, "")
+	if err != nil {
+		return res, err
+	}
+	res.Total = len(all)
+	res.Nodes, err = u.svc.ListNodes(r.Context(), project, inventory, res.Filter)
+	if e := service.AsError(err); err != nil && e.Kind == service.KindValidation && len(e.Details) > 0 {
+		res.Error = "Invalid filter: " + e.Details[0].Message
+		return res, nil
+	}
+	return res, err
+}
+
+func (u *UI) inventoryPage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	ctx, pname, iname := r.Context(), r.PathValue("project"), r.PathValue("inventory")
+	p, access, err := u.svc.ProjectAccess(ctx, pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	inv, err := u.svc.GetInventory(ctx, pname, iname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	canEdit := access.Can(auth.PermInventoryEdit)
+	res, err := u.nodeResults(r, pname, iname, canEdit)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.render(w, r, http.StatusOK, "inventory", inventoryData{
+		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canEdit, Results: res,
+		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: iname}},
+	})
+}
+
+// nodesPartial serves the node table for htmx filter updates. Plain browser
+// requests are sent to the full inventory page with the same filter.
+func (u *UI) nodesPartial(w http.ResponseWriter, r *http.Request) {
+	pname, iname := r.PathValue("project"), r.PathValue("inventory")
+	if r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, inventoryURL(pname, iname)+"?"+r.URL.RawQuery, http.StatusSeeOther)
+		return
+	}
+	if p, _ := auth.FromContext(r.Context()); p == nil {
+		w.Header().Set("HX-Redirect", "/login")
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	_, access, err := u.svc.ProjectAccess(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	res, err := u.nodeResults(r, pname, iname, access.Can(auth.PermInventoryEdit))
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.renderPartial(w, r, "inventory", "node-results", res)
+}
+
+// --- inventory forms
+
+type inventoryForm struct {
+	Name, Description, HostKeyPolicy, DefaultUsername, DefaultPort, DefaultCredential string
+}
+
+type inventoryFormData struct {
+	Crumbs      []crumb
+	Form        inventoryForm
+	Errors      []service.FieldError
+	Credentials []string
+	Editing     bool
+	CancelURL   string
+}
+
+func (u *UI) credentialNames(r *http.Request, project string) ([]string, error) {
+	creds, err := u.svc.ListCredentials(r.Context(), project)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(creds))
+	for i, c := range creds {
+		names[i] = c.Name
+	}
+	return names, nil
+}
+
+func (u *UI) inventoryFormPage(w http.ResponseWriter, r *http.Request, status int, d inventoryFormData) {
+	pname := r.PathValue("project")
+	creds, err := u.credentialNames(r, pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d.Credentials = creds
+	if d.Editing {
+		d.CancelURL = inventoryURL(pname, d.Form.Name)
+		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: d.Form.Name, URL: d.CancelURL}, {Label: "Settings"}}
+	} else {
+		d.CancelURL = projectURL(pname)
+		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New inventory"}}
+	}
+	u.render(w, r, status, "inventory_form", d)
+}
+
+func (u *UI) newInventory(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermInventoryEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.inventoryFormPage(w, r, http.StatusOK, inventoryFormData{Form: inventoryForm{HostKeyPolicy: store.HostKeyTOFU, DefaultPort: "22"}})
+}
+
+func readInventoryForm(r *http.Request) (inventoryForm, *int, []service.FieldError) {
+	f := inventoryForm{
+		Name: r.PostForm.Get("name"), Description: r.PostForm.Get("description"), HostKeyPolicy: r.PostForm.Get("host_key_policy"),
+		DefaultUsername: r.PostForm.Get("default_username"), DefaultPort: r.PostForm.Get("default_port"),
+		DefaultCredential: r.PostForm.Get("default_credential"),
+	}
+	port, err := parsePort(f.DefaultPort)
+	if err != nil {
+		return f, nil, []service.FieldError{{Field: "default_port", Message: err.Error()}}
+	}
+	return f, port, nil
+}
+
+func (u *UI) createInventory(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname := r.PathValue("project")
+	f, port, errs := readInventoryForm(r)
+	if errs == nil {
+		in := service.InventoryInput{
+			Name: f.Name, Description: f.Description, HostKeyPolicy: f.HostKeyPolicy,
+			DefaultUsername: f.DefaultUsername, DefaultCredential: f.DefaultCredential,
+		}
+		if port != nil {
+			in.DefaultPort = *port
+		}
+		inv, err := u.svc.CreateInventory(r.Context(), pname, in)
+		if err == nil {
+			http.Redirect(w, r, inventoryURL(pname, inv.Name), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.inventoryFormPage(w, r, http.StatusBadRequest, inventoryFormData{Form: f, Errors: errs})
+}
+
+func (u *UI) editInventory(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermInventoryEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	inv, err := u.svc.GetInventory(r.Context(), r.PathValue("project"), r.PathValue("inventory"))
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.inventoryFormPage(w, r, http.StatusOK, inventoryFormData{Editing: true, Form: inventoryForm{
+		Name: inv.Name, Description: inv.Description, HostKeyPolicy: inv.HostKeyPolicy, DefaultUsername: inv.DefaultUsername,
+		DefaultPort: strconv.Itoa(inv.DefaultPort), DefaultCredential: inv.DefaultCredential,
+	}})
+}
+
+func (u *UI) updateInventory(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname, iname := r.PathValue("project"), r.PathValue("inventory")
+	f, port, errs := readInventoryForm(r)
+	f.Name = iname
+	if errs == nil {
+		if port == nil {
+			p := 22
+			port = &p
+		}
+		_, err := u.svc.UpdateInventory(r.Context(), pname, iname, service.InventoryUpdate{
+			Description: &f.Description, HostKeyPolicy: &f.HostKeyPolicy, DefaultUsername: &f.DefaultUsername,
+			DefaultPort: port, DefaultCredential: &f.DefaultCredential,
+		})
+		if err == nil {
+			http.Redirect(w, r, inventoryURL(pname, iname), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.inventoryFormPage(w, r, http.StatusBadRequest, inventoryFormData{Editing: true, Form: f, Errors: errs})
+}
+
+// --- node forms
+
+type nodeForm struct {
+	Name, Hostname, Port, Username, Tags, Attributes, Credential, HostKey string
+}
+
+type nodeFormData struct {
+	Crumbs      []crumb
+	Form        nodeForm
+	Errors      []service.FieldError
+	Credentials []string
+	Inventory   service.InventoryView
+	Editing     bool
+	CancelURL   string
+	DeleteURL   string
+}
+
+func (u *UI) nodeFormPage(w http.ResponseWriter, r *http.Request, status int, d nodeFormData) {
+	pname, iname := r.PathValue("project"), r.PathValue("inventory")
+	inv, err := u.svc.GetInventory(r.Context(), pname, iname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	creds, err := u.credentialNames(r, pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d.Inventory, d.Credentials, d.CancelURL = inv, creds, inventoryURL(pname, iname)
+	label := "Add node"
+	if d.Editing {
+		label = d.Form.Name
+		d.DeleteURL = inventoryURL(pname, iname) + "/nodes/" + d.Form.Name + "/delete"
+	}
+	d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: iname, URL: d.CancelURL}, {Label: label}}
+	u.render(w, r, status, "node_form", d)
+}
+
+func (u *UI) newNode(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermInventoryEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	u.nodeFormPage(w, r, http.StatusOK, nodeFormData{})
+}
+
+func readNodeForm(r *http.Request) (nodeForm, *int, []string, map[string]string, []service.FieldError) {
+	f := nodeForm{
+		Name: r.PostForm.Get("name"), Hostname: r.PostForm.Get("hostname"), Port: r.PostForm.Get("port"),
+		Username: r.PostForm.Get("username"), Tags: r.PostForm.Get("tags"), Attributes: r.PostForm.Get("attributes"),
+		Credential: r.PostForm.Get("credential"), HostKey: r.PostForm.Get("host_key"),
+	}
+	var errs []service.FieldError
+	port, err := parsePort(f.Port)
+	if err != nil {
+		errs = append(errs, service.FieldError{Field: "port", Message: err.Error()})
+	}
+	attrs, attrErrs := parseKeyValues(f.Attributes, "attributes")
+	errs = append(errs, attrErrs...)
+	return f, port, parseTags(f.Tags), attrs, errs
+}
+
+func (u *UI) createNode(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname, iname := r.PathValue("project"), r.PathValue("inventory")
+	f, port, tags, attrs, errs := readNodeForm(r)
+	if errs == nil {
+		_, err := u.svc.CreateNode(r.Context(), pname, iname, service.NodeInput{
+			Name: f.Name, Hostname: f.Hostname, Port: port, Username: f.Username, Tags: tags,
+			Attributes: attrs, Credential: f.Credential, HostKey: f.HostKey,
+		})
+		if err == nil {
+			http.Redirect(w, r, inventoryURL(pname, iname), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.nodeFormPage(w, r, http.StatusBadRequest, nodeFormData{Form: f, Errors: errs})
+}
+
+func (u *UI) editNode(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermInventoryEdit); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	n, err := u.svc.GetNode(r.Context(), r.PathValue("project"), r.PathValue("inventory"), r.PathValue("node"))
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	f := nodeForm{
+		Name: n.Name, Hostname: n.Hostname, Username: n.Username, Tags: strings.Join(n.Tags, " "),
+		Attributes: formatKeyValues(n.Attributes), Credential: n.Credential, HostKey: n.HostKey,
+	}
+	if n.Port != nil {
+		f.Port = strconv.Itoa(*n.Port)
+	}
+	u.nodeFormPage(w, r, http.StatusOK, nodeFormData{Editing: true, Form: f})
+}
+
+func (u *UI) updateNode(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname, iname, nname := r.PathValue("project"), r.PathValue("inventory"), r.PathValue("node")
+	f, port, tags, attrs, errs := readNodeForm(r)
+	f.Name = nname
+	if errs == nil {
+		zero := 0
+		if port == nil {
+			port = &zero // reset to the inventory default
+		}
+		_, err := u.svc.UpdateNode(r.Context(), pname, iname, nname, service.NodeUpdate{
+			Hostname: &f.Hostname, Port: port, Username: &f.Username, Tags: &tags, Attributes: &attrs,
+			Credential: &f.Credential, HostKey: &f.HostKey,
+		})
+		if err == nil {
+			http.Redirect(w, r, inventoryURL(pname, iname), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.nodeFormPage(w, r, http.StatusBadRequest, nodeFormData{Editing: true, Form: f, Errors: errs})
+}
+
+// --- credentials
+
+type credentialTypesData struct {
+	Crumbs []crumb
+	Types  []service.CredentialType
+}
+
+type credentialFormData struct {
+	Crumbs      []crumb
+	Type        service.CredentialType
+	Name        string
+	Description string
+	Fields      map[string]string
+	SecretKeys  []string
+	Errors      []service.FieldError
+	Editing     bool
+	CanManage   bool
+	CancelURL   string
+	DeleteURL   string
+}
+
+func (u *UI) newCredential(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	if _, err := u.requirePerm(r, auth.PermCredentialManage); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	pname := r.PathValue("project")
+	crumbs := []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New credential"}}
+	t, ok := service.LookupCredentialType(r.URL.Query().Get("type"))
+	if !ok {
+		u.render(w, r, http.StatusOK, "credential_types", credentialTypesData{Crumbs: crumbs, Types: service.CredentialTypes()})
+		return
+	}
+	u.render(w, r, http.StatusOK, "credential_form", credentialFormData{
+		Crumbs: crumbs, Type: t, Fields: map[string]string{}, CanManage: true, CancelURL: projectURL(pname),
+	})
+}
+
+// readCredentialForm collects field.*, secret.*, remove_secret and the
+// generic NAME=value textarea. For updates, empty non-secret fields remove
+// the value and blank secret inputs keep the stored secret.
+func readCredentialForm(r *http.Request, t service.CredentialType) (fields, secretValues map[string]string, errs []service.FieldError) {
+	fields, secretValues = map[string]string{}, map[string]string{}
+	for _, f := range t.Fields {
+		if f.Secret {
+			if v := r.PostForm.Get("secret." + f.Name); v != "" {
+				secretValues[f.Name] = v
+			}
+		} else {
+			fields[f.Name] = strings.TrimSpace(r.PostForm.Get("field." + f.Name))
+		}
+	}
+	for _, name := range r.PostForm["remove_secret"] {
+		if _, set := secretValues[name]; !set {
+			secretValues[name] = ""
+		}
+	}
+	if t.FreeformSecrets {
+		kv, kvErrs := parseKeyValues(r.PostForm.Get("freeform"), "secrets")
+		maps.Copy(secretValues, kv)
+		errs = kvErrs
+	}
+	return fields, secretValues, errs
+}
+
+func (u *UI) createCredential(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname := r.PathValue("project")
+	t, ok := service.LookupCredentialType(r.PostForm.Get("type"))
+	if !ok {
+		http.Redirect(w, r, projectURL(pname)+"/credentials/new", http.StatusSeeOther)
+		return
+	}
+	fields, secretValues, errs := readCredentialForm(r, t)
+	name, desc := r.PostForm.Get("name"), r.PostForm.Get("description")
+	if errs == nil {
+		c, err := u.svc.CreateCredential(r.Context(), pname, service.CredentialInput{
+			Name: name, Type: t.Name, Description: desc, Fields: fields, Secrets: secretValues,
+		})
+		if err == nil {
+			http.Redirect(w, r, credentialURL(pname, c.Name), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	// Secrets are never echoed back into the form.
+	u.render(w, r, http.StatusBadRequest, "credential_form", credentialFormData{
+		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New credential"}},
+		Type:   t, Name: name, Description: desc, Fields: fields, Errors: errs, CanManage: true, CancelURL: projectURL(pname),
+	})
+}
+
+func (u *UI) credentialPage(w http.ResponseWriter, r *http.Request, status int, errs []service.FieldError) {
+	pname, cname := r.PathValue("project"), r.PathValue("credential")
+	_, access, err := u.svc.ProjectAccess(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	c, err := u.svc.GetCredential(r.Context(), pname, cname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	t, _ := service.LookupCredentialType(c.Type)
+	u.render(w, r, status, "credential_form", credentialFormData{
+		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: c.Name}},
+		Type:   t, Name: c.Name, Description: c.Description, Fields: c.Fields, SecretKeys: c.SecretKeys, Errors: errs,
+		Editing: true, CanManage: access.Can(auth.PermCredentialManage),
+		CancelURL: projectURL(pname), DeleteURL: credentialURL(pname, c.Name) + "/delete",
+	})
+}
+
+func (u *UI) showCredential(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	u.credentialPage(w, r, http.StatusOK, nil)
+}
+
+func (u *UI) updateCredential(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	pname, cname := r.PathValue("project"), r.PathValue("credential")
+	c, err := u.svc.GetCredential(r.Context(), pname, cname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	t, _ := service.LookupCredentialType(c.Type)
+	fields, secretValues, errs := readCredentialForm(r, t)
+	if errs == nil {
+		desc := r.PostForm.Get("description")
+		_, err := u.svc.UpdateCredential(r.Context(), pname, cname, service.CredentialUpdate{
+			Description: &desc, Fields: fields, Secrets: secretValues,
+		})
+		if err == nil {
+			http.Redirect(w, r, projectURL(pname), http.StatusSeeOther)
+			return
+		}
+		if errs = formErrors(err); errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.credentialPage(w, r, http.StatusBadRequest, errs)
+}
+
+// --- deletes
+
+type confirmData struct {
+	Crumbs                                   []crumb
+	Title, Message, Button, CancelURL, Error string
+}
+
+type deletion struct {
+	perm    auth.Permission
+	confirm func(r *http.Request) (confirmData, error)
+	do      func(r *http.Request) error
+	done    func(r *http.Request) string
+}
+
+func (u *UI) deletePage(d deletion) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requireUser(w, r) == nil {
+			return
+		}
+		if _, err := u.requirePerm(r, d.perm); err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		data, err := d.confirm(r)
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		u.render(w, r, http.StatusOK, "confirm", data)
+	}
+}
+
+func (u *UI) deleteAction(d deletion) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requireUser(w, r) == nil {
+			return
+		}
+		err := d.do(r)
+		if err == nil {
+			http.Redirect(w, r, d.done(r), http.StatusSeeOther)
+			return
+		}
+		if e := service.AsError(err); e.Kind == service.KindConflict {
+			data, cerr := d.confirm(r)
+			if cerr != nil {
+				u.fail(w, r, cerr)
+				return
+			}
+			data.Error = e.Message
+			u.render(w, r, http.StatusConflict, "confirm", data)
+			return
+		}
+		u.fail(w, r, err)
+	}
+}
+
+func (u *UI) deletions() (inventory, node, credential deletion) {
+	inventory = deletion{
+		perm: auth.PermInventoryEdit,
+		confirm: func(r *http.Request) (confirmData, error) {
+			p, i := r.PathValue("project"), r.PathValue("inventory")
+			inv, err := u.svc.GetInventory(r.Context(), p, i)
+			return confirmData{
+				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: i, URL: inventoryURL(p, i)}, {Label: "Delete"}},
+				Title:  "Delete inventory " + i + "?", Button: "Delete inventory", CancelURL: inventoryURL(p, i),
+				Message: fmt.Sprintf("This removes the inventory and its %d nodes. It cannot be undone.", inv.NodeCount),
+			}, err
+		},
+		do: func(r *http.Request) error {
+			return u.svc.DeleteInventory(r.Context(), r.PathValue("project"), r.PathValue("inventory"))
+		},
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
+	}
+	node = deletion{
+		perm: auth.PermInventoryEdit,
+		confirm: func(r *http.Request) (confirmData, error) {
+			p, i, n := r.PathValue("project"), r.PathValue("inventory"), r.PathValue("node")
+			_, err := u.svc.GetNode(r.Context(), p, i, n)
+			return confirmData{
+				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: i, URL: inventoryURL(p, i)}, {Label: n}},
+				Title:  "Remove node " + n + "?", Button: "Remove node", CancelURL: inventoryURL(p, i),
+				Message: "The node is removed from the inventory.",
+			}, err
+		},
+		do: func(r *http.Request) error {
+			return u.svc.DeleteNode(r.Context(), r.PathValue("project"), r.PathValue("inventory"), r.PathValue("node"))
+		},
+		done: func(r *http.Request) string { return inventoryURL(r.PathValue("project"), r.PathValue("inventory")) },
+	}
+	credential = deletion{
+		perm: auth.PermCredentialManage,
+		confirm: func(r *http.Request) (confirmData, error) {
+			p, c := r.PathValue("project"), r.PathValue("credential")
+			_, err := u.svc.GetCredential(r.Context(), p, c)
+			return confirmData{
+				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: c, URL: credentialURL(p, c)}, {Label: "Delete"}},
+				Title:  "Delete credential " + c + "?", Button: "Delete credential", CancelURL: credentialURL(p, c),
+				Message: "Its secrets are destroyed. It cannot be undone.",
+			}, err
+		},
+		do: func(r *http.Request) error {
+			return u.svc.DeleteCredential(r.Context(), r.PathValue("project"), r.PathValue("credential"))
+		},
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
+	}
+	return
+}
+
+// --- helpers
+
+// requirePerm checks the caller's permission in the request's project, so
+// forms the caller can't submit aren't shown at all.
+func (u *UI) requirePerm(r *http.Request, perm auth.Permission) (service.Access, error) {
+	_, access, err := u.svc.ProjectAccess(r.Context(), r.PathValue("project"))
+	if err == nil && !access.Can(perm) {
+		err = &service.Error{Kind: service.KindForbidden, Code: "forbidden", Message: "forbidden"}
+	}
+	return access, err
+}
+
+func parseForm(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form submission", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func parsePort(s string) (*int, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return nil, fmt.Errorf("must be a number")
+	}
+	return &n, nil
+}
+
+func parseTags(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+}
+
+// parseKeyValues parses one key=value per line; blank lines are ignored.
+func parseKeyValues(s, field string) (map[string]string, []service.FieldError) {
+	out := map[string]string{}
+	var errs []service.FieldError
+	for i, line := range strings.Split(s, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) == "" {
+			errs = append(errs, service.FieldError{Field: field, Message: fmt.Sprintf("line %d: expected key=value", i+1)})
+			continue
+		}
+		out[strings.TrimSpace(k)] = strings.TrimSpace(v)
+	}
+	return out, errs
+}
+
+func formatKeyValues(m map[string]string) string {
+	var b strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		fmt.Fprintf(&b, "%s=%s\n", k, m[k])
+	}
+	return b.String()
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/obs"
+	"github.com/samkirsch10/command-control/internal/secrets"
 )
 
 func testConfig(t *testing.T) config.Server {
@@ -44,9 +45,16 @@ func start(t *testing.T, cfg config.Server) (*Server, func()) {
 	}
 }
 
+// testTransport doesn't keep connections alive. A pooled client may dial a
+// spare connection it never uses, and http.Server.Shutdown waits up to 5s
+// for such never-used connections, which would make shutdown timing flaky.
+var testTransport = &http.Transport{DisableKeepAlives: true}
+
+var testClient = &http.Client{Transport: testTransport}
+
 func get(t *testing.T, url string) (int, string) {
 	t.Helper()
-	resp, err := http.Get(url)
+	resp, err := testClient.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +125,7 @@ func postForm(t *testing.T, url string, form url.Values, header http.Header) *ht
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	c := &http.Client{Transport: testTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +147,7 @@ func getWithCookie(t *testing.T, url string, c *http.Cookie) (int, string) {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodGet, url, nil)
 	req.AddCookie(c)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,5 +232,21 @@ func TestGeneratedAdminPasswordIsLogged(t *testing.T) {
 	resp := postForm(t, "http://"+srv.HTTPAddr()+"/login", url.Values{"username": {"admin"}, "password": {password}}, nil)
 	if resp.StatusCode != http.StatusSeeOther || sessionCookie(resp) == nil {
 		t.Fatalf("login with logged password = %d", resp.StatusCode)
+	}
+}
+
+func TestWrongMasterKeyRefusesToStart(t *testing.T) {
+	cfg := testConfig(t)
+	_, stop := start(t, cfg) // generates <data_dir>/master.key
+	stop()
+
+	key, err := secrets.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Secrets.MasterKey = key
+	_, err = New(context.Background(), cfg, slog.New(slog.DiscardHandler), obs.NewRegistry("test"))
+	if err == nil || !strings.Contains(err.Error(), "does not match this database") {
+		t.Fatalf("start with wrong key: %v", err)
 	}
 }

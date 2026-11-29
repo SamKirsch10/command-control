@@ -1,0 +1,72 @@
+{{define "title"}}{{.Data.Project.Name}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{.Data.Project.Name}}</h1>
+    {{with .Data.Project.Description}}<p class="muted">{{.}}</p>{{end}}
+  </div>
+  <span class="role">{{if .Data.Access.Role}}{{.Data.Access.Role}}{{else}}admin{{end}}</span>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Inventories</h2>
+    {{if .Data.CanEditInventory}}<a class="button" href="/projects/{{.Data.Project.Name}}/inventories/new">New inventory</a>{{end}}
+  </div>
+  {{if .Data.Inventories}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Nodes</th><th>Default credential</th><th>Host keys</th><th>Description</th></tr></thead>
+    <tbody>
+    {{range .Data.Inventories}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$.Data.Project.Name}}/inventories/{{.Name}}">{{.Name}}</a></td>
+        <td>{{.NodeCount}}</td>
+        <td>{{if .DefaultCredential}}{{.DefaultCredential}}{{else}}<span class="muted">-</span>{{end}}</td>
+        <td>{{.HostKeyPolicy}}</td>
+        <td>{{.Description}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No inventories yet.</p>
+  {{end}}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Credentials</h2>
+    {{if .Data.CanManageCredentials}}<a class="button" href="/projects/{{.Data.Project.Name}}/credentials/new">New credential</a>{{end}}
+  </div>
+  {{if .Data.Credentials}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Type</th><th>Secrets set</th><th>Description</th></tr></thead>
+    <tbody>
+    {{range .Data.Credentials}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$.Data.Project.Name}}/credentials/{{.Name}}">{{.Name}}</a></td>
+        <td>{{.Type}}</td>
+        <td class="small">{{range .SecretKeys}}<span class="tag">{{.}}</span> {{end}}</td>
+        <td>{{.Description}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No credentials yet.</p>
+  {{end}}
+</section>
+
+<section class="section">
+  <h2>Members</h2>
+  {{if .Data.Members}}
+  <table class="table">
+    <thead><tr><th>User</th><th>Role</th></tr></thead>
+    <tbody>{{range .Data.Members}}<tr><td class="mono">{{.Username}}</td><td><span class="role">{{.Role}}</span></td></tr>{{end}}</tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No members. Admins can add them with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/role-bindings/&lt;user&gt;</code>.</p>
+  {{end}}
+</section>
+{{end}}

@@ -1,0 +1,53 @@
+{{define "title"}}{{if .Data.Editing}}Settings · {{.Data.Form.Name}}{{else}}New inventory{{end}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<h1>{{if .Data.Editing}}Inventory settings{{else}}New inventory{{end}}</h1>
+{{template "form-errors" .Data.Errors}}
+<form method="post" class="form">
+  <label for="name">Name</label>
+  {{if .Data.Editing}}
+  <input id="name" value="{{.Data.Form.Name}}" disabled>
+  {{else}}
+  <input id="name" name="name" value="{{.Data.Form.Name}}" required autofocus placeholder="production" spellcheck="false">
+  {{template "field-error" (fieldError .Data.Errors "name")}}
+  {{end}}
+
+  <label for="description">Description</label>
+  <input id="description" name="description" value="{{.Data.Form.Description}}">
+  {{template "field-error" (fieldError .Data.Errors "description")}}
+
+  <div class="grid-2">
+    <div>
+      <label for="default_username">Default SSH user</label>
+      <input id="default_username" name="default_username" value="{{.Data.Form.DefaultUsername}}" placeholder="deploy" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "default_username")}}
+    </div>
+    <div>
+      <label for="default_port">Default SSH port</label>
+      <input id="default_port" name="default_port" value="{{.Data.Form.DefaultPort}}" inputmode="numeric">
+      {{template "field-error" (fieldError .Data.Errors "default_port")}}
+    </div>
+  </div>
+
+  <label for="default_credential">Default credential</label>
+  <select id="default_credential" name="default_credential">
+    <option value="">None</option>
+    {{range .Data.Credentials}}<option value="{{.}}" {{if eq . $.Data.Form.DefaultCredential}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  {{template "field-error" (fieldError .Data.Errors "default_credential")}}
+
+  <label for="host_key_policy">SSH host key policy</label>
+  <select id="host_key_policy" name="host_key_policy">
+    <option value="tofu" {{if eq .Data.Form.HostKeyPolicy "tofu"}}selected{{end}}>Trust on first use (recommended)</option>
+    <option value="strict" {{if eq .Data.Form.HostKeyPolicy "strict"}}selected{{end}}>Strict: only pre-loaded keys</option>
+    <option value="insecure" {{if eq .Data.Form.HostKeyPolicy "insecure"}}selected{{end}}>Insecure: don't verify</option>
+  </select>
+  {{template "field-error" (fieldError .Data.Errors "host_key_policy")}}
+
+  <div class="form-actions">
+    <button type="submit" class="primary inline">{{if .Data.Editing}}Save{{else}}Create inventory{{end}}</button>
+    <a href="{{.Data.CancelURL}}">Cancel</a>
+    {{if .Data.Editing}}<a class="danger-link" href="{{.Data.CancelURL}}/delete">Delete inventory</a>{{end}}
+  </div>
+</form>
+{{end}}

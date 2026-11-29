@@ -4,6 +4,8 @@ Inventories are project-scoped collections of nodes (D-011).
 
 ## Sources in v1
 
+*Implemented in milestone 3:* static inventories and nodes, managed through the API and UI. Static inventories defined in Git YAML arrive with Git sync (milestone 7). Effective connection settings follow D-067.
+
 ### Static
 - INV-S1: Nodes can be created, edited and deleted in the UI and API.
 - INV-S2: Nodes can be declared in Git YAML:

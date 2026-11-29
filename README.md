@@ -3,9 +3,10 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–2 are done: run modes, configuration,
-> SQLite/Postgres storage, users, sessions, API tokens, projects, RBAC, the REST API
-> and a sign-in page. Jobs and execution come next. See [`sdd/roadmap.md`](sdd/roadmap.md).
+> **Status:** early development. Milestones 1–3 are done: run modes, configuration,
+> SQLite/Postgres storage, users, sessions, API tokens, projects, RBAC, the REST API,
+> encrypted credentials, static inventories with a node filter, and a web UI to manage
+> them. Running jobs comes next. See [`sdd/roadmap.md`](sdd/roadmap.md).
 
 The full spec lives in [`sdd/`](sdd/main.md).
 
@@ -17,7 +18,8 @@ make build
 ```
 
 With no configuration, `standalone` stores everything under `./data` (SQLite). On first start it
-creates an `admin` user and logs its generated password once. Sign in at http://localhost:8080.
+creates an `admin` user and logs its generated password once, and generates `./data/master.key`,
+which encrypts credentials: **back it up**. Sign in at http://localhost:8080.
 
 The REST API lives under `/api/v1` (spec: [`api/openapi.yaml`](api/openapi.yaml), also served at
 `/api/v1/openapi.yaml`). Create a token, then use it:
@@ -41,6 +43,7 @@ with `command-control admin user create <name> --admin`.
 | `command-control standalone` | Server plus embedded worker in one process |
 | `command-control migrate [status]` | Apply or inspect database migrations |
 | `command-control admin user create\|set-password\|list` | Offline user management (direct DB access) |
+| `command-control admin secrets generate-key\|rewrap` | Create a master key; re-encrypt after rotating it |
 | `command-control config show [worker]` | Print effective config and where each value came from |
 | `command-control version` | Print build information |
 

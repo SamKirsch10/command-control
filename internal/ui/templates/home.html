@@ -7,7 +7,7 @@
   <tbody>
   {{range .Data.Projects}}
     <tr>
-      <td class="mono">{{.Name}}</td>
+      <td><a class="mono" href="/projects/{{.Name}}">{{.Name}}</a></td>
       <td>{{if .Role}}<span class="role">{{.Role}}</span>{{else}}<span class="muted">admin</span>{{end}}</td>
       <td>{{.Description}}</td>
     </tr>

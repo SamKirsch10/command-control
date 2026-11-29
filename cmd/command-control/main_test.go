@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,12 +45,12 @@ func TestVersionJSON(t *testing.T) {
 func TestConfigShow(t *testing.T) {
 	t.Setenv("COMMAND_CONTROL_CONFIG", "")
 	t.Chdir(t.TempDir()) // no ./command-control.yaml
-	out, err := run(t, "config", "show", "--http-listen", ":9999", "--database-dsn", "postgres://u:secret@db/cc")
+	out, err := run(t, "config", "show", "--http-listen", ":9999", "--database-dsn", "postgres://u:hunter2pw@db/cc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "secret") {
-		t.Errorf("secret leaked:\n%s", out)
+	if strings.Contains(out, "hunter2pw") {
+		t.Errorf("DSN password leaked:\n%s", out)
 	}
 	for _, want := range []string{"http.listen", ":9999", "flag:--http-listen", "<redacted>"} {
 		if !strings.Contains(out, want) {
@@ -119,6 +121,41 @@ func TestAdminUserCommands(t *testing.T) {
 	out, err = run(t, "admin", "user", "list", "--data-dir", dir)
 	if err != nil || !strings.Contains(out, "ops") || !strings.Contains(out, "Ops Team") || !strings.Contains(out, "true") {
 		t.Fatalf("list: %v\n%s", err, out)
+	}
+}
+
+func TestMasterKeyRotation(t *testing.T) {
+	t.Setenv("COMMAND_CONTROL_CONFIG", "")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if _, err := run(t, "migrate", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	// First use generates <data_dir>/master.key and seals the canary with it.
+	out, err := run(t, "admin", "secrets", "rewrap", "--data-dir", dir)
+	if err != nil || !strings.Contains(out, "Re-encrypted 0 values") {
+		t.Fatalf("initial rewrap: %v\n%s", err, out)
+	}
+	newKey, err := run(t, "admin", "secrets", "generate-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newFile := filepath.Join(dir, "new.key")
+	if err := os.WriteFile(newFile, []byte(newKey), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := filepath.Join(dir, "master.key")
+
+	if _, err := run(t, "admin", "secrets", "rewrap", "--data-dir", dir, "--secrets-master-key-file", newFile); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("new key without the old one: %v", err)
+	}
+	out, err = run(t, "admin", "secrets", "rewrap", "--data-dir", dir, "--secrets-master-key-file", newFile, "--secrets-previous-master-key-files", oldFile)
+	if err != nil || !strings.Contains(out, "Re-encrypted 1 values") || !strings.Contains(out, "remove secrets.previous_master_key_files") {
+		t.Fatalf("rotate: %v\n%s", err, out)
+	}
+	out, err = run(t, "admin", "secrets", "rewrap", "--data-dir", dir, "--secrets-master-key-file", newFile)
+	if err != nil || !strings.Contains(out, "Re-encrypted 0 values") {
+		t.Fatalf("after rotation, new key alone: %v\n%s", err, out)
 	}
 }
 

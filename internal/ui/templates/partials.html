@@ -1,0 +1,53 @@
+{{define "crumbs"}}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/">Projects</a>
+  {{range .}}<span aria-hidden="true">/</span>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}<span>{{.Label}}</span>{{end}}{{end}}
+</nav>
+{{end}}
+
+{{/* Summary of all validation errors, shown above a form. */}}
+{{define "form-errors"}}
+{{if .}}
+<div class="alert" role="alert">
+  <p><strong>Please fix the following:</strong></p>
+  <ul>{{range .}}<li>{{if .Field}}<code>{{.Field}}</code>: {{end}}{{.Message}}</li>{{end}}</ul>
+</div>
+{{end}}
+{{end}}
+
+{{/* Inline error for one field: {{template "field-error" (fieldError .Errors "name")}} */}}
+{{define "field-error"}}{{with .}}<p class="field-error">{{.}}</p>{{end}}{{end}}
+
+{{/* Node table body; swapped in by htmx as the filter changes. */}}
+{{define "node-results"}}
+<div id="node-results">
+  {{if .Error}}
+  <p class="alert" role="alert">{{.Error}}</p>
+  {{else if .Nodes}}
+  <p class="muted small">{{len .Nodes}} of {{.Total}} nodes</p>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Name</th><th>Hostname</th><th>User</th><th>Port</th><th>Credential</th><th>Tags</th><th>Attributes</th>{{if .CanEdit}}<th></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Nodes}}
+      <tr>
+        <td class="mono">{{.Name}}</td>
+        <td class="mono">{{.Hostname}}</td>
+        <td>{{if .Username}}{{.EffectiveUsername}}{{else if .EffectiveUsername}}<span class="inherited" title="inherited">{{.EffectiveUsername}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td>{{if .Port}}{{.EffectivePort}}{{else}}<span class="inherited" title="inherited">{{.EffectivePort}}</span>{{end}}</td>
+        <td>{{if .Credential}}{{.EffectiveCredential}}{{else if .EffectiveCredential}}<span class="inherited" title="inherited">{{.EffectiveCredential}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td>{{range .Tags}}<span class="tag">{{.}}</span> {{end}}</td>
+        <td class="small">{{range $k, $v := .Attributes}}<span class="mono">{{$k}}={{$v}}</span> {{end}}</td>
+        {{if $.CanEdit}}<td class="actions"><a href="{{$.BaseURL}}/nodes/{{.Name}}/edit">Edit</a></td>{{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else if .Total}}
+  <p class="muted">No nodes match this filter.</p>
+  {{else}}
+  <p class="muted">No nodes yet.</p>
+  {{end}}
+</div>
+{{end}}

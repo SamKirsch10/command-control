@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -289,8 +290,10 @@ func ClientIP(r *http.Request) string {
 const SessionKeySetting = "auth.session_key"
 
 // LoadSessionKey returns the session signing key: the configured base64 key,
-// or one generated once and stored in the database so all replicas share it.
-func LoadSessionKey(ctx context.Context, st store.SettingQueries, configured string) ([]byte, error) {
+// or one generated once and stored in the database, sealed with the master
+// key, so all replicas share it. A plaintext key stored by an older version
+// is sealed in place.
+func LoadSessionKey(ctx context.Context, st store.SettingQueries, keyring *secrets.Keyring, configured string) ([]byte, error) {
 	if configured != "" {
 		key, err := decodeKey(configured)
 		if err != nil {
@@ -298,22 +301,48 @@ func LoadSessionKey(ctx context.Context, st store.SettingQueries, configured str
 		}
 		return key, nil
 	}
+	aad := secrets.SettingAAD(SessionKeySetting)
 	s, err := st.GetSetting(ctx, SessionKeySetting)
 	if errors.Is(err, store.ErrNotFound) {
 		key := make([]byte, 32)
 		if _, err := rand.Read(key); err != nil {
 			return nil, err
 		}
-		s, err = st.CreateSetting(ctx, SessionKeySetting, base64.StdEncoding.EncodeToString(key))
+		sealed, err := keyring.Seal([]byte(base64.StdEncoding.EncodeToString(key)), aad)
+		if err != nil {
+			return nil, err
+		}
+		s, err = st.CreateSetting(ctx, SessionKeySetting, sealed)
 		if errors.Is(err, store.ErrConflict) {
 			// Another replica created it first; use theirs.
 			s, err = st.GetSetting(ctx, SessionKeySetting)
 		}
-	}
-	if err != nil {
+		if err != nil {
+			return nil, fmt.Errorf("store session key: %w", err)
+		}
+	} else if err != nil {
 		return nil, fmt.Errorf("load session key: %w", err)
 	}
-	return decodeKey(s.Value)
+
+	if !secrets.IsSealed(s.Value) {
+		key, err := decodeKey(s.Value)
+		if err != nil {
+			return nil, fmt.Errorf("stored session key: %w", err)
+		}
+		sealed, err := keyring.Seal([]byte(s.Value), aad)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := st.PutSetting(ctx, SessionKeySetting, sealed); err != nil {
+			return nil, fmt.Errorf("seal stored session key: %w", err)
+		}
+		return key, nil
+	}
+	pt, err := keyring.Open(s.Value, aad)
+	if err != nil {
+		return nil, fmt.Errorf("stored session key: %w", err)
+	}
+	return decodeKey(string(pt))
 }
 
 func decodeKey(s string) ([]byte, error) {

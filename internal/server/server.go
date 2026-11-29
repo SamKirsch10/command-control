@@ -21,6 +21,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/obs"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/opener"
@@ -98,7 +99,20 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 // appHandler builds the authenticated application: REST API under /api/ and
 // the web UI everywhere else.
 func (s *Server) appHandler(ctx context.Context) (http.Handler, error) {
-	key, err := auth.LoadSessionKey(ctx, s.store, s.cfg.Auth.SessionKey)
+	keyring, err := secrets.LoadKeyring(secrets.Source{
+		Key:              s.cfg.Secrets.MasterKey,
+		KeyFile:          s.cfg.Secrets.MasterKeyFile,
+		PreviousKeyFiles: s.cfg.Secrets.PreviousMasterKeyFiles,
+		DataDir:          s.cfg.DataDir,
+		Dialect:          s.store.Dialect(),
+	}, s.logger)
+	if err != nil {
+		return nil, err
+	}
+	if err := secrets.VerifyCanary(ctx, s.store, keyring); err != nil {
+		return nil, err
+	}
+	key, err := auth.LoadSessionKey(ctx, s.store, keyring, s.cfg.Auth.SessionKey)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +130,7 @@ func (s *Server) appHandler(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 
-	svc := service.New(s.store, s.logger)
+	svc := service.New(s.store, keyring, s.logger)
 	apiHandler, err := api.Handler(svc, authn, s.logger)
 	if err != nil {
 		return nil, err

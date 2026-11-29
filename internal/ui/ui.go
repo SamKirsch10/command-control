@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/samkirsch10/command-control/internal/auth"
@@ -44,8 +45,12 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 		logger = slog.New(slog.DiscardHandler)
 	}
 	pages := map[string]*template.Template{}
-	for _, name := range []string{"login", "home", "error"} {
-		t, err := template.ParseFS(templateFiles, "templates/layout.html", "templates/"+name+".html")
+	for _, name := range []string{
+		"login", "home", "error", "project", "inventory", "inventory_form", "node_form",
+		"credential_types", "credential_form", "confirm",
+	} {
+		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
+			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -79,6 +84,33 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST /login", u.login)
 	mux.HandleFunc("POST /logout", u.logout)
 	mux.HandleFunc("GET /{$}", u.home)
+
+	const proj = "/projects/{project}"
+	const inv = proj + "/inventories/{inventory}"
+	const node = inv + "/nodes/{node}"
+	const cred = proj + "/credentials/{credential}"
+	delInv, delNode, delCred := u.deletions()
+	mux.HandleFunc("GET "+proj, u.projectPage)
+	mux.HandleFunc("GET "+proj+"/inventories/new", u.newInventory)
+	mux.HandleFunc("POST "+proj+"/inventories/new", u.createInventory)
+	mux.HandleFunc("GET "+inv, u.inventoryPage)
+	mux.HandleFunc("GET "+inv+"/nodes", u.nodesPartial)
+	mux.HandleFunc("GET "+inv+"/edit", u.editInventory)
+	mux.HandleFunc("POST "+inv+"/edit", u.updateInventory)
+	mux.HandleFunc("GET "+inv+"/delete", u.deletePage(delInv))
+	mux.HandleFunc("POST "+inv+"/delete", u.deleteAction(delInv))
+	mux.HandleFunc("GET "+inv+"/nodes/new", u.newNode)
+	mux.HandleFunc("POST "+inv+"/nodes/new", u.createNode)
+	mux.HandleFunc("GET "+node+"/edit", u.editNode)
+	mux.HandleFunc("POST "+node+"/edit", u.updateNode)
+	mux.HandleFunc("GET "+node+"/delete", u.deletePage(delNode))
+	mux.HandleFunc("POST "+node+"/delete", u.deleteAction(delNode))
+	mux.HandleFunc("GET "+proj+"/credentials/new", u.newCredential)
+	mux.HandleFunc("POST "+proj+"/credentials/new", u.createCredential)
+	mux.HandleFunc("GET "+cred, u.showCredential)
+	mux.HandleFunc("POST "+cred, u.updateCredential)
+	mux.HandleFunc("GET "+cred+"/delete", u.deletePage(delCred))
+	mux.HandleFunc("POST "+cred+"/delete", u.deleteAction(delCred))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		u.render(w, r, http.StatusNotFound, "error", errorPage{Title: "Not found", Message: "There is nothing at this address."})
 	})
@@ -121,6 +153,34 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w)
+}
+
+// renderPartial executes one named template from a page set, without the
+// layout, for htmx swaps.
+func (u *UI) renderPartial(w http.ResponseWriter, r *http.Request, page, name string, data any) {
+	var buf bytes.Buffer
+	if err := u.pages[page].ExecuteTemplate(&buf, name, data); err != nil {
+		u.logger.Error("rendering partial", "page", page, "partial", name, "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = buf.WriteTo(w)
+}
+
+var funcs = template.FuncMap{
+	// fieldError returns the first error for field or one of its subfields.
+	"fieldError": func(errs []service.FieldError, field string) string {
+		for _, e := range errs {
+			if e.Field == field || strings.HasPrefix(e.Field, field+".") {
+				return e.Message
+			}
+		}
+		return ""
+	},
+	"has":   slices.Contains[[]string],
+	"lower": strings.ToLower,
 }
 
 func (u *UI) internalError(w http.ResponseWriter, r *http.Request, err error) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
 )
@@ -30,7 +31,7 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := s.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, store: s, svc: New(s, nil)}
+	return &fixture{t: t, store: s, svc: New(s, secrets.EphemeralKeyring(), nil)}
 }
 
 // as returns a context authenticated as the named user, creating it if needed.

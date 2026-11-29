@@ -1,0 +1,13 @@
+{{define "title"}}{{.Data.Title}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<section class="card wide">
+  <h1>{{.Data.Title}}</h1>
+  <p>{{.Data.Message}}</p>
+  {{with .Data.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+  <form method="post" class="form-actions">
+    <button type="submit" class="danger">{{.Data.Button}}</button>
+    <a href="{{.Data.CancelURL}}">Cancel</a>
+  </form>
+</section>
+{{end}}

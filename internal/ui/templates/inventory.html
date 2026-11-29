@@ -1,0 +1,37 @@
+{{define "title"}}{{.Data.Inventory.Name}} · {{.Data.Project.Name}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{.Data.Inventory.Name}}</h1>
+    {{with .Data.Inventory.Description}}<p class="muted">{{.}}</p>{{end}}
+  </div>
+  {{if .Data.CanEdit}}
+  <div class="head-actions">
+    <a class="button" href="{{.Data.BaseURL}}/nodes/new">Add node</a>
+    <a class="button secondary" href="{{.Data.BaseURL}}/edit">Settings</a>
+  </div>
+  {{end}}
+</div>
+
+<dl class="facts">
+  <div><dt>Default user</dt><dd>{{if .Data.Inventory.DefaultUsername}}{{.Data.Inventory.DefaultUsername}}{{else}}<span class="muted">-</span>{{end}}</dd></div>
+  <div><dt>Default port</dt><dd>{{.Data.Inventory.DefaultPort}}</dd></div>
+  <div><dt>Default credential</dt><dd>{{if .Data.Inventory.DefaultCredential}}{{.Data.Inventory.DefaultCredential}}{{else}}<span class="muted">-</span>{{end}}</dd></div>
+  <div><dt>Host key policy</dt><dd>{{.Data.Inventory.HostKeyPolicy}}{{if eq .Data.Inventory.HostKeyPolicy "insecure"}} <span class="warn">not verified</span>{{end}}</dd></div>
+</dl>
+
+<section class="section">
+  <form class="filter" method="get" action="{{.Data.BaseURL}}" role="search">
+    <label for="filter">Filter nodes</label>
+    <div class="filter-row">
+      <input id="filter" name="filter" type="search" value="{{.Data.Results.Filter}}" autocomplete="off" spellcheck="false"
+             placeholder="tags:web &amp;&amp; env=prod"
+             hx-get="{{.Data.BaseURL}}/nodes" hx-trigger="input changed delay:250ms, search" hx-target="#node-results" hx-swap="outerHTML">
+      <button type="submit" class="secondary">Apply</button>
+    </div>
+    <p class="muted small">Examples: <code>web-01</code>, <code>name:web-*</code>, <code>tags:db &amp;&amp; !tags:replica</code>, <code>(region=us-east-1 || region=us-west-2)</code>. Values shown grey are inherited from the inventory or credential.</p>
+  </form>
+  {{template "node-results" .Data.Results}}
+</section>
+{{end}}
