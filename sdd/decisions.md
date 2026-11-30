@@ -84,6 +84,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-078 | Ad-hoc command defaults | Parallelism 5, node_failure continue, node credentials | Decided |
 | D-079 | Output stream path | Project-scoped SSE endpoint; amends API-7 | Decided |
 | D-080 | Ad-hoc retry | Retry all or only failed nodes; "Run again" pre-fills the form | Decided |
+| D-081 | Ansible before Git sync | Playbooks at an absolute path on the worker, optionally confined by `playbook_roots` | Decided |
 
 ---
 
@@ -382,8 +383,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Why:** with word-only quoting, the natural `echo "hi ${option.x}"` printed literal quotes, and `test "${node.name}" != x` silently compared the wrong string. Writing the milestone 4 tests hit this immediately. A test runs six quoting contexts × fourteen hostile values (`$(…)`, backticks, quotes, `'; echo pwned; '`) through a real `/bin/sh`.
 
 ## D-072: Claim-model dispatch
-- **Decision:** Workers ask for work. The engine (serialized by a lock) picks the oldest queued execution within its job's concurrency limits, moves it to `dispatched` with a conditional update, builds the plan, and hands it over with a cancel channel. There is no push dispatcher. The embedded worker uses an in-process `workerapi.Gateway`; milestone 5 exposes the same claim over gRPC as the lease RPC.
-- **Consequence:** with several server replicas, concurrency limits are only enforced per replica until claims are serialized in the database (milestone 5 or 10).
+- **Decision:** Workers ask for work. The engine (serialized by a lock) picks the oldest queued execution within its job's concurrency limits, moves it to `dispatched` with a conditional update, builds the plan, and hands it over with a cancel channel. There is no push dispatcher. The embedded worker uses an in-process `workerapi.Gateway`; milestone 6 exposes the same claim over gRPC as the lease RPC.
+- **Consequence:** with several server replicas, concurrency limits are only enforced per replica until claims are serialized in the database (milestone 6 or 10).
 
 ## D-073: Execution output format
 - **Decision:** Chunks are `{seq, ts, step, node, stream, data}`, with streams `stdout`, `stderr` and `system`. The worker splits output into lines (flushing partial lines at 16 KiB), masks secrets, strips `::set-output` lines, numbers chunks, and sends them in batches (every 100 ms or 200 chunks). The filesystem store writes JSON lines and gzips on finalize. An in-memory hub fans out to live viewers and drops viewers that lag.
@@ -410,3 +411,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Finished ad-hoc executions offer **Retry failed nodes** (one click, a new execution with the filter narrowed to the nodes whose status is `failed`) and **Run again** (the Run command form pre-filled). The API is `POST /projects/{p}/executions/{id}/retry` with `{"failed_only": bool}`, which needs `adhoc:run`. The new execution's `retry_of` links back.
 - **Why:** transient network failures (a host waking up, a brief ARP miss) are common, and re-running only the affected nodes avoids repeating work on the healthy ones.
 - **Not yet:** retrying job executions (failed nodes only, same options). Secret option values are discarded when an execution finishes (D-074), so a job retry would have to ask for them again.
+
+## D-081: Ansible steps before Git sync
+- **Decision:** Ansible moved ahead of remote workers (now milestone 5). Until Git sync (milestone 7) adds `repository:`, an `ansible` step's `playbook` is a clean absolute path on the worker, and the playbook's directory is the Ansible project directory (its `ansible.cfg`, roles and vars apply; in a container it is mounted read-only). The worker setting `ansible.playbook_roots` can restrict which directories playbooks may come from.
+- **Why:** it makes Ansible usable now with existing playbook checkouts, without building repository sync first. Confining paths matters because anyone with `job:edit` chooses the path.
+- **Consequences:** jobs depend on what's installed on the worker, which isn't versioned with the job. Repository playbooks, pinned to a commit, become the recommended form once Git sync exists. The path form stays for local setups.

@@ -1,5 +1,5 @@
 // Package worker runs executions assigned by a server: the embedded worker
-// in standalone mode today, remote workers over gRPC in milestone 5.
+// in standalone mode today, remote workers over gRPC in milestone 6.
 package worker
 
 import (
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -39,7 +40,10 @@ func New(cfg config.Worker, logger *slog.Logger, gw workerapi.Gateway) (*Worker,
 	}
 	return &Worker{
 		cfg: cfg, name: name, logger: logger, gateway: gw,
-		runner: &Runner{Executor: &ssh.Executor{}, Logger: logger},
+		runner: &Runner{
+			Executor: &ssh.Executor{}, Logger: logger,
+			Ansible: ansibleSettings{Ansible: cfg.Ansible, WorkDir: filepath.Join(cfg.DataDir, "runs")},
+		},
 	}, nil
 }
 
@@ -51,7 +55,7 @@ func (w *Worker) Name() string { return w.name }
 func (w *Worker) Run(ctx context.Context) error {
 	w.logger.Info("worker started", "name", w.name, "capacity", w.cfg.Capacity, "labels", w.cfg.Labels)
 	if w.gateway == nil {
-		w.logger.Warn("worker has no server connection: remote workers arrive with the worker protocol (milestone 5)")
+		w.logger.Warn("worker has no server connection: remote workers arrive with the worker protocol (milestone 6)")
 		<-ctx.Done()
 		w.logger.Info("worker stopped", "name", w.name)
 		return nil

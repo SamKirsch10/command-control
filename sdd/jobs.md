@@ -25,7 +25,7 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 
 Implemented: the spec format, validation with path-style errors (`spec.steps[1].command`), `command` and inline `script` steps, options (all D-047 types), step outputs (D-022), templating (D-017, D-071), become (D-048: `sudo`, plus passwordless `doas`; `su` needs a PTY and is rejected at run time), both strategies and failure policies (D-042, D-043), retries and timeouts, the `allow`/`skip`/`queue` concurrency policies and job-level `max_concurrent` (D-033), job versioning (the version increments on every change; the history of old versions isn't kept yet), ad-hoc commands (D-078), and the forms + YAML editor (D-038, D-069).
 
-Not yet: job `outputs` and chaining (D-026, milestone 8), `retry_lost` (D-037, needs remote workers), `script.path` (needs Git sync), project-level `max_concurrent`, and `ansible` steps (milestone 6).
+Not yet: job `outputs` and chaining (D-026, milestone 8), `retry_lost` (D-037, needs remote workers), `script.path` and `ansible.repository` (need Git sync), and project-level `max_concurrent`. Ansible steps take a playbook path on the worker for now (D-081).
 
 ## Step types (D-046)
 
@@ -44,7 +44,7 @@ Reuse across jobs happens through job chaining (see [triggers.md](triggers.md#jo
 - BEC-1: The credential carries `become_method` (`sudo` | `su` | `doas`) and an optional `become_password`.
 - BEC-2: A job (as a default) or a step (as an override) sets `become: true|false` (default `false`) and `become_user` (default `root`).
 - BEC-3: For `command` and `script` steps the worker wraps the command, for example `sudo -S -p '' -u <user> -- sh -c '<cmd>'`, with the password written to stdin and never put on the command line. `su` needs a PTY, which the worker allocates only for that case *(proposed)*.
-- BEC-4: For `ansible` steps, `become` maps to `--become --become-user --become-method`, and the password goes through a temp `become_password` file in the workspace.
+- BEC-4: For `ansible` steps, `become` maps to `--become --become-user`. The credential's become method and password become the `ansible_become_method` and `ansible_become_password` host variables in the generated inventory, a 0600 file in the workspace.
 - BEC-5: The become password is part of the masked-secret set (SEC-H1).
 
 ```yaml
@@ -83,7 +83,7 @@ steps:
 - `strategy.order` (D-042): `step-first` (default) or `node-first`.
   - `step-first`: step 1 runs on all target nodes (up to `parallelism` at a time). Once it has finished everywhere, step 2 starts. This is how Ansible's `linear` strategy behaves.
   - `node-first`: each node runs the whole step list on its own, with up to `parallelism` nodes in flight at once. This suits rolling restarts (`parallelism: 1`).
-  - An `ansible` step in a `node-first` job runs once per node with `--limit <node>` *(proposed)*. In `step-first` it runs once for all nodes.
+  - An `ansible` step in a `node-first` job runs once per node, with an inventory of just that node. In `step-first` it runs once for all remaining nodes, and Ansible's own forks (`-f`, from `parallelism`) parallelize it. Per-node results come from the play recap, so later steps continue only on the nodes that succeeded, as with command steps.
 - `strategy.node_failure` (D-043): `stop` (default) or `continue`.
   - `stop`: on the first node failure no new node work starts, in-flight node work finishes, and the execution is `failed`.
   - `continue`: failed nodes are excluded from later steps (in step-first) or skip their remaining steps (in node-first). The remaining nodes carry on, and the execution ends `failed` if any node failed.
@@ -168,7 +168,7 @@ Steps can publish key/value outputs for later steps and for chained jobs.
 - OUT-4: Node-scoped steps capture outputs per node. *(proposed)* resolution:
   - In a later node-scoped step, `${steps.X.outputs.k}` resolves to the value from the **same node**.
   - In an `ansible` step (`extra_vars`) or in job `outputs`, it resolves only if step X ran on exactly one node. Otherwise the explicit form `${steps.X.nodes.<node>.outputs.k}` is required.
-- OUT-5: In Ansible steps, `set_stats` data (from the callback plugin) becomes that step's outputs.
+- OUT-5: In Ansible steps, `set_stats` data (from the callback plugin) becomes that step's outputs: aggregated data for every node, and `per_host` data for its own node. Non-string values are JSON-encoded.
 - OUT-6: Limits: keys match `[A-Za-z_][A-Za-z0-9_]*`, values are at most 64 KiB, and there are at most 100 keys per step per node *(proposed)*. Secret masking applies to outputs too.
 - OUT-7: Outputs are stored with the execution, so they are visible in history.
 
@@ -236,12 +236,13 @@ spec:
     - id: deploy
       name: Deploy config
       ansible:
-        repository: infra-playbooks
-        playbook: playbooks/nginx.yml
+        playbook: /srv/ansible/nginx.yml # on the worker (D-081); `repository:` + a repo path with Git sync
         runtime: container               # auto (default) | host | container
         image: ghcr.io/example/ee-base:1.2
         pull: missing                    # always | missing | never
         extra_vars:
           service: "${option.service}"
-        credentials: [prod-ssh, vault-pass]
+        tags: [config]                   # also skip_tags, check, diff, verbosity (0-4)
+        vault_credentials: [vault-pass]  # ansible-vault credentials
+        registry_credential: ghcr        # for pulling the image
 ```

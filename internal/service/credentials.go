@@ -80,7 +80,7 @@ func (s *Service) CreateCredential(ctx context.Context, project string, in Crede
 	if err := v.err(); err != nil {
 		return store.Credential{}, err
 	}
-	fields, secretValues := compact(in.Fields), compact(in.Secrets)
+	fields, secretValues := compact(in.Fields), normalizeMultiline(t, compact(in.Secrets))
 	if err := validateCredential(t, fields, secretValues); err != nil {
 		return store.Credential{}, err
 	}
@@ -98,6 +98,29 @@ func (s *Service) CreateCredential(ctx context.Context, project string, in Crede
 		return store.Credential{}, conflict("credential_exists", "credential "+name+" already exists in project "+project)
 	}
 	return c, err
+}
+
+// normalizeMultiline gives multi-line secrets such as private keys Unix line
+// endings and a final newline. Browsers submit textareas with CRLF, and
+// OpenSSH rejects keys with either problem ("error in libcrypto").
+func normalizeMultiline(t CredentialType, secrets map[string]string) map[string]string {
+	for _, f := range t.Fields {
+		if v, ok := secrets[f.Name]; ok && f.Multiline {
+			secrets[f.Name] = normalizeText(v)
+		}
+	}
+	return secrets
+}
+
+// normalizeText converts CRLF and CR line endings to LF, trims surrounding
+// blank space and ends the text with one newline.
+func normalizeText(v string) string {
+	v = strings.ReplaceAll(v, "\r\n", "\n")
+	v = strings.ReplaceAll(v, "\r", "\n")
+	if v = strings.TrimSpace(v); v == "" {
+		return ""
+	}
+	return v + "\n"
 }
 
 // UpdateCredential changes a credential (credential:manage).
@@ -127,7 +150,7 @@ func (s *Service) UpdateCredential(ctx context.Context, project, name string, in
 		if err != nil {
 			return err
 		}
-		secretValues := merge(current, in.Secrets)
+		secretValues := normalizeMultiline(t, merge(current, in.Secrets))
 		if err := validateCredential(t, c.Fields, secretValues); err != nil {
 			return err
 		}

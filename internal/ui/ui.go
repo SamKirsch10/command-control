@@ -215,12 +215,13 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"has":   slices.Contains[[]string],
-	"lower": strings.ToLower,
-	"join":  strings.Join,
-	"add":   func(a, b int) int { return a + b },
-	"list":  func(v ...string) []string { return v },
-	"short": shortID,
+	"has":     slices.Contains[[]string],
+	"lower":   strings.ToLower,
+	"join":    strings.Join,
+	"kvLines": formatKeyValues,
+	"add":     func(a, b int) int { return a + b },
+	"list":    func(v ...string) []string { return v },
+	"short":   shortID,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

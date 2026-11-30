@@ -231,3 +231,31 @@ func htmlTextarea(t *testing.T, body, name string) string {
 	r := strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&", "&#34;", `"`, "&#39;", "'", "&quot;", `"`)
 	return r.Replace(m[1])
 }
+
+// Jobs without options run in one click: Run is a POST, with no form page.
+func TestRunWithoutOptionsSkipsForm(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.setupTargets(pa)
+	resp, body := e.do(pa, "POST", "/projects/web/jobs/new", url.Values{
+		"name": {"uptime"}, "inventory": {"prod"}, "parallelism": {"2"}, "order": {"step-first"}, "node_failure": {"stop"}, "concurrency": {"allow"},
+		"steps_count": {"1"}, "step.0.kind": {"command"}, "step.0.on_error": {"fail"}, "step.0.command": {"echo up"},
+		"tab": {"form"}, "op": {"save"},
+	})
+	wantRedirect(t, resp, body, "/projects/web/jobs/uptime")
+
+	oneClick := `<form method="post" action="/projects/web/jobs/uptime/run">`
+	for _, page := range []string{"/projects/web/jobs/uptime", "/projects/web"} {
+		if _, body = e.do(pa, "GET", page, nil); !strings.Contains(body, oneClick) || strings.Contains(body, `href="/projects/web/jobs/uptime/run"`) {
+			t.Errorf("%s: Run isn't one click:\n%s", page, body)
+		}
+	}
+	resp, _ = e.do(pa, "POST", "/projects/web/jobs/uptime/run", url.Values{})
+	m := executionLink.FindStringSubmatch(resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || m == nil {
+		t.Fatalf("run: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if summary := e.waitFinished(pa, m[1]); !strings.Contains(summary, oneClick) || !strings.Contains(summary, "Run again") {
+		t.Errorf("Run again isn't one click:\n%s", summary)
+	}
+}

@@ -273,14 +273,29 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 		pre := fmt.Sprintf("step.%d.", i)
 		path := fmt.Sprintf("spec.steps[%d]", i)
 		st := jobs.Step{ID: get(pre + "id"), Name: get(pre + "name"), OnError: get(pre + "on_error"), BecomeUser: get(pre + "become_user")}
-		if get(pre+"kind") == "script" {
+		switch get(pre + "kind") {
+		case "script":
 			st.Script = &jobs.Script{Inline: f.Get(pre + "script"), Interpreter: get(pre + "interpreter")}
 			for _, a := range strings.Split(f.Get(pre+"args"), "\n") {
 				if a = strings.TrimRight(a, "\r"); strings.TrimSpace(a) != "" {
 					st.Script.Args = append(st.Script.Args, a)
 				}
 			}
-		} else {
+		case "ansible":
+			a := &jobs.Ansible{
+				Playbook: get(pre + "playbook"), Runtime: get(pre + "runtime"), Image: get(pre + "image"), Pull: get(pre + "pull"),
+				Tags: splitList(get(pre + "tags")), SkipTags: splitList(get(pre + "skip_tags")),
+				Check: f.Get(pre+"check") != "", Diff: f.Get(pre+"diff") != "",
+				Verbosity:        num(path+".ansible.verbosity", get(pre+"verbosity")),
+				VaultCredentials: splitList(get(pre + "vault_credentials")), RegistryCredential: get(pre + "registry_credential"),
+			}
+			vars, varErrs := parseKeyValues(f.Get(pre+"extra_vars"), path+".ansible.extra_vars")
+			errs = append(errs, varErrs...)
+			if len(vars) > 0 {
+				a.ExtraVars = vars
+			}
+			st.Ansible = a
+		default:
 			st.Command = strings.TrimRight(strings.ReplaceAll(f.Get(pre+"command"), "\r\n", "\n"), "\n ")
 		}
 		st.Timeout = dur(path+".timeout", get(pre+"timeout"))
@@ -299,6 +314,17 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// splitList splits a comma-separated list, dropping empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
 
 // --- job page and run form
 

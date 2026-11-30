@@ -148,6 +148,7 @@
           <select id="step-{{$i}}-kind" name="step.{{$i}}.kind" data-kind-select>
             <option value="command" {{if eq $kind "command"}}selected{{end}}>Command</option>
             <option value="script" {{if eq $kind "script"}}selected{{end}}>Inline script</option>
+            <option value="ansible" {{if eq $kind "ansible"}}selected{{end}}>Ansible playbook</option>
           </select>
         </div>
       </div>
@@ -170,6 +171,74 @@
             <textarea id="step-{{$i}}-args" name="step.{{$i}}.args" rows="2" class="mono">{{if $s.Script}}{{join $s.Script.Args "\n"}}{{end}}</textarea>
           </div>
         </div>
+      </div>
+      <div data-kind="ansible">
+        {{$a := $s.Ansible}}{{$ap := printf "%s.ansible" $p}}
+        {{template "field-error" (fieldErrorExact $d.Errors $ap)}}
+        <div class="grid-3">
+          <div class="span-2">
+            <label for="step-{{$i}}-playbook">Playbook <span class="muted">(path on the worker)</span></label>
+            <input id="step-{{$i}}-playbook" name="step.{{$i}}.playbook" value="{{if $a}}{{$a.Playbook}}{{end}}" class="mono" placeholder="/srv/ansible/site.yml" spellcheck="false">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.playbook" $ap))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-runtime">Runtime</label>
+            <select id="step-{{$i}}-runtime" name="step.{{$i}}.runtime">
+              {{range $v := list "auto" "host" "container"}}<option value="{{$v}}" {{if and $a (eq $v $a.Runtime)}}selected{{end}}>{{$v}}</option>{{end}}
+            </select>
+          </div>
+        </div>
+        <label for="step-{{$i}}-extra_vars">Extra variables <span class="muted">(name=value per line; values may use ${option.…})</span></label>
+        <textarea id="step-{{$i}}-extra_vars" name="step.{{$i}}.extra_vars" rows="3" class="mono" spellcheck="false" placeholder="version=${option.version}">{{if $a}}{{kvLines $a.ExtraVars}}{{end}}</textarea>
+        {{template "field-error" (fieldError $d.Errors (printf "%s.extra_vars" $ap))}}
+        <div class="grid-3">
+          <div>
+            <label for="step-{{$i}}-tags">Tags</label>
+            <input id="step-{{$i}}-tags" name="step.{{$i}}.tags" value="{{if $a}}{{join $a.Tags ", "}}{{end}}" class="mono" placeholder="all">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.tags" $ap))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-skip_tags">Skip tags</label>
+            <input id="step-{{$i}}-skip_tags" name="step.{{$i}}.skip_tags" value="{{if $a}}{{join $a.SkipTags ", "}}{{end}}" class="mono">
+          </div>
+          <div>
+            <label for="step-{{$i}}-verbosity">Verbosity <span class="muted">(0–4)</span></label>
+            <input id="step-{{$i}}-verbosity" name="step.{{$i}}.verbosity" value="{{if and $a $a.Verbosity}}{{$a.Verbosity}}{{end}}" inputmode="numeric" placeholder="0">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.verbosity" $ap))}}
+          </div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" name="step.{{$i}}.check" value="1" {{if and $a $a.Check}}checked{{end}}> Check mode (dry run)</label>
+          <label><input type="checkbox" name="step.{{$i}}.diff" value="1" {{if and $a $a.Diff}}checked{{end}}> Show diffs</label>
+        </div>
+        <details {{if and $a (or $a.Image $a.VaultCredentials $a.RegistryCredential (ne $a.Pull "missing"))}}open{{end}}>
+          <summary>Credentials and execution environment</summary>
+          <div class="grid-2">
+            <div>
+              <label for="step-{{$i}}-vault_credentials">Vault credentials <span class="muted">(comma-separated)</span></label>
+              <input id="step-{{$i}}-vault_credentials" name="step.{{$i}}.vault_credentials" value="{{if $a}}{{join $a.VaultCredentials ", "}}{{end}}" class="mono">
+              {{template "field-error" (fieldError $d.Errors (printf "%s.vault_credentials" $ap))}}
+            </div>
+            <div>
+              <label for="step-{{$i}}-registry_credential">Registry credential</label>
+              <input id="step-{{$i}}-registry_credential" name="step.{{$i}}.registry_credential" value="{{if $a}}{{$a.RegistryCredential}}{{end}}" class="mono">
+              {{template "field-error" (fieldError $d.Errors (printf "%s.registry_credential" $ap))}}
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="span-2">
+              <label for="step-{{$i}}-image">Image <span class="muted">(container runtime)</span></label>
+              <input id="step-{{$i}}-image" name="step.{{$i}}.image" value="{{if $a}}{{$a.Image}}{{end}}" class="mono" placeholder="the worker's default" spellcheck="false">
+              {{template "field-error" (fieldError $d.Errors (printf "%s.image" $ap))}}
+            </div>
+            <div>
+              <label for="step-{{$i}}-pull">Pull</label>
+              <select id="step-{{$i}}-pull" name="step.{{$i}}.pull">
+                {{range $v := list "missing" "always" "never"}}<option value="{{$v}}" {{if and $a (eq $v $a.Pull)}}selected{{end}}>{{$v}}</option>{{end}}
+              </select>
+            </div>
+          </div>
+        </details>
       </div>
       <details {{if or $s.Timeout (ne $s.OnError "fail") $s.Become $s.BecomeUser}}open{{end}}>
         <summary>Error handling, timeout and privileges</summary>

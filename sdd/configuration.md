@@ -79,6 +79,8 @@ labels:
   zone: dmz
 capacity: 4
 ansible:
-  container_runtime: auto     # auto | podman | docker | nerdctl
-  default_image: ""           # override the default EE (D-028)
+  container_runtime: auto     # auto (podman, then docker) | podman | docker | nerdctl
+  default_image: ghcr.io/samkirsch10/command-control-ee:latest  # the default EE (D-028)
+  container_network: ""       # e.g. host; empty uses the runtime's default
+  playbook_roots: []          # directories playbooks must be in (D-081); empty allows any path
 ```

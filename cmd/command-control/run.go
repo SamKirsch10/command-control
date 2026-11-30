@@ -74,6 +74,7 @@ func newStandaloneCmd() *cobra.Command {
 				Name:     workerName,
 				DataDir:  filepath.Join(res.Config.DataDir, "worker"),
 				Capacity: config.DefaultWorker().Capacity, DrainTimeout: config.DefaultWorker().DrainTimeout,
+				Ansible: res.Config.Ansible,
 			}, logger.With("component", "worker"), srv.Engine().Gateway(workerName))
 			if err != nil {
 				return err
@@ -102,7 +103,7 @@ func newWorkerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w, err := worker.New(res.Config, logger, nil) // remote workers connect in milestone 5
+			w, err := worker.New(res.Config, logger, nil) // remote workers connect in milestone 6
 			if err != nil {
 				return err
 			}

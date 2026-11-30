@@ -41,3 +41,22 @@ jobs:
         run: go test -race -count=1 ./...
       - name: build
         run: make build
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: install ansible-core
+        run: |
+          python -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install --quiet "ansible-core==2.22.0"
+      - name: Ansible tests (host runtime and the EE image)
+        run: make test-ansible
+        env:
+          COMMAND_CONTROL_TEST_ANSIBLE: ${{ runner.temp }}/ansible/bin/ansible-playbook

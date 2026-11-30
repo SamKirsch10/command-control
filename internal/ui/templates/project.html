@@ -27,7 +27,8 @@
         <td class="small"><span class="mono">{{.Spec.Targets.Inventory}}</span>{{with .Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</td>
         <td>{{len .Spec.Steps}}</td>
         <td>{{.Description}}</td>
-        <td class="actions">{{if $.Data.CanRun}}<a href="/projects/{{$.Data.Project.Name}}/jobs/{{.Name}}/run">Run</a>{{end}}</td>
+        <td class="actions">{{if $.Data.CanRun}}{{if .Spec.Options}}<a href="/projects/{{$.Data.Project.Name}}/jobs/{{.Name}}/run">Run…</a>
+          {{else}}<form method="post" action="/projects/{{$.Data.Project.Name}}/jobs/{{.Name}}/run"><button type="submit" class="link-button">Run</button></form>{{end}}{{end}}</td>
       </tr>
     {{end}}
     </tbody>

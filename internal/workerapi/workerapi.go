@@ -1,6 +1,6 @@
 // Package workerapi is the contract between the server and workers
 // (sdd/execution.md). The embedded worker uses it in-process; remote
-// workers will use it over gRPC with mTLS (milestone 5).
+// workers will use it over gRPC with mTLS (milestone 6).
 package workerapi
 
 import (
@@ -25,6 +25,9 @@ type Plan struct {
 	// Options are the resolved option values, including secret ones.
 	Options map[string]string
 	Nodes   []Node
+	// Credentials are credentials steps reference by name (Ansible vault
+	// and registry credentials), decrypted.
+	Credentials map[string]*Credential
 	// Masks are secret values to replace with **** in output (SEC-H1).
 	Masks []string
 }

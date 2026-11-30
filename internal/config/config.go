@@ -23,8 +23,10 @@ type Server struct {
 	Database Database `yaml:"database"`
 	Auth     Auth     `yaml:"auth"`
 	Secrets  Secrets  `yaml:"secrets"`
-	Log      Log      `yaml:"log"`
-	Metrics  Metrics  `yaml:"metrics"`
+	// Ansible configures the embedded worker in standalone mode.
+	Ansible Ansible `yaml:"ansible"`
+	Log     Log     `yaml:"log"`
+	Metrics Metrics `yaml:"metrics"`
 }
 
 // Worker is the configuration for `command-control worker`.
@@ -36,6 +38,7 @@ type Worker struct {
 	Labels        map[string]string `yaml:"labels" help:"worker labels as k=v,k2=v2"`
 	Capacity      int               `yaml:"capacity" help:"maximum concurrent executions"`
 	DrainTimeout  time.Duration     `yaml:"drain_timeout" help:"on shutdown, how long running executions get to finish before they are canceled"`
+	Ansible       Ansible           `yaml:"ansible"`
 	Log           Log               `yaml:"log"`
 	Metrics       Metrics           `yaml:"metrics"`
 }
@@ -63,6 +66,35 @@ type Auth struct {
 	BootstrapAdminPassword string        `yaml:"bootstrap_admin_password" secret:"true" help:"password for the initial admin user (default: generated and logged once)"`
 }
 
+// Ansible configures how a worker runs Ansible steps (D-005, D-023, D-028).
+type Ansible struct {
+	ContainerRuntime string   `yaml:"container_runtime" help:"container CLI for execution environments: auto (podman, then docker), podman, docker or nerdctl"`
+	DefaultImage     string   `yaml:"default_image" help:"execution environment image when a step runs in a container and names none"`
+	ContainerNetwork string   `yaml:"container_network" help:"network for execution environment containers (empty: the runtime's default)"`
+	PlaybookRoots    []string `yaml:"playbook_roots" help:"directories playbooks must be in, comma-separated (empty: any absolute path)"`
+}
+
+// DefaultEEImage is the project-published execution environment (D-028, D-039).
+const DefaultEEImage = "ghcr.io/samkirsch10/command-control-ee:latest"
+
+func defaultAnsible() Ansible {
+	return Ansible{ContainerRuntime: "auto", DefaultImage: DefaultEEImage}
+}
+
+func (a Ansible) validate() error {
+	switch a.ContainerRuntime {
+	case "auto", "podman", "docker", "nerdctl":
+	default:
+		return fmt.Errorf("ansible.container_runtime must be auto, podman, docker or nerdctl, got %q", a.ContainerRuntime)
+	}
+	for _, r := range a.PlaybookRoots {
+		if !filepath.IsAbs(r) {
+			return fmt.Errorf("ansible.playbook_roots: %q is not an absolute path", r)
+		}
+	}
+	return nil
+}
+
 type Secrets struct {
 	MasterKey              string   `yaml:"master_key" secret:"true" help:"base64 32-byte key that encrypts credentials; prefer master_key_file"`
 	MasterKeyFile          string   `yaml:"master_key_file" help:"file holding the base64 master key (SQLite default: <data_dir>/master.key, generated; required with Postgres)"`
@@ -86,6 +118,7 @@ func DefaultServer() Server {
 		HTTP:     HTTP{Listen: ":8080"},
 		Database: Database{AutoMigrate: true},
 		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
+		Ansible:  defaultAnsible(),
 		Log:      Log{Level: "info", Format: "json"},
 	}
 }
@@ -96,6 +129,7 @@ func DefaultWorker() Worker {
 		DataDir:      "./data/worker",
 		Capacity:     4,
 		DrainTimeout: 30 * time.Second,
+		Ansible:      defaultAnsible(),
 		Log:          Log{Level: "info", Format: "json"},
 		Metrics:      Metrics{Listen: ":9091"},
 	}
@@ -127,7 +161,7 @@ func (s Server) Validate() error {
 	if s.Auth.SessionMaxAge < s.Auth.SessionTTL {
 		errs = append(errs, errors.New("auth.session_max_age must be at least auth.session_ttl"))
 	}
-	errs = append(errs, s.Log.validate())
+	errs = append(errs, s.Log.validate(), s.Ansible.validate())
 	return errors.Join(errs...)
 }
 
@@ -146,7 +180,7 @@ func (w Worker) Validate() error {
 	if w.Capacity < 1 {
 		errs = append(errs, fmt.Errorf("capacity must be at least 1, got %d", w.Capacity))
 	}
-	errs = append(errs, w.Log.validate())
+	errs = append(errs, w.Log.validate(), w.Ansible.validate())
 	return errors.Join(errs...)
 }
 

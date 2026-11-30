@@ -22,7 +22,7 @@ queued ──> dispatched ──> running ──> succeeded
 
 ## Dispatch
 
-*Implemented in milestone 4 as a claim model (D-072):* a worker asks for work, and the engine picks the oldest queued execution that passes the job's concurrency limits, then marks it `dispatched` with a conditional update (`WHERE status = 'queued'`), so it can never be dispatched twice. It builds the plan (resolved nodes, effective settings, decrypted credentials, secret option values, trusted host keys) and records the target nodes. Plan errors (missing inventory, no matching nodes) fail the execution with a message in its output. The embedded worker claims through an in-process gateway; remote workers will make the same call over gRPC (milestone 5). Label and capability matching below arrives with remote workers.
+*Implemented in milestone 4 as a claim model (D-072):* a worker asks for work, and the engine picks the oldest queued execution that passes the job's concurrency limits, then marks it `dispatched` with a conditional update (`WHERE status = 'queued'`), so it can never be dispatched twice. It builds the plan (resolved nodes, effective settings, decrypted credentials, secret option values, trusted host keys) and records the target nodes. Plan errors (missing inventory, no matching nodes) fail the execution with a message in its output. The embedded worker claims through an in-process gateway; remote workers will make the same call over gRPC (milestone 6). Label and capability matching below arrives with remote workers.
 
 - The dispatcher matches a queued execution to a worker on these criteria:
   1. `worker_selector` labels on the job are a subset of the worker's labels.
@@ -72,7 +72,7 @@ The worker always initiates the connection to the server, using mTLS.
 
 - On shutdown a worker stops taking work and gives running executions `drain_timeout` (default 30s) to finish, then cancels them ("canceled: the worker shut down…").
 - On startup, standalone mode marks anything its embedded worker was running as `lost`.
-- In plain `server` mode there is no embedded worker: executions stay `queued` (the UI says "Waiting for a worker…") until remote workers exist (milestone 5).
+- In plain `server` mode there is no embedded worker: executions stay `queued` (the UI says "Waiting for a worker…") until remote workers exist (milestone 6).
 
 ## Executor interface
 
@@ -111,21 +111,25 @@ type Session interface {
 ## Ansible runner (D-005)
 
 - **Runtime selection (D-028):** an Ansible step's `runtime` is `auto` (default) | `host` | `container`.
-  - `auto` uses the host's `ansible-playbook` if the worker has `ansible-host`. Otherwise it uses a container with the step's `image`, or, if none is set, the **default execution environment** image.
-  - The default EE image is published by the project and versioned with the release, for example `ghcr.io/samkirsch10/command-control-ee:<version>` (D-039). It contains `ansible-core` plus a small set of common collections (`ansible.posix`, `community.general`) *(proposed)*. The worker config can override it.
-  - A worker with neither Ansible on PATH nor a container runtime does **not** advertise Ansible capabilities. The UI explains why queued Ansible work isn't being picked up ("no worker can run Ansible: install ansible-core or podman/docker").
-  - This applies in every mode. In standalone mode it means Ansible works out of the box on any machine with podman or docker.
-- **Host runtime:** `ansible-playbook` from the worker's PATH, run in the execution workspace.
+  - `auto` uses the host's `ansible-playbook` if it is on PATH. Otherwise it uses a container with the step's `image`, or, if none is set, the worker's `ansible.default_image`.
+  - The default EE image is built from `ee/` and published by CI as `ghcr.io/samkirsch10/command-control-ee:latest` and `:<version>` (D-039). It contains `ansible-core`, OpenSSH, `sshpass`, git and rsync. Collections go in images built on top of it.
+  - A worker with neither Ansible nor a container runtime fails Ansible steps with "this worker can't run Ansible: install ansible-core, or docker/podman for execution environments". Advertising capabilities, so the dispatcher skips such workers, comes with remote workers.
+  - This applies in every mode. In standalone mode it means Ansible works on any machine with ansible-core, podman or docker.
+- **Workspace:** each run gets a private 0700 directory under the worker's `data_dir/runs`, removed afterwards. It holds the generated inventory, extra vars, key files, vault password files and the callback plugin.
+- **Host runtime:** `ansible-playbook` from the worker's PATH, run in the playbook's directory, so that `ansible.cfg`, `roles/` and `group_vars/` next to it apply. OpenSSH control sockets go in a short directory under `/tmp` (socket paths are limited to about 100 bytes), and the persistent connections are closed after the run.
 - **Container runtime (D-023):** the worker shells out to a container CLI. There is no SDK dependency.
-  - Worker config `container_runtime: auto | podman | docker | nerdctl`. `auto` looks for `podman`, then `docker`, on PATH *(proposed order)*. The worker advertises the `ansible-container` capability only when a runtime is found.
-  - Invocation shape: `<rt> run --rm --name command-control-<exec-id> --network host -v <workspace>:/runner:Z -w /runner <image> ansible-playbook …` *(proposed)*.
-  - The pull policy is set per step: `always | missing | never` (default `missing`). Private registries use a `registry` credential, applied through a per-execution auth file, never through a global `login`.
-  - Cancellation runs `<rt> stop -t <grace> command-control-<exec-id>`, then `kill`.
-  - Rootless Podman is supported. The `:Z` relabel is only applied where SELinux is detected.
-- The worker generates an inventory file from the resolved node list (node attributes become host vars), or passes the original Ansible inventory file when the inventory came from Git.
-- Credentials are materialized as an SSH key file, a vault password file and a become password, all passed to Ansible.
-- Structured events: a JSON callback plugin is used *(proposed)*, so the UI can show per-task and per-host results, not just raw text.
-- Ansible's exit codes map to execution status (0 = success, 2 = host failures, 4 = unreachable, and so on).
+  - Worker config `container_runtime: auto | podman | docker | nerdctl`. `auto` looks for `podman`, then `docker`, on PATH, then in Docker Desktop's install locations.
+  - Invocation shape: `<rt> run --rm --name command-control-<exec-id>-<step>-<try> --pull <policy> [--network <n>] [--user <uid>:0] -v <workspace>:/runner -v <playbook dir>:/runner/project:ro -w /runner/project <image> ansible-playbook …`.
+  - Docker and nerdctl run the container as the worker's UID with group 0, so the 0600 workspace files are readable. The image's entrypoint adds a passwd entry for that UID, which OpenSSH needs. Rootless Podman maps the worker's user to root and gets no `--user`.
+  - Control sockets live in the container's `/tmp`, not the bind mount (Docker Desktop's mounts can't hold sockets).
+  - The pull policy is set per step: `always | missing | never` (default `missing`). Private registries use a `registry` credential, applied through a per-run auth file (`DOCKER_CONFIG` or `REGISTRY_AUTH_FILE`), never through a global `login`.
+  - Cancellation runs `<rt> stop -t 10 <name>`, then kills the CLI process.
+  - The `:Z` relabel is only applied where SELinux is detected.
+- **Inventory:** the worker generates a JSON inventory from the resolved nodes. Node attributes become host variables, node tags become groups (sanitized to valid group names), and `ansible_host`, `ansible_port`, `ansible_user` and the credential come from the effective connection settings. Inventories from Git pass through unchanged (milestone 7).
+- **Host keys (D-020):** each node's `ansible_ssh_common_args` carries the inventory's policy: a generated `known_hosts` with `StrictHostKeyChecking=accept-new` for `tofu`, `=yes` for `strict`, and no checking for `insecure`. Keys OpenSSH learns during the run are recorded like the SSH executor's, and later steps of the same execution trust them.
+- **Credentials:** SSH keys are written as files (decrypted if they have a passphrase). Passwords become `ansible_password`, which needs `sshpass` on the controller (it is in the default EE). Vault credentials become `--vault-password-file` or `--vault-id <id>@<file>`. All secret values are masked in output.
+- **Structured events:** an embedded callback plugin (`command_control`) writes task results and the play recap as JSON lines next to the normal output. Per-node step status comes from the recap: failures or unreachable means `failed`. `set_stats` data becomes step outputs (OUT-5). If ansible-playbook dies before the recap, a non-zero exit fails every node. Showing per-task results in the UI is a later addition.
+- **Retries:** `on_error: retry` re-runs the playbook only on the nodes that failed.
 
 ## System executions
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ var (
 // Runner executes assignments.
 type Runner struct {
 	Executor executor.Executor
+	Ansible  ansibleSettings
 	Logger   *slog.Logger
 }
 
@@ -122,6 +124,17 @@ func (x *execution) stepFirst(ctx context.Context) {
 		if ctx.Err() != nil || len(active) == 0 {
 			return
 		}
+		if x.plan.Spec.Steps[si].Ansible != nil {
+			// One ansible-playbook run covers every node (it parallelizes itself).
+			if failed := x.runAnsibleStep(ctx, si, active); len(failed) > 0 {
+				if stopOnFailure {
+					x.out.system(-1, "", "stopping: step %q failed on %s (node_failure: stop)", x.plan.Spec.Steps[si].Label(), strings.Join(failed, ", "))
+					return
+				}
+				active = removeNodes(active, failed)
+			}
+			continue
+		}
 		sem := make(chan struct{}, x.parallelism())
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -175,7 +188,13 @@ func (x *execution) nodeFirst(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				if !x.runStep(ctx, si, n.Name) {
+				ok := true
+				if x.plan.Spec.Steps[si].Ansible != nil {
+					ok = len(x.runAnsibleStep(ctx, si, []workerapi.Node{n})) == 0
+				} else {
+					ok = x.runStep(ctx, si, n.Name)
+				}
+				if !ok {
 					if stopOnFailure {
 						stopped.Do(func() {
 							x.out.system(-1, "", "stopping: node %s failed (node_failure: stop); in-flight nodes finish", n.Name)
@@ -286,13 +305,16 @@ func (x *execution) attempt(ctx context.Context, si int, ns *nodeState) (status 
 		sctx, cancel = context.WithTimeoutCause(ctx, d, errTimedOut)
 		defer cancel()
 	}
-	name := ns.node.Name
+	x.mu.Lock()
+	node := ns.node // HostKeys may grow as keys are learned
+	x.mu.Unlock()
+	name := node.Name
 	ns.connOnce.Do(func() {
-		ns.conn, ns.connErr = x.r.Executor.Connect(sctx, ns.node, func(key string) {
+		ns.conn, ns.connErr = x.r.Executor.Connect(sctx, node, func(key string) {
 			x.out.system(-1, name, "trusting host key on first use: %s", key)
-			_ = x.rep.HostKeyLearned(x.rctx, ns.node.Hostname, ns.node.Port, key)
+			x.learnKey(node.Hostname, node.Port, key)
 		})
-		if ns.connErr == nil && ns.node.HostKeyPolicy == store.HostKeyInsecure {
+		if ns.connErr == nil && node.HostKeyPolicy == store.HostKeyInsecure {
 			x.out.system(-1, name, "warning: host key not verified (inventory host key policy is insecure)")
 		}
 	})
@@ -301,7 +323,7 @@ func (x *execution) attempt(ctx context.Context, si int, ns *nodeState) (status 
 		return store.ResultFailed, nil, nil, ns.connErr.Error()
 	}
 
-	env := stepEnv{plan: x.plan, node: ns.node, outputs: x.stepOutputs}
+	env := stepEnv{plan: x.plan, node: node, outputs: x.stepOutputs}
 	stdout := newLineWriter(x.out, si, name, logstore.Stdout)
 	stderr := newLineWriter(x.out, si, name, logstore.Stderr)
 	exit, err := x.execStep(sctx, env, st, ns.conn, stdout, stderr)
@@ -365,6 +387,19 @@ func stdinOf(rc remoteCommand) io.Reader {
 		return nil
 	}
 	return strings.NewReader(rc.Stdin)
+}
+
+// learnKey records a host key accepted on first use, and trusts it for the
+// rest of the execution on every node at that address.
+func (x *execution) learnKey(host string, port int, key string) {
+	_ = x.rep.HostKeyLearned(x.rctx, host, port, key)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, ns := range x.nodes {
+		if ns.node.Hostname == host && ns.node.Port == port && !slices.Contains(ns.node.HostKeys, key) {
+			ns.node.HostKeys = append(slices.Clone(ns.node.HostKeys), key)
+		}
+	}
 }
 
 func (x *execution) stepOutputs(stepID, node string) (map[string]string, bool) {

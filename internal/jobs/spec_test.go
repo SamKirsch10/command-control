@@ -122,7 +122,7 @@ func TestValidate(t *testing.T) {
 			{Name: "d", Script: &Script{Path: "scripts/x.sh"}},
 			{Name: "e", Command: "x", OnError: OnErrorRetry},
 			{Name: "later", Command: "x", Become: &yes, BecomeUser: "bad user"},
-			{Name: "ans", Ansible: map[string]any{"playbook": "site.yml"}},
+			{Name: "ans", Ansible: &Ansible{Playbook: "site.yml", Runtime: "vm", Verbosity: 9, ExtraVars: map[string]string{"x": "${node.name}"}}},
 		},
 	}
 	sp.Normalize()
@@ -132,7 +132,8 @@ func TestValidate(t *testing.T) {
 		"spec.options[5].default", "spec.options", "spec.targets.inventory", "spec.targets.filter",
 		"spec.strategy.parallelism", "spec.strategy.order", "spec.strategy.node_failure",
 		"spec.steps[0].command", "spec.steps[1]", "spec.steps[2]", "spec.steps[3].script.path",
-		"spec.steps[4].retry.attempts", "spec.steps[5].become_user", "spec.steps[6].ansible",
+		"spec.steps[4].retry.attempts", "spec.steps[5].become_user", "spec.steps[6].ansible.playbook",
+		"spec.steps[6].ansible.runtime", "spec.steps[6].ansible.verbosity", "spec.steps[6].ansible.extra_vars.x",
 	}
 	got := map[string]int{}
 	for _, p := range probs {
@@ -145,6 +146,45 @@ func TestValidate(t *testing.T) {
 	}
 	if got["spec.steps[0].command"] != 3 { // option.nope, node.color, steps.later (attr.env is fine)
 		t.Errorf("step 0 reference problems = %d, want 3: %+v", got["spec.steps[0].command"], probs)
+	}
+}
+
+func TestAnsibleStep(t *testing.T) {
+	sp := Spec{
+		Options: []Option{{Name: "version"}},
+		Targets: Targets{Inventory: "prod"},
+		Steps: []Step{{Name: "Deploy", Ansible: &Ansible{
+			Playbook: "/srv/ansible/site.yml", ExtraVars: map[string]string{"version": "${option.version}"}, Tags: []string{"web"},
+		}}},
+	}
+	sp.Normalize()
+	if probs := Validate(sp); len(probs) != 0 {
+		t.Fatalf("problems: %+v", probs)
+	}
+	a := sp.Steps[0].Ansible
+	if a.Runtime != RuntimeAuto || a.Pull != PullMissing || sp.Steps[0].Kind() != "ansible" {
+		t.Fatalf("normalized = %+v", a)
+	}
+	for _, bad := range []string{"relative/site.yml", "/srv/../etc/x.yml", "/srv//x.yml"} {
+		sp.Steps[0].Ansible.Playbook = bad
+		if len(Validate(sp)) == 0 {
+			t.Errorf("playbook %q accepted", bad)
+		}
+	}
+	sp.Steps[0].Ansible.Playbook = "/srv/site.yml"
+	sp.Steps[0].Command = "echo"
+	if probs := Validate(sp); len(probs) != 1 || probs[0].Path != "spec.steps[0]" {
+		t.Errorf("command + ansible: %+v", probs)
+	}
+	// node.* is fine in node-first order, where each run has one node.
+	sp.Steps[0].Command = ""
+	sp.Steps[0].Ansible.ExtraVars = map[string]string{"host": "${node.hostname}"}
+	if len(Validate(sp)) == 0 {
+		t.Error("node ref accepted in step-first Ansible step")
+	}
+	sp.Strategy.Order = OrderNodeFirst
+	if probs := Validate(sp); len(probs) != 0 {
+		t.Errorf("node-first: %+v", probs)
 	}
 }
 

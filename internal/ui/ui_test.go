@@ -59,7 +59,7 @@ func newEnv(t *testing.T) *env {
 	hub := logstore.NewHub()
 	eng := engine.New(st, ring, logs, hub, nil, nil)
 	svc.UseExecution(eng, logs, hub)
-	w, err := worker.New(config.Worker{Name: "test", Capacity: 2}, slog.New(slog.DiscardHandler), eng.Gateway("test"))
+	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway("test"))
 	if err != nil {
 		t.Fatal(err)
 	}

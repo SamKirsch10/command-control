@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -101,9 +102,45 @@ type Step struct {
 	Retry      *Retry   `json:"retry,omitempty" yaml:"retry,omitempty"`
 	Become     *bool    `json:"become,omitempty" yaml:"become,omitempty"`
 	BecomeUser string   `json:"become_user,omitempty" yaml:"become_user,omitempty"`
-	// Ansible is accepted by the parser only to give a clear error until
-	// Ansible steps exist (milestone 6).
-	Ansible any `json:"ansible,omitempty" yaml:"ansible,omitempty"`
+	Ansible    *Ansible `json:"ansible,omitempty" yaml:"ansible,omitempty"`
+}
+
+// Ansible runtimes (D-005, D-028) and image pull policies (D-023).
+const (
+	RuntimeAuto      = "auto"
+	RuntimeHost      = "host"
+	RuntimeContainer = "container"
+
+	PullMissing = "missing"
+	PullAlways  = "always"
+	PullNever   = "never"
+)
+
+// Ansible runs ansible-playbook on the worker against the step's nodes.
+// Unlike command and script steps it runs once for all nodes (or once per
+// node in node-first order).
+type Ansible struct {
+	// Playbook is an absolute path on the worker, until playbooks can come
+	// from Git repositories (milestone 7). Its directory is the project
+	// directory: ansible.cfg, roles/ and group_vars/ there are used.
+	Playbook string `json:"playbook" yaml:"playbook"`
+	Runtime  string `json:"runtime,omitempty" yaml:"runtime,omitempty"`
+	// Image is the execution environment for the container runtime
+	// (default: the worker's ansible.default_image).
+	Image string `json:"image,omitempty" yaml:"image,omitempty"`
+	Pull  string `json:"pull,omitempty" yaml:"pull,omitempty"`
+	// ExtraVars values may use ${...} references; they reach Ansible through
+	// a JSON file, never a shell.
+	ExtraVars map[string]string `json:"extra_vars,omitempty" yaml:"extra_vars,omitempty"`
+	Tags      []string          `json:"tags,omitempty" yaml:"tags,omitempty"`
+	SkipTags  []string          `json:"skip_tags,omitempty" yaml:"skip_tags,omitempty"`
+	Check     bool              `json:"check,omitempty" yaml:"check,omitempty"`
+	Diff      bool              `json:"diff,omitempty" yaml:"diff,omitempty"`
+	Verbosity int               `json:"verbosity,omitempty" yaml:"verbosity,omitempty"`
+	// VaultCredentials name ansible-vault credentials in the project.
+	VaultCredentials []string `json:"vault_credentials,omitempty" yaml:"vault_credentials,omitempty"`
+	// RegistryCredential names a registry credential for pulling Image.
+	RegistryCredential string `json:"registry_credential,omitempty" yaml:"registry_credential,omitempty"`
 }
 
 // Script is an inline script uploaded to each node.
@@ -120,9 +157,12 @@ type Retry struct {
 	Delay    Duration `json:"delay,omitempty" yaml:"delay,omitempty"`
 }
 
-// Kind reports "command" or "script".
+// Kind reports "command", "script" or "ansible".
 func (s Step) Kind() string {
-	if s.Script != nil {
+	switch {
+	case s.Ansible != nil:
+		return "ansible"
+	case s.Script != nil:
 		return "script"
 	}
 	return "command"
@@ -210,6 +250,14 @@ func (sp *Spec) Normalize() {
 		}
 		if st.Script != nil && st.Script.Interpreter == "" {
 			st.Script.Interpreter = "/bin/sh"
+		}
+		if a := st.Ansible; a != nil {
+			if a.Runtime == "" {
+				a.Runtime = RuntimeAuto
+			}
+			if a.Pull == "" {
+				a.Pull = PullMissing
+			}
 		}
 	}
 }
@@ -355,15 +403,19 @@ func Validate(sp Spec) []Problem {
 		case seen[s.ID]:
 			p.add(path+".id", "duplicate step id %q", s.ID)
 		}
-		if s.Ansible != nil {
-			p.add(path+".ansible", "Ansible steps aren't available yet")
+		kinds := 0
+		for _, set := range []bool{s.Command != "", s.Script != nil, s.Ansible != nil} {
+			if set {
+				kinds++
+			}
 		}
 		switch {
+		case kinds == 0:
+			p.add(path, "set command, script or ansible")
+		case kinds > 1:
+			p.add(path, "set only one of command, script and ansible")
 		case s.Ansible != nil:
-		case s.Command == "" && s.Script == nil:
-			p.add(path, "set command or script")
-		case s.Command != "" && s.Script != nil:
-			p.add(path, "set only one of command and script")
+			validateAnsible(&p, path+".ansible", *s.Ansible, sp.Strategy.Order, names, seen)
 		case s.Script != nil && s.Script.Path != "":
 			p.add(path+".script.path", "scripts from repositories need Git sync, which isn't available yet; use inline")
 		case s.Script != nil && strings.TrimSpace(s.Script.Inline) == "":
@@ -405,7 +457,52 @@ func Validate(sp Spec) []Problem {
 	return p
 }
 
-var userRe = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._@-]{0,63}$`)
+var (
+	userRe       = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._@-]{0,63}$`)
+	ansibleTagRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	varNameRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	imageRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$`)
+)
+
+func validateAnsible(p *problems, path string, a Ansible, order string, options, priorSteps map[string]bool) {
+	switch {
+	case a.Playbook == "":
+		p.add(path+".playbook", "required")
+	case !strings.HasPrefix(a.Playbook, "/") || filepath.Clean(a.Playbook) != a.Playbook || strings.ContainsAny(a.Playbook, "\x00\n"):
+		p.add(path+".playbook", "must be a clean absolute path on the worker, such as /srv/ansible/site.yml")
+	}
+	if !slices.Contains([]string{RuntimeAuto, RuntimeHost, RuntimeContainer}, a.Runtime) {
+		p.add(path+".runtime", "must be auto, host or container")
+	}
+	if !slices.Contains([]string{PullMissing, PullAlways, PullNever}, a.Pull) {
+		p.add(path+".pull", "must be missing, always or never")
+	}
+	if a.Image != "" && !imageRe.MatchString(a.Image) {
+		p.add(path+".image", "is not a valid image reference")
+	}
+	if a.Verbosity < 0 || a.Verbosity > 4 {
+		p.add(path+".verbosity", "must be between 0 and 4")
+	}
+	for _, t := range append(append([]string{}, a.Tags...), a.SkipTags...) {
+		if !ansibleTagRe.MatchString(t) {
+			p.add(path+".tags", "%q is not a valid tag", t)
+		}
+	}
+	for k, v := range a.ExtraVars {
+		if !varNameRe.MatchString(k) {
+			p.add(path+".extra_vars", "%q is not a valid variable name", k)
+		}
+		vp := path + ".extra_vars." + k
+		checkRefs(p, vp, v, options, priorSteps)
+		if order != OrderNodeFirst {
+			for _, r := range subst.Refs(v) {
+				if r.Namespace == "node" {
+					p.add(vp, "%s: node values are only available in node-first jobs (Ansible runs once for all nodes); use Ansible's own inventory variables", r.Text)
+				}
+			}
+		}
+	}
+}
 
 func checkTimeout(p *problems, path string, d Duration) {
 	if d < 0 || time.Duration(d) > maxTimeout {

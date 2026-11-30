@@ -2,14 +2,14 @@
 
 ## v1 (MVP)
 
-The milestones are ordered so that each one is usable on its own *(proposed)*.
+The milestones are ordered so that each one is usable on its own *(proposed)*. Ansible and remote workers swapped places after milestone 4.
 
 1. ✅ **Skeleton:** the binary with run modes, config, the store layer (SQLite and Postgres), migrations, slog, `/healthz`, `/metrics`. *(done: the worker has a lifecycle only, with the protocol arriving in milestone 5. The only table is `settings`.)*
 2. ✅ **Auth:** local users, bootstrap admin, sessions, API tokens, project RBAC. *(done: also pulled in the spec-first OpenAPI setup (D-056), projects, and the UI shell with login (D-062). Groups and service accounts are deferred.)*
 3. ✅ **Inventory and credentials:** projects, static inventory, built-in encrypted credentials. *(done: master key and rotation (D-063, D-064), six credential types, static inventories and nodes, the node filter language, and full CRUD UI (D-068).)*
-4. ✅ **Execution core:** jobs with command and script steps, `${...}` templating, step outputs, ad-hoc commands, the SSH executor with TOFU host keys, the embedded worker, the execution lifecycle, the log store (filesystem), the live log UI. *(done: claim-model engine (D-072), SSH executor with TOFU, embedded worker, file log store, live UI, and the forms + YAML job editor pulled forward (D-069). Deferred: job outputs/chaining (milestone 8), retry_lost (milestone 5), su become, project-level max_concurrent.)*
-5. **Remote workers:** the gRPC protocol, mTLS enrollment, dispatcher with labels and capabilities.
-6. **Ansible:** host and container runtimes, credential materialization, structured events.
+4. ✅ **Execution core:** jobs with command and script steps, `${...}` templating, step outputs, ad-hoc commands, the SSH executor with TOFU host keys, the embedded worker, the execution lifecycle, the log store (filesystem), the live log UI. *(done: claim-model engine (D-072), SSH executor with TOFU, embedded worker, file log store, live UI, and the forms + YAML job editor pulled forward (D-069). Deferred: job outputs/chaining (milestone 8), retry_lost (milestone 6), su become, project-level max_concurrent.)*
+5. ✅ **Ansible:** host and container runtimes, credential materialization, structured events. *(done, swapped ahead of remote workers: `ansible` steps with playbooks at a path on the worker until Git sync (D-081), host and container runtimes, the callback plugin for per-node results and `set_stats` outputs, vault and registry credentials, and the default EE image (`ee/`, published by CI). Deferred: worker capabilities (with remote workers), per-task results in the UI.)*
+6. **Remote workers:** the gRPC protocol, mTLS enrollment, dispatcher with labels and capabilities.
 7. **Git sync and Ansible inventories:** repositories, YAML resources (read-only in the UI), `ansible-file` and `ansible-plugin` inventories through worker system executions, commit pinning, the default EE image.
 8. **Triggers:** cron scheduler with leader election, webhooks, job chaining.
 9. **CLI client** (the OpenAPI setup was done in milestone 2, D-056) and the `/api/docs` reference.

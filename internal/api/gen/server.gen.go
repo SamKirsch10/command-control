@@ -125,6 +125,48 @@ func (e InventoryKind) Valid() bool {
 	}
 }
 
+// Defines values for JobAnsiblePull.
+const (
+	Always  JobAnsiblePull = "always"
+	Missing JobAnsiblePull = "missing"
+	Never   JobAnsiblePull = "never"
+)
+
+// Valid indicates whether the value is a known member of the JobAnsiblePull enum.
+func (e JobAnsiblePull) Valid() bool {
+	switch e {
+	case Always:
+		return true
+	case Missing:
+		return true
+	case Never:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobAnsibleRuntime.
+const (
+	Auto      JobAnsibleRuntime = "auto"
+	Container JobAnsibleRuntime = "container"
+	Host      JobAnsibleRuntime = "host"
+)
+
+// Valid indicates whether the value is a known member of the JobAnsibleRuntime enum.
+func (e JobAnsibleRuntime) Valid() bool {
+	switch e {
+	case Auto:
+		return true
+	case Container:
+		return true
+	case Host:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JobOptionType.
 const (
 	JobOptionTypeBool      JobOptionType = "bool"
@@ -598,6 +640,38 @@ type Job struct {
 	Version     int       `json:"version"`
 }
 
+// JobAnsible Runs ansible-playbook once for the step's nodes (D-081).
+type JobAnsible struct {
+	Check *bool `json:"check,omitempty"`
+	Diff  *bool `json:"diff,omitempty"`
+
+	// ExtraVars Values may use ${option.*} and ${steps.*} references.
+	ExtraVars *map[string]string `json:"extra_vars,omitempty"`
+
+	// Image Execution environment image for the container runtime (default the worker's ansible.default_image).
+	Image *string `json:"image,omitempty"`
+
+	// Playbook Absolute path to the playbook on the worker. Its directory is the Ansible project directory.
+	Playbook string          `json:"playbook"`
+	Pull     *JobAnsiblePull `json:"pull,omitempty"`
+
+	// RegistryCredential Name of a registry credential for pulling the image.
+	RegistryCredential *string            `json:"registry_credential,omitempty"`
+	Runtime            *JobAnsibleRuntime `json:"runtime,omitempty"`
+	SkipTags           *[]string          `json:"skip_tags,omitempty"`
+	Tags               *[]string          `json:"tags,omitempty"`
+
+	// VaultCredentials Names of ansible-vault credentials.
+	VaultCredentials *[]string `json:"vault_credentials,omitempty"`
+	Verbosity        *int      `json:"verbosity,omitempty"`
+}
+
+// JobAnsiblePull defines model for JobAnsible.Pull.
+type JobAnsiblePull string
+
+// JobAnsibleRuntime defines model for JobAnsible.Runtime.
+type JobAnsibleRuntime string
+
 // JobList defines model for JobList.
 type JobList struct {
 	Items []Job `json:"items"`
@@ -656,8 +730,11 @@ type JobSpec struct {
 // JobSpecConcurrency defines model for JobSpec.Concurrency.
 type JobSpecConcurrency string
 
-// JobStep Set exactly one of command and script.
+// JobStep Set exactly one of command, script and ansible.
 type JobStep struct {
+	// Ansible Runs ansible-playbook once for the step's nodes (D-081).
+	Ansible *JobAnsible `json:"ansible,omitempty"`
+
 	// Become Overrides the job's become.
 	Become     *bool   `json:"become,omitempty"`
 	BecomeUser *string `json:"become_user,omitempty"`

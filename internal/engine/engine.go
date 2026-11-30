@@ -5,7 +5,7 @@
 // Workers claim work with a conditional status update (queued ->
 // dispatched), so an execution can't be dispatched twice. The embedded
 // worker calls the engine in-process through Gateway; remote workers will
-// reach the same code over gRPC (milestone 5).
+// reach the same code over gRPC (milestone 6).
 package engine
 
 import (
@@ -270,6 +270,42 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	if len(nodes) == 0 {
 		return workerapi.Plan{}, fmt.Errorf("no nodes in inventory %s match the targets (filter %q)", inv.Name, spec.Targets.Filter)
 	}
+
+	// Credentials Ansible steps name (vault passwords, registry logins).
+	byName := make(map[string]store.Credential, len(creds))
+	for _, c := range creds {
+		byName[c.Name] = c
+	}
+	stepCreds := map[string]*workerapi.Credential{}
+	for _, st := range spec.Steps {
+		if st.Ansible == nil {
+			continue
+		}
+		names := append([]string(nil), st.Ansible.VaultCredentials...)
+		if st.Ansible.RegistryCredential != "" {
+			names = append(names, st.Ansible.RegistryCredential)
+		}
+		for _, name := range names {
+			if stepCreds[name] != nil {
+				continue
+			}
+			c, ok := byName[name]
+			if !ok {
+				return workerapi.Plan{}, fmt.Errorf("credential %s no longer exists", name)
+			}
+			wc, ok := decrypted[c.ID]
+			if !ok {
+				if wc, err = e.decrypt(c); err != nil {
+					return workerapi.Plan{}, err
+				}
+				decrypted[c.ID] = wc
+				for _, v := range wc.Secrets {
+					masks = append(masks, v)
+				}
+			}
+			stepCreds[name] = wc
+		}
+	}
 	for i, n := range nodes {
 		if err := e.store.CreateExecutionNode(ctx, store.ExecutionNode{
 			ExecutionID: ex.ID, Name: n.Name, Position: i, Hostname: n.Hostname, Status: store.ResultPending,
@@ -279,7 +315,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	}
 	return workerapi.Plan{
 		ExecutionID: ex.ID, Project: project.Name, Kind: ex.Kind, JobName: ex.JobName, Trigger: ex.Trigger,
-		TriggeredBy: ex.TriggeredByName, Spec: spec, Options: options, Nodes: nodes, Masks: masks,
+		TriggeredBy: ex.TriggeredByName, Spec: spec, Options: options, Nodes: nodes, Credentials: stepCreds, Masks: masks,
 	}, nil
 }
 

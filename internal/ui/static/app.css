@@ -197,6 +197,7 @@ button.primary.inline { width: auto; margin-top: 0; padding: 0.55rem 1.2rem; }
 
 .table-wrap { overflow-x: auto; }
 .table td.actions { text-align: right; white-space: nowrap; }
+.table td.actions form { display: inline; margin: 0; }
 .tag { display: inline-block; padding: 0 0.4rem; border-radius: 4px; background: var(--tag-bg); font-size: 0.8rem; font-family: var(--mono); }
 .inherited { color: var(--muted); font-style: italic; }
 .warn { color: var(--warn-text); font-size: 0.85rem; }
@@ -252,6 +253,7 @@ fieldset.section-box legend { font-weight: 600; padding: 0 0.4rem; }
 .step-head { display: flex; justify-content: space-between; align-items: center; }
 .step-head .repeat-actions { margin: 0; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1rem; }
+.grid-3 > .span-2 { grid-column: span 2; }
 details summary { cursor: pointer; color: var(--muted); margin: 0.75rem 0 0.25rem; }
 .danger-text { color: var(--danger); }
 .notice { padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--ok-bg); color: var(--ok); }
@@ -276,6 +278,7 @@ ol.steps pre { margin: 0.25rem 0 0.75rem; }
 
 @media (max-width: 600px) {
   .grid-3 { grid-template-columns: 1fr; }
+  .grid-3 > .span-2 { grid-column: auto; }
   .grid-2 { grid-template-columns: 1fr; }
   .card { padding: 1.5rem; }
 }

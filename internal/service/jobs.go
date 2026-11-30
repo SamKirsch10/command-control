@@ -115,7 +115,45 @@ func (s *Service) ValidateJobSpec(ctx context.Context, p store.Project, sp *jobs
 			return err
 		}
 	}
+	if err := s.checkStepCredentials(ctx, p, *sp, &v); err != nil {
+		return err
+	}
 	return v.err()
+}
+
+// checkStepCredentials checks that credentials Ansible steps name exist and
+// have the right type.
+func (s *Service) checkStepCredentials(ctx context.Context, p store.Project, sp jobs.Spec, v *validator) error {
+	creds, err := s.store.ListCredentials(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	types := map[string]string{}
+	for _, c := range creds {
+		types[c.Name] = c.Type
+	}
+	check := func(path, name, want string) {
+		switch t, ok := types[name]; {
+		case !ok:
+			v.add(path, "no credential named %s in project %s", name, p.Name)
+		case t != want:
+			v.add(path, "credential %s is a %s credential, not %s", name, t, want)
+		}
+	}
+	for i, st := range sp.Steps {
+		a := st.Ansible
+		if a == nil {
+			continue
+		}
+		path := fmt.Sprintf("spec.steps[%d].ansible", i)
+		for _, name := range a.VaultCredentials {
+			check(path+".vault_credentials", name, store.CredentialAnsibleVault)
+		}
+		if a.RegistryCredential != "" {
+			check(path+".registry_credential", a.RegistryCredential, store.CredentialRegistry)
+		}
+	}
+	return nil
 }
 
 // CreateJob creates a job (job:edit).

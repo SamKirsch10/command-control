@@ -47,6 +47,23 @@ with `command-control admin user create <name> --admin`.
 | `command-control config show [worker]` | Print effective config and where each value came from |
 | `command-control version` | Print build information |
 
+## Ansible
+
+Jobs can have `ansible` steps that run `ansible-playbook` on the worker against the job's
+nodes. For now the playbook is a path on the worker (Git repositories come later):
+
+```yaml
+- name: Deploy
+  ansible:
+    playbook: /srv/ansible/site.yml   # its directory's ansible.cfg, roles/, group_vars/ apply
+    extra_vars: { version: "${option.version}" }
+```
+
+The worker uses `ansible-playbook` from its PATH, or else runs the playbook in a container
+(podman or docker) from the default execution environment image. `make ee` builds that
+image locally from [`ee/`](ee/Dockerfile). Node attributes become host variables and tags
+become groups. `set_stats` data becomes step outputs.
+
 ## Configuration
 
 Built-in defaults < YAML file < `COMMAND_CONTROL_*` env vars < flags. Every setting has all
@@ -60,6 +77,8 @@ make test            # unit tests; Postgres tests skip without a DSN
 make test-postgres   # Postgres store tests, DSN from env or .env.test (see .env.example)
 make generate        # regenerate sqlc + OpenAPI code after editing SQL or api/openapi.yaml
 make vendor-assets   # re-download vendored browser assets and verify their checksums
+make ee              # build the execution environment image (podman or docker)
+make test-ansible    # Ansible tests against a real ansible-playbook, plus the EE image if a container CLI exists
 make all             # fmt-check, vet, test, build
 ```
 

@@ -8,7 +8,8 @@
     {{with $d.Job.Description}}<p class="muted">{{.}}</p>{{end}}
   </div>
   <div class="head-actions">
-    {{if $d.CanRun}}<a class="button" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run">Run</a>{{end}}
+    {{if $d.CanRun}}{{if $d.Job.Spec.Options}}<a class="button" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run">Run…</a>
+    {{else}}<form method="post" action="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run"><button type="submit">Run</button></form>{{end}}{{end}}
     {{if $d.CanEdit}}<a class="button secondary" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/edit">Edit</a>{{end}}
   </div>
 </div>
@@ -25,7 +26,9 @@
   <ol class="steps">
     {{range $d.Job.Spec.Steps}}
     <li><strong>{{.Label}}</strong> <span class="muted small mono">{{.ID}}</span>
-      {{if .Script}}<pre>{{.Script.Inline}}</pre>{{else}}<pre>{{.Command}}</pre>{{end}}
+      {{if .Ansible}}{{with .Ansible}}<p class="small">Ansible playbook <code>{{.Playbook}}</code> · runtime {{.Runtime}}{{with .Image}} · image <code>{{.}}</code>{{end}}{{if .Check}} · check mode{{end}}{{with .Tags}} · tags {{join . ", "}}{{end}}</p>
+      {{with .ExtraVars}}<pre>{{kvLines .}}</pre>{{end}}{{end}}
+      {{else if .Script}}<pre>{{.Script.Inline}}</pre>{{else}}<pre>{{.Command}}</pre>{{end}}
     </li>
     {{end}}
   </ol>

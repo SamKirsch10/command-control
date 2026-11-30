@@ -39,7 +39,8 @@
       {{if and .CanRun (not .Finished)}}
       <form method="post" action="{{.BaseURL}}/cancel"><button type="submit" class="danger" {{if .Exec.CancelRequested}}disabled{{end}}>{{if .Exec.CancelRequested}}Cancelling…{{else}}Cancel{{end}}</button></form>
       {{end}}
-      {{if and .CanRun .Finished (eq .Exec.Kind "job")}}<a class="button secondary" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}/run?from={{.Exec.ID}}">Run again</a>{{end}}
+      {{if and .CanRun .Finished (eq .Exec.Kind "job")}}{{if .Exec.Spec.Options}}<a class="button secondary" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}/run?from={{.Exec.ID}}">Run again…</a>
+      {{else}}<form method="post" action="/projects/{{.Project}}/jobs/{{.Exec.JobName}}/run"><button type="submit" class="secondary">Run again</button></form>{{end}}{{end}}
       {{if and .CanAdhoc .Finished (eq .Exec.Kind "adhoc")}}
         {{if .FailedNodes}}
         <form method="post" action="{{.BaseURL}}/retry"><input type="hidden" name="failed_only" value="1">

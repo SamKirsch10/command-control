@@ -77,6 +77,19 @@ func TestCredentials(t *testing.T) {
 	_, err = f.svc.CreateCredential(pa, "web", in)
 	wantKind(t, err, KindConflict)
 
+	// Keys pasted into a browser arrive with CRLF line endings; OpenSSH
+	// rejects those, so they are stored with LF and a final newline.
+	pasted := in
+	pasted.Name = "pasted"
+	pasted.Secrets = map[string]string{"private_key": strings.ReplaceAll(strings.TrimSpace(key), "\n", "\r\n")}
+	pc, err := f.svc.CreateCredential(pa, "web", pasted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sec, err := f.svc.open(pc); err != nil || sec["private_key"] != strings.TrimSpace(key)+"\n" {
+		t.Fatalf("pasted key stored as %q (%v)", sec["private_key"], err)
+	}
+
 	// Validation.
 	bad := []CredentialInput{
 		{Name: "Bad Name", Type: store.CredentialGeneric, Secrets: map[string]string{"A": "b"}},

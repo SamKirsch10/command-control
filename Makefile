@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres generate check-generated vendor-assets vet fmt fmt-check run clean
+.PHONY: all build test test-postgres test-ansible ee generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
@@ -28,6 +28,22 @@ test-postgres: ## Store conformance tests against Postgres (DSN from env or .env
 	fi; \
 	if [ -z "$$dsn" ]; then echo "set COMMAND_CONTROL_TEST_POSTGRES_DSN or create .env.test (see .env.example)"; exit 1; fi; \
 	COMMAND_CONTROL_TEST_POSTGRES_DSN="$$dsn" go test -race -count=1 -v -run . ./internal/store/postgres/
+
+# Ansible tests use ansible-playbook from COMMAND_CONTROL_TEST_ANSIBLE or PATH,
+# and run the execution environment image when docker or podman is available.
+EE_IMAGE ?= command-control-ee:dev
+CONTAINER_CLI ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || ls $(HOME)/.docker/bin/docker 2>/dev/null)
+
+ee: ## Build the default execution environment image (EE_IMAGE)
+	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) ee/
+
+test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE image, with a container runtime)
+	@bin="$${COMMAND_CONTROL_TEST_ANSIBLE:-$$(command -v ansible-playbook)}"; \
+	if [ -z "$$bin" ]; then echo "install ansible-core or set COMMAND_CONTROL_TEST_ANSIBLE to ansible-playbook's path"; exit 1; fi; \
+	ee=; if [ -n "$(CONTAINER_CLI)" ]; then $(MAKE) --no-print-directory ee && ee="$(EE_IMAGE)"; fi; \
+	PATH="$$(dirname $(CONTAINER_CLI) 2>/dev/null):$$PATH" COMMAND_CONTROL_TEST_ANSIBLE="$$bin" COMMAND_CONTROL_TEST_EE_IMAGE="$$ee" \
+		go test -race -count=1 -v -run Ansible ./internal/worker/ ./internal/ui/
 
 OAPI_SERVER := api/oapi-codegen.server.yaml
 OAPI_CLIENT := api/oapi-codegen.client.yaml
