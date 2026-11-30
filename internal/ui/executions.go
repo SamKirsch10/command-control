@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,9 @@ type executionData struct {
 	CanRun      bool
 	CanAdhoc    bool
 	FailedNodes int
+	// SelfLabeled lists the indexes of steps whose output names its own
+	// hosts (Ansible's "ok: [web-01]"), so the log shows no node prefix.
+	SelfLabeled string
 	Rows        []gridRow
 	Outputs     []outputRow
 	BaseURL     string
@@ -73,6 +77,13 @@ func (u *UI) executionData(r *http.Request) (executionData, error) {
 			d.FailedNodes++
 		}
 	}
+	var selfLabeled []string
+	for i, st := range v.Spec.Steps {
+		if st.Ansible != nil {
+			selfLabeled = append(selfLabeled, strconv.Itoa(i))
+		}
+	}
+	d.SelfLabeled = strings.Join(selfLabeled, " ")
 	results := map[string]store.StepResult{}
 	for _, res := range v.Results {
 		results[fmt.Sprintf("%d/%s", res.StepIndex, res.NodeName)] = res
@@ -145,6 +156,8 @@ func (u *UI) executionText(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
+	// ?timestamps=0 leaves out the times, for output as the commands printed it.
+	timestamps := !isOff(r.URL.Query().Get("timestamps"))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s.log"`, id))
 	var after int64
@@ -154,17 +167,38 @@ func (u *UI) executionText(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, c := range chunks {
-			prefix := c.Node
-			if c.Stream == logstore.System {
-				prefix = "command-control"
-			}
-			fmt.Fprintf(w, "%s [%s] %s", c.Time.Format(time.RFC3339), prefix, c.Data)
+			_, _ = io.WriteString(w, rawLine(timestamps, c.Time, c.Stream == logstore.System, c.Data))
 			after = c.Seq
 		}
 		if !more {
 			return
 		}
 	}
+}
+
+func isOff(v string) bool {
+	switch strings.ToLower(v) {
+	case "0", "false", "no", "off":
+		return true
+	}
+	return false
+}
+
+// rawLine formats one line of output.txt: "<time> <text>", without node
+// names, and with no trailing space on blank lines. Messages from
+// command-control itself are marked [command-control].
+func rawLine(timestamps bool, ts time.Time, system bool, data string) string {
+	var parts []string
+	if timestamps {
+		parts = append(parts, ts.Format(time.RFC3339))
+	}
+	if system {
+		parts = append(parts, "[command-control]")
+	}
+	if text := strings.TrimRight(data, "\r\n"); text != "" {
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, " ") + "\n"
 }
 
 func (u *UI) cancelExecution(w http.ResponseWriter, r *http.Request) {

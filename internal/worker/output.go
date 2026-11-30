@@ -128,6 +128,9 @@ type lineWriter struct {
 	step   int
 	node   string
 	stream string
+	// nodeOf, when set, picks each line's node (output that covers several
+	// nodes, like ansible-playbook's); "" leaves the line untagged.
+	nodeOf func(line string) string
 
 	mu      sync.Mutex
 	partial []byte
@@ -220,7 +223,11 @@ func (w *lineWriter) line(l string) {
 			return
 		}
 	}
-	w.sink.emit(w.step, w.node, w.stream, w.sink.masker.mask(l))
+	node := w.node
+	if w.nodeOf != nil {
+		node = w.nodeOf(strings.TrimRight(l, "\r\n"))
+	}
+	w.sink.emit(w.step, node, w.stream, w.sink.masker.mask(l))
 }
 
 func (w *lineWriter) setOutput(k, v string) {

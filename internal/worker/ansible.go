@@ -330,8 +330,16 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 5 * time.Second // don't hang on pipes a stray grandchild holds
-	stdout := newLineWriter(x.out, si, "", logstore.Stdout)
-	stderr := newLineWriter(x.out, si, "", logstore.Stderr)
+	// A run for one node is all that node's; otherwise attribute lines by host.
+	only := ""
+	if len(nodes) == 1 {
+		only = nodes[0].Name
+	}
+	stdout := newLineWriter(x.out, si, only, logstore.Stdout)
+	if only == "" {
+		stdout.nodeOf = newHostAttributor(nodes)
+	}
+	stderr := newLineWriter(x.out, si, only, logstore.Stderr)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	exit, runErr := x.runProcess(sctx, cmd, kind, cli, bin, containerName(x.plan.ExecutionID, si, attempt))
 	stdout.Close()
@@ -454,6 +462,43 @@ func plainKey(c *workerapi.Credential) ([]byte, error) {
 		return nil, fmt.Errorf("credential %s: %w", c.Name, err)
 	}
 	return pem.EncodeToMemory(block), nil
+}
+
+var (
+	// "ok: [web-01]", "fatal: [web-02]: FAILED! => ...", "changed: [db -> localhost]"
+	hostResultRe = regexp.MustCompile(`^(?:ok|changed|fatal|failed|skipping|unreachable|ignored|rescued): \[([^\]\s]+)(?: -> [^\]]*)?\]`)
+	// "web-01   : ok=3    changed=0 ..." in the PLAY RECAP
+	recapRe = regexp.MustCompile(`^(\S+)\s+: ok=\d+`)
+)
+
+// newHostAttributor attributes ansible-playbook's default output to nodes,
+// for the output's node filter: a host result line and the lines that
+// continue it (multi-line results) belong to that host, as does its recap
+// row. Headers, warnings, errors and blank lines belong to no node.
+func newHostAttributor(nodes []workerapi.Node) func(string) string {
+	known := make(map[string]bool, len(nodes))
+	for _, n := range nodes {
+		known[n.Name] = true
+	}
+	current := ""
+	return func(line string) string {
+		if m := hostResultRe.FindStringSubmatch(line); m != nil && known[m[1]] {
+			current = m[1]
+			return current
+		}
+		if m := recapRe.FindStringSubmatch(line); m != nil && known[m[1]] {
+			current = ""
+			return m[1]
+		}
+		switch {
+		case strings.TrimSpace(line) == "", line[0] != ' ' && line[0] != '\t' && line[0] != '}' && line[0] != ']' && !strings.HasPrefix(line, "...ignoring"):
+			// A blank line or a new top-level line (PLAY, TASK, [WARNING],
+			// [ERROR], included: ...) ends the current host's result.
+			current = ""
+			return ""
+		}
+		return current
+	}
 }
 
 // controlDir makes a directory for OpenSSH control sockets. It is short

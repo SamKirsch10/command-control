@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,7 +135,7 @@ func TestJobEditorRunAndExecutionPages(t *testing.T) {
 		t.Fatalf("summary:\n%s", summary)
 	}
 	_, text := e.do(pa, "GET", "/projects/web/executions/"+id+"/output.txt", nil)
-	if !strings.Contains(text, "[web-01] hi from web-01") || !strings.Contains(text, "v=7") {
+	if !strings.Contains(text, "Z hi from web-01\n") || !strings.Contains(text, "v=7") || strings.Contains(text, "[web-01]") {
 		t.Fatalf("output.txt:\n%s", text)
 	}
 	_, stream := e.do(pa, "GET", "/projects/web/executions/"+id+"/stream", nil)
@@ -164,6 +165,9 @@ func TestJobEditorRunAndExecutionPages(t *testing.T) {
 	}
 	okAdhoc := m[1]
 	e.waitFinished(pa, okAdhoc)
+	if _, text := e.do(pa, "GET", "/projects/web/executions/"+okAdhoc+"/output.txt?timestamps=0", nil); !slices.Contains(strings.Split(text, "\n"), "adhoc-web-02") {
+		t.Errorf("plain output.txt:\n%s", text)
+	}
 	if _, text := e.do(pa, "GET", "/projects/web/executions/"+okAdhoc+"/output.txt", nil); !strings.Contains(text, "adhoc-web-02") {
 		t.Fatalf("adhoc output:\n%s", text)
 	}
@@ -257,5 +261,30 @@ func TestRunWithoutOptionsSkipsForm(t *testing.T) {
 	}
 	if summary := e.waitFinished(pa, m[1]); !strings.Contains(summary, oneClick) || !strings.Contains(summary, "Run again") {
 		t.Errorf("Run again isn't one click:\n%s", summary)
+	}
+	// The output's node filter is a combo box listing the nodes.
+	if _, page := e.do(pa, "GET", "/projects/web/executions/"+m[1], nil); !strings.Contains(page, `aria-controls="log-nodes"`) ||
+		!strings.Contains(page, `<li role="option" data-value="web-01">web-01</li><li role="option" data-value="web-02">web-02</li>`) {
+		t.Errorf("node filter:\n%s", page)
+	}
+}
+
+func TestRawLine(t *testing.T) {
+	ts := time.Date(2026, 11, 29, 22, 37, 48, 0, time.UTC)
+	for _, c := range []struct {
+		timestamps, system bool
+		data, want         string
+	}{
+		{true, false, "hello\n", "2026-11-29T22:37:48Z hello\n"},
+		{true, false, "\n", "2026-11-29T22:37:48Z\n"},
+		{true, false, "\r\n", "2026-11-29T22:37:48Z\n"},
+		{true, true, "trusting host key\n", "2026-11-29T22:37:48Z [command-control] trusting host key\n"},
+		{false, false, "  indented\n", "  indented\n"},
+		{false, false, "\n", "\n"},
+		{false, true, "canceled\n", "[command-control] canceled\n"},
+	} {
+		if got := rawLine(c.timestamps, ts, c.system, c.data); got != c.want {
+			t.Errorf("rawLine(%v, %v, %q) = %q, want %q", c.timestamps, c.system, c.data, got, c.want)
+		}
 	}
 }

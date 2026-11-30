@@ -66,4 +66,4 @@ type LogStore interface {
   - With SQLite (single server) this reduces to in-process fan-out.
 - STO-L3: The chunk format carries `{seq, ts, step, node, stream, data}` so the UI can filter by node and step.
 - STO-L4: Retention policy: delete execution logs and records older than N days or beyond N executions per job (configurable).
-- STO-L5: Output can be downloaded as plain text.
+- STO-L5: Output can be downloaded as plain text, with or without timestamps (UI-6 in [interfaces.md](interfaces.md#web-ui-d-006)).

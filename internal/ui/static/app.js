@@ -37,12 +37,103 @@
   }
 
   // Execution page: stream output with Server-Sent Events.
+  // initCombo turns a text input, a toggle button and a <ul> into a combo
+  // box whose list is exactly as wide as the input. onChange runs whenever
+  // the text changes. It returns add(value) for options found later.
+  function initCombo(input, onChange) {
+    var box = input.closest(".combo");
+    var list = document.getElementById(input.getAttribute("aria-controls"));
+    var toggle = box && box.querySelector(".combo-toggle");
+    if (!box || !list) return function () {};
+    var empty = document.createElement("li");
+    empty.className = "combo-empty";
+    empty.textContent = "No matching nodes";
+    empty.hidden = true;
+    list.appendChild(empty);
+
+    function options() { return Array.prototype.slice.call(list.querySelectorAll("li[data-value]")); }
+    function shown() { return options().filter(function (li) { return !li.hidden; }); }
+    function setActive(li) {
+      options().forEach(function (o) { o.classList.toggle("active", o === li); o.setAttribute("aria-selected", o === li ? "true" : "false"); });
+      if (li) li.scrollIntoView({ block: "nearest" });
+    }
+    function render(all) {
+      var q = all ? "" : input.value.trim().toLowerCase();
+      options().forEach(function (li) { li.hidden = q !== "" && li.dataset.value.toLowerCase().indexOf(q) < 0; });
+      empty.hidden = shown().length > 0;
+    }
+    function open(all) {
+      render(all);
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+    function close() {
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      setActive(null);
+    }
+    function pick(value) {
+      input.value = value;
+      close();
+      onChange();
+    }
+
+    input.addEventListener("input", function () { open(false); setActive(null); onChange(); });
+    input.addEventListener("focus", function () { if (!input.value) open(true); });
+    input.addEventListener("keydown", function (e) {
+      var items = shown();
+      var i = items.indexOf(list.querySelector("li.active"));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.hidden) open(!input.value);
+        items = shown();
+        if (!items.length) return;
+        i = e.key === "ArrowDown" ? Math.min(i + 1, items.length - 1) : Math.max(i - 1, 0);
+        setActive(items[i]);
+      } else if (e.key === "Enter" && !list.hidden && i >= 0) {
+        e.preventDefault();
+        pick(items[i].dataset.value);
+      } else if (e.key === "Escape" && !list.hidden) {
+        e.preventDefault();
+        close();
+      }
+    });
+    // mousedown keeps focus in the input while choosing.
+    list.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      var li = e.target.closest("li[data-value]");
+      if (li) pick(li.dataset.value);
+    });
+    if (toggle) {
+      toggle.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      toggle.addEventListener("click", function () {
+        if (list.hidden) { input.focus(); open(true); } else { close(); }
+      });
+    }
+    box.addEventListener("focusout", function (e) { if (!box.contains(e.relatedTarget)) close(); });
+
+    return function add(value) {
+      var li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.dataset.value = value;
+      li.textContent = value;
+      list.insertBefore(li, empty);
+      if (!list.hidden) render(false);
+    };
+  }
+
   function initLog() {
     var log = document.getElementById("log");
     if (!log || !log.dataset.streamUrl || typeof EventSource === "undefined") return;
     log.textContent = "";
     var follow = document.getElementById("log-follow");
     var nodeFilter = document.getElementById("log-node");
+    var known = {};
+    document.querySelectorAll("#log-nodes li[data-value]").forEach(function (li) { known[li.dataset.value] = true; });
+    var addNode = function () {};
+    // Steps whose lines already name their host (Ansible) get no node prefix.
+    var selfLabeled = {};
+    (log.dataset.selfLabeledSteps || "").split(" ").forEach(function (s) { if (s) selfLabeled[s] = true; });
     var pending = null;
 
     function refreshSummary() {
@@ -55,17 +146,37 @@
       }, 300);
     }
 
+    // The filter shows one node when it names one exactly (one was picked), otherwise every node whose name contains the text. Lines that
+    // belong to no node (headers, system messages) always show.
     function visible(line) {
-      return !nodeFilter || !nodeFilter.value || line.dataset.node === nodeFilter.value || !line.dataset.node;
+      var q = nodeFilter ? nodeFilter.value.trim() : "";
+      var node = line.dataset.node;
+      if (!q || !node) return true;
+      if (known[q]) return node === q;
+      return node.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+    }
+
+    // The page can load before the worker has resolved the nodes (a run
+    // redirects here while it is queued), so nodes are added as output
+    // for them arrives.
+    function addNodeOption(node) {
+      if (!node || known[node]) return;
+      known[node] = true;
+      addNode(node);
     }
 
     function append(chunk) {
+      addNodeOption(chunk.node);
       var line = document.createElement("span");
       line.className = "line " + chunk.stream;
       if (chunk.node) line.dataset.node = chunk.node;
       var prefix = document.createElement("span");
       prefix.className = "prefix";
-      prefix.textContent = chunk.stream === "system" ? "· " : (chunk.node || "") + " ";
+      if (chunk.stream === "system") {
+        prefix.textContent = "· ";
+      } else if (chunk.node && !selfLabeled[chunk.step]) {
+        prefix.textContent = chunk.node + " ";
+      }
       line.appendChild(prefix);
       line.appendChild(document.createTextNode(chunk.data));
       line.hidden = !visible(line);
@@ -73,7 +184,7 @@
     }
 
     if (nodeFilter) {
-      nodeFilter.addEventListener("change", function () {
+      addNode = initCombo(nodeFilter, function () {
         log.querySelectorAll(".line").forEach(function (l) { l.hidden = !visible(l); });
       });
     }

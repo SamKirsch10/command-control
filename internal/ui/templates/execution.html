@@ -8,15 +8,18 @@
   <div class="section-head">
     <h2>Output</h2>
     <div class="log-controls">
-      <select id="log-node" aria-label="Show node" data-log-filter="node">
-        <option value="">All nodes</option>
-        {{range $d.NodeList}}<option value="{{.}}">{{.}}</option>{{end}}
-      </select>
+      <div class="combo">
+        <input type="search" id="log-node" role="combobox" aria-label="Show nodes matching" aria-controls="log-nodes" aria-expanded="false"
+               aria-autocomplete="list" placeholder="All nodes" autocomplete="off" spellcheck="false">
+        <button type="button" class="combo-toggle" tabindex="-1" aria-label="Show all nodes">▾</button>
+        <ul id="log-nodes" class="combo-list" role="listbox" hidden>{{range $d.NodeList}}<li role="option" data-value="{{.}}">{{.}}</li>{{end}}</ul>
+      </div>
       <label class="check"><input type="checkbox" id="log-follow" checked> Follow</label>
-      <a href="{{$d.BaseURL}}/output.txt" class="small">Raw</a>
+      <a href="{{$d.BaseURL}}/output.txt" class="small" title="With timestamps">Raw</a>
+      <a href="{{$d.BaseURL}}/output.txt?timestamps=0" class="small" title="The output only, as the commands printed it">Plain</a>
     </div>
   </div>
-  <pre class="log" id="log" data-stream-url="{{$d.BaseURL}}/stream" data-summary-url="{{$d.BaseURL}}/summary" aria-live="polite"><noscript>JavaScript is needed for live output. <a href="{{$d.BaseURL}}/output.txt">View the raw output</a>.</noscript></pre>
+  <pre class="log" id="log" data-stream-url="{{$d.BaseURL}}/stream" data-summary-url="{{$d.BaseURL}}/summary" data-self-labeled-steps="{{$d.SelfLabeled}}" aria-live="polite"><noscript>JavaScript is needed for live output. <a href="{{$d.BaseURL}}/output.txt">View the raw output</a>.</noscript></pre>
 </section>
 {{end}}
 

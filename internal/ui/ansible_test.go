@@ -84,6 +84,9 @@ func TestAnsibleStepInEditorAndRun(t *testing.T) {
 		t.Fatalf("run: %d", resp.StatusCode)
 	}
 	summary := e.waitFinished(pa, m[1])
+	if _, page := e.do(pa, "GET", "/projects/web/executions/"+m[1], nil); !strings.Contains(page, `data-self-labeled-steps="0"`) {
+		t.Errorf("Ansible step not marked as self-labeled")
+	}
 	_, text := e.do(pa, "GET", "/projects/web/executions/"+m[1]+"/output.txt", nil)
 	if !strings.Contains(summary, "status-succeeded") || !strings.Contains(text, "deploying 2.5 to web-02") || !strings.Contains(summary, "2.5") {
 		t.Fatalf("summary:\n%s\noutput:\n%s", summary, text)

@@ -125,6 +125,9 @@ func TestAnsiblePlaybook(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
+	if n1 := rec.output("n1"); !strings.Contains(n1, "hi n1") || strings.Contains(n1, "n2 is broken") {
+		t.Errorf("n1's output (node filter):\n%s", n1)
+	}
 	if r := rec.step(0, "n2"); r.Status != store.ResultFailed || r.Error != "1 task(s) failed" {
 		t.Errorf("n2 step = %+v", r)
 	}
@@ -207,6 +210,34 @@ func TestPlainKeyNormalizesLineEndings(t *testing.T) {
 		}
 		if out, err := exec.Command(kg, "-y", "-f", f).CombinedOutput(); err != nil {
 			t.Fatalf("ssh-keygen rejects the key: %s", out)
+		}
+	}
+}
+
+func TestHostAttributor(t *testing.T) {
+	attr := newHostAttributor([]workerapi.Node{{Name: "web-01"}, {Name: "web-02"}})
+	lines := []struct{ line, node string }{
+		{"PLAY [web] *****", ""},
+		{"", ""},
+		{"TASK [ansible.builtin.debug] *****", ""},
+		{"ok: [web-01] => {", "web-01"},
+		{`    "msg": "hello"`, "web-01"},
+		{"}", "web-01"},
+		{"changed: [web-02 -> localhost]", "web-02"},
+		{"[ERROR]: Task failed: Action failed: broken", ""},
+		{"Origin: /srv/site.yml:7:7", ""},
+		{`fatal: [web-02]: FAILED! => {"changed": false, "msg": "broken"}`, "web-02"},
+		{"...ignoring", "web-02"},
+		{"skipping: [other-host]", ""},
+		{"included: /srv/tasks.yml for web-01, web-02", ""},
+		{"", ""},
+		{"PLAY RECAP *****", ""},
+		{"web-01                     : ok=3    changed=0    unreachable=0    failed=0", "web-01"},
+		{"web-02                     : ok=2    changed=1    unreachable=0    failed=1", "web-02"},
+	}
+	for _, l := range lines {
+		if got := attr(l.line); got != l.node {
+			t.Errorf("%q -> %q, want %q", l.line, got, l.node)
 		}
 	}
 }
