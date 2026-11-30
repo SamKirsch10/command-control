@@ -275,3 +275,51 @@ func TestChains(t *testing.T) {
 		t.Fatalf("depth notes = %v", notes)
 	}
 }
+
+func TestWebhookRateLimit(t *testing.T) {
+	f := newFixture(t)
+	_, _, editor, _, viewer := f.projectWithRoles()
+	f.withExecution(t)
+	f.inventoryWithNodes(editor)
+	f.triggerJobs(editor)
+	f.svc.SetWebhookRateLimit(60, 2)
+	ctx := context.Background()
+	wv, secret, err := f.svc.CreateWebhook(editor, "web", WebhookInput{Name: "hook", Spec: triggers.WebhookSpec{Job: "deploy",
+		Auth: triggers.WebhookAuth{Type: store.WebhookToken}, Options: map[string]string{"version": "1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.TrimPrefix(wv.Path, "/api/v1/hooks/")
+	send := func(key string) HookResult {
+		return f.svc.HandleHook(ctx, token, http.Header{"Authorization": {"Bearer " + key}}, nil, []byte(`{}`))
+	}
+
+	// Requests without the secret don't use up the budget, and only some
+	// of them are recorded.
+	for range 30 {
+		if r := send("wrong"); r.Status != http.StatusUnauthorized {
+			t.Fatalf("bad secret = %+v", r)
+		}
+	}
+	for i := range 2 {
+		if r := send(secret); r.Status != http.StatusAccepted {
+			t.Fatalf("request %d = %+v", i, r)
+		}
+	}
+	r := send(secret)
+	if r.Status != http.StatusTooManyRequests || r.RetryAfter != time.Second || !strings.Contains(r.Message, "rate limited") {
+		t.Fatalf("over the limit = %+v", r)
+	}
+	ds, _ := f.svc.WebhookDeliveries(viewer, "web", "hook", 100)
+	if len(ds) != noisePerMinute+2 {
+		t.Fatalf("recorded %d deliveries, want %d", len(ds), noisePerMinute+2)
+	}
+
+	// Each webhook has its own budget; 0 turns the limit off.
+	f.svc.SetWebhookRateLimit(0, 0)
+	for range 5 {
+		if r := send(secret); r.Status != http.StatusAccepted {
+			t.Fatalf("without a limit = %+v", r)
+		}
+	}
+}

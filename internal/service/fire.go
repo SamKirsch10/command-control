@@ -131,7 +131,13 @@ type HookResult struct {
 	Status      int
 	Message     string
 	ExecutionID string
+	// RetryAfter is set when the request was rate limited.
+	RetryAfter time.Duration
 }
+
+// noisePerMinute bounds how many refused requests (bad secret, rate
+// limited) a webhook records a minute, so a flood can't fill its history.
+const noisePerMinute = 10
 
 // keepDeliveries is how many requests a webhook's history keeps.
 const keepDeliveries = 50
@@ -162,8 +168,23 @@ func (s *Service) HandleHook(ctx context.Context, token string, h http.Header, q
 		return done(store.DeliveryFailed, HookResult{Status: http.StatusServiceUnavailable, Message: "the webhook's secret is unavailable"})
 	}
 	req := &triggers.Request{Header: h, Query: query, Body: body}
+	// Refusals are recorded only within a budget, so a flood can't fill
+	// the webhook's history.
+	refuse := func(res HookResult) HookResult {
+		if ok, _ := s.hookNoise.allow(w.ID); ok {
+			return done(store.DeliveryRejected, res)
+		}
+		return res
+	}
 	if !triggers.Authentic(w.AuthType, w.AuthHeader, req, secret) {
-		return done(store.DeliveryRejected, HookResult{Status: http.StatusUnauthorized, Message: "invalid or missing " + w.AuthHeader})
+		return refuse(HookResult{Status: http.StatusUnauthorized, Message: "invalid or missing " + w.AuthHeader})
+	}
+	// The limit counts only authenticated requests: without the secret,
+	// nobody can use up a webhook's budget (TRG-W6).
+	if ok, wait := s.hookLimit.allow(w.ID); !ok {
+		retry := max(time.Second, wait.Round(time.Second))
+		return refuse(HookResult{Status: http.StatusTooManyRequests, RetryAfter: retry,
+			Message: fmt.Sprintf("rate limited: retry after %s (the server's webhooks.rate_limit)", retry)})
 	}
 	if !w.Enabled {
 		return done(store.DeliveryRejected, HookResult{Status: http.StatusConflict, Message: "the webhook is disabled"})

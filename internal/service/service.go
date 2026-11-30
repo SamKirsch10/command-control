@@ -35,6 +35,11 @@ type Service struct {
 	gitOpts   GitOptions
 	syncLocks repoLocks
 	webhooks  debouncer
+
+	// hookLimit limits each job webhook's authenticated requests (TRG-W6);
+	// hookNoise limits how many refused ones are recorded.
+	hookLimit *rateLimiter
+	hookNoise *rateLimiter
 }
 
 // New creates a Service. keyring encrypts credential secrets.
@@ -42,7 +47,15 @@ func New(st store.Store, keyring *secrets.Keyring, logger *slog.Logger) *Service
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{store: st, keyring: keyring, logger: logger}
+	return &Service{store: st, keyring: keyring, logger: logger,
+		hookLimit: newRateLimiter(60, 20), hookNoise: newRateLimiter(noisePerMinute, noisePerMinute)}
+}
+
+// SetWebhookRateLimit sets how many requests a minute each job webhook
+// accepts, and how many at once (webhooks.rate_limit, webhooks.burst).
+// perMinute 0 turns the limit off.
+func (s *Service) SetWebhookRateLimit(perMinute, burst int) {
+	s.hookLimit = newRateLimiter(perMinute, burst)
 }
 
 var (

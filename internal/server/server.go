@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -151,6 +152,7 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	}
 
 	svc := service.New(s.store, keyring, s.logger)
+	svc.SetWebhookRateLimit(s.cfg.Webhooks.RateLimit, s.cfg.Webhooks.Burst)
 	if s.logs, err = logstore.NewFS(filepath.Join(s.cfg.DataDir, "logs")); err != nil {
 		return nil, err
 	}
@@ -382,6 +384,9 @@ func (s *Server) jobWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := s.svc.HandleHook(r.Context(), r.PathValue("token"), r.Header, r.URL.Query(), body)
+	if res.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter/time.Second)))
+	}
 	if res.Status == http.StatusNoContent {
 		w.WriteHeader(res.Status)
 		return

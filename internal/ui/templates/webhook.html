@@ -39,7 +39,7 @@
   -d '{"ref": "refs/heads/main"}' {{$d.URL}}{{else}}body='{"ref": "refs/heads/main"}'
 sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac '&lt;secret&gt;' | sed 's/^.* //')
 curl -X POST -H "{{$w.AuthHeader}}: sha256=$sig" -H 'Content-Type: application/json' -d "$body" {{$d.URL}}{{end}}</pre>
-  <p class="muted small">Responses: 202 with the execution ID, 204 when a filter didn't pass, 401 for a bad secret, 409 when the job's concurrency setting skips it, 422 when an option is invalid.</p>
+  <p class="muted small">Responses: 202 with the execution ID, 204 when a filter didn't pass, 401 for a bad secret, 409 when the job's concurrency setting skips it, 422 when an option is invalid, 429 when it's over the server's rate limit (with Retry-After).</p>
 </details>
 
 <section class="section">

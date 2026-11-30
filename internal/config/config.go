@@ -26,9 +26,16 @@ type Server struct {
 	Auth     Auth     `yaml:"auth"`
 	Secrets  Secrets  `yaml:"secrets"`
 	// Ansible configures the embedded worker in standalone mode.
-	Ansible Ansible `yaml:"ansible"`
-	Log     Log     `yaml:"log"`
-	Metrics Metrics `yaml:"metrics"`
+	Ansible  Ansible  `yaml:"ansible"`
+	Webhooks Webhooks `yaml:"webhooks"`
+	Log      Log      `yaml:"log"`
+	Metrics  Metrics  `yaml:"metrics"`
+}
+
+// Webhooks limits job webhook requests (TRG-W6).
+type Webhooks struct {
+	RateLimit int `yaml:"rate_limit" help:"authenticated requests per minute each job webhook accepts on this server; 0 turns the limit off"`
+	Burst     int `yaml:"burst" help:"requests a job webhook accepts at once before rate_limit applies"`
 }
 
 // Worker is the configuration for `command-control worker`.
@@ -140,6 +147,7 @@ func DefaultServer() Server {
 		Database: Database{AutoMigrate: true},
 		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
 		Ansible:  defaultAnsible(),
+		Webhooks: Webhooks{RateLimit: 60, Burst: 20},
 		Log:      Log{Level: "info", Format: "json"},
 	}
 }
@@ -184,6 +192,9 @@ func (s Server) Validate() error {
 	}
 	if s.GRPC.HeartbeatGrace < 30*time.Second || s.GRPC.LeaseTimeout < 10*time.Second {
 		errs = append(errs, errors.New("grpc.heartbeat_grace must be at least 30s and grpc.lease_timeout at least 10s"))
+	}
+	if s.Webhooks.RateLimit < 0 || (s.Webhooks.RateLimit > 0 && s.Webhooks.Burst < 1) {
+		errs = append(errs, errors.New("webhooks.rate_limit must not be negative, and webhooks.burst must be at least 1"))
 	}
 	if s.Auth.SessionTTL <= 0 {
 		errs = append(errs, errors.New("auth.session_ttl must be positive"))
