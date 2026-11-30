@@ -18,7 +18,7 @@ func (s *Service) ListProjects(ctx context.Context, page store.Page) ([]store.Pr
 		return nil, "", err
 	}
 	var projects []store.Project
-	if p.User.IsAdmin {
+	if p.Admin {
 		projects, err = s.store.ListProjects(ctx, page)
 	} else {
 		projects, err = s.store.ListProjectsForUser(ctx, p.User.ID, page)

@@ -88,6 +88,14 @@ type ExecutionNode struct {
 	FinishedAt  sql.NullString
 }
 
+type GroupRoleBinding struct {
+	ID        string
+	ProjectID string
+	GroupID   string
+	Role      string
+	CreatedAt string
+}
+
 type Inventory struct {
 	ID                  string
 	ProjectID           string
@@ -262,6 +270,24 @@ type User struct {
 	CreatedAt    string
 	UpdatedAt    string
 	LastLoginAt  sql.NullString
+	OidcIssuer   sql.NullString
+	OidcSubject  sql.NullString
+}
+
+type UserGroup struct {
+	ID          string
+	Name        string
+	Description string
+	Source      string
+	IsAdmin     bool
+	CreatedAt   string
+	UpdatedAt   string
+}
+
+type UserGroupMember struct {
+	GroupID   string
+	UserID    string
+	CreatedAt string
 }
 
 type Webhook struct {

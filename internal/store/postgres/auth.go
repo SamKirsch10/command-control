@@ -62,6 +62,7 @@ func toUser(r gen.User) store.User {
 		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, PasswordHash: r.PasswordHash,
 		IsAdmin: r.IsAdmin, Disabled: r.Disabled, SessionEpoch: r.SessionEpoch,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), LastLoginAt: fromNullTime(r.LastLoginAt),
+		OIDCIssuer: r.OidcIssuer.String, OIDCSubject: r.OidcSubject.String,
 	}
 }
 
@@ -320,11 +321,20 @@ func (q queries) ListUserRoleBindings(ctx context.Context, userID string) ([]sto
 }
 
 func (q queries) GetUserProjectRole(ctx context.Context, userID, projectID string) (string, error) {
-	role, err := q.q.GetUserProjectRole(ctx, gen.GetUserProjectRoleParams{UserID: userID, ProjectID: projectID})
-	return role, mapErr(err, "role binding")
+	roles, err := q.q.ListUserProjectRoles(ctx, gen.ListUserProjectRolesParams{UserID: userID, ProjectID: projectID})
+	if err != nil {
+		return "", mapErr(err, "role binding")
+	}
+	if role := store.HighestRole(roles); role != "" {
+		return role, nil
+	}
+	return "", fmt.Errorf("role binding: %w", store.ErrNotFound)
 }
 
 func (q queries) DeleteRoleBinding(ctx context.Context, id string) error {
 	n, err := q.q.DeleteRoleBinding(ctx, id)
 	return rowsOrNotFound(n, err, "delete role binding "+id)
 }
+
+// userRow converts a user row for code shared with the sqlite package.
+func userRow(r gen.User) (store.User, error) { return toUser(r), nil }

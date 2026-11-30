@@ -71,22 +71,6 @@ func (q *Queries) GetRoleBinding(ctx context.Context, id string) (RoleBinding, e
 	return i, err
 }
 
-const getUserProjectRole = `-- name: GetUserProjectRole :one
-SELECT role FROM role_bindings WHERE user_id = ?1 AND project_id = ?2
-`
-
-type GetUserProjectRoleParams struct {
-	UserID    string
-	ProjectID string
-}
-
-func (q *Queries) GetUserProjectRole(ctx context.Context, arg GetUserProjectRoleParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, getUserProjectRole, arg.UserID, arg.ProjectID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
-}
-
 const listProjectRoleBindings = `-- name: ListProjectRoleBindings :many
 SELECT rb.id, rb.project_id, rb.user_id, rb.role, rb.created_at, u.username, p.name AS project_name
 FROM role_bindings rb
@@ -127,6 +111,42 @@ func (q *Queries) ListProjectRoleBindings(ctx context.Context, projectID string)
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserProjectRoles = `-- name: ListUserProjectRoles :many
+SELECT rb.role FROM role_bindings rb WHERE rb.user_id = ?1 AND rb.project_id = ?2
+UNION ALL
+SELECT grb.role FROM group_role_bindings grb
+JOIN user_group_members m ON m.group_id = grb.group_id
+WHERE m.user_id = ?1 AND grb.project_id = ?2
+`
+
+type ListUserProjectRolesParams struct {
+	UserID    string
+	ProjectID string
+}
+
+func (q *Queries) ListUserProjectRoles(ctx context.Context, arg ListUserProjectRolesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserProjectRoles, arg.UserID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

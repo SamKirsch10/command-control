@@ -1,0 +1,105 @@
+package ui
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/auth/oidctest"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+// follow follows a redirect chain across servers by hand (the browser doesn't
+// follow redirects) and returns the last response.
+func (e *env) follow(b *http.Client, start string, hops int) (*http.Response, string) {
+	e.t.Helper()
+	next := start
+	for range hops {
+		resp, err := b.Get(next)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		resp.Body.Close()
+		loc := resp.Header.Get("Location")
+		if loc == "" || resp.StatusCode < 300 || resp.StatusCode > 399 {
+			return resp, next
+		}
+		u, _ := url.Parse(next)
+		ref, _ := url.Parse(loc)
+		next = u.ResolveReference(ref).String()
+	}
+	return nil, next
+}
+
+func TestOIDCSignIn(t *testing.T) {
+	e := newEnv(t)
+	idp := oidctest.Start(t)
+	ctx := context.Background()
+	p, _ := e.st.CreateProject(ctx, store.NewProject{Name: "web"})
+	ops, _ := e.st.CreateGroup(ctx, store.NewGroup{Name: "ops", Source: store.GroupOIDC})
+	if _, err := e.st.SetGroupRoleBinding(ctx, p.ID, ops.ID, store.RoleOperator); err != nil {
+		t.Fatal(err)
+	}
+	e.ui.authn.EnableOIDC(auth.OIDCConfig{Issuer: idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret,
+		RedirectURL: e.srv.URL + auth.OIDCCallbackPath, Scopes: []string{"openid", "profile"}, UsernameClaim: "preferred_username",
+		GroupsClaim: "groups", DisplayName: "Corp SSO"}, nil)
+	idp.SetClaims(map[string]any{"sub": "jane-1", "preferred_username": "jane", "name": "Jane Doe", "groups": []string{"ops"}})
+
+	b := e.browser()
+	_, body := e.do(b, "GET", "/login?next=/projects/web", nil)
+	if !strings.Contains(body, "Sign in with Corp SSO") || !strings.Contains(body, `href="/auth/oidc/login?next=%2fprojects%2fweb"`) {
+		t.Fatalf("login page:\n%s", body)
+	}
+
+	// Login → provider → callback → the page asked for, signed in.
+	resp, last := e.follow(b, e.srv.URL+"/auth/oidc/login?next=/projects/web", 5)
+	if resp == nil || resp.StatusCode != 200 || !strings.HasSuffix(last, "/projects/web") {
+		t.Fatalf("flow ended at %s (%v)", last, resp)
+	}
+	_, body = e.do(b, "GET", "/projects/web", nil)
+	if !strings.Contains(body, "operator") {
+		t.Fatalf("jane's role through her group isn't operator:\n%s", body)
+	}
+	_, body = e.do(b, "GET", "/account", nil)
+	for _, want := range []string{"Jane Doe", "single sign-on", ">ops<", "API tokens"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("account page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "Change password") {
+		t.Error("SSO users have no password to change")
+	}
+
+	// SSO users get API tokens from the account page.
+	resp, body = e.do(b, "POST", "/account/tokens", url.Values{"name": {"laptop"}, "expires_days": {"30"}})
+	if resp.StatusCode != 200 || !strings.Contains(body, "cmdctl_") || !strings.Contains(body, "--token-stdin") {
+		t.Fatalf("create token: %d\n%s", resp.StatusCode, body)
+	}
+	u, _ := e.st.GetUserByOIDC(ctx, idp.Issuer(), "jane-1")
+	toks, _ := e.st.ListAPITokens(ctx, u.ID)
+	if len(toks) != 1 {
+		t.Fatalf("tokens = %+v", toks)
+	}
+	resp, _ = e.do(b, "POST", "/account/tokens/"+toks[0].ID+"/delete", url.Values{})
+	if toks, _ := e.st.ListAPITokens(ctx, u.ID); resp.StatusCode != http.StatusSeeOther || len(toks) != 0 {
+		t.Fatal("token not deleted")
+	}
+
+	// A callback that doesn't match the browser's sign-in fails.
+	other := e.browser()
+	resp, _ = e.do(other, "GET", auth.OIDCCallbackPath+"?code=x&state=forged", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("forged callback = %d", resp.StatusCode)
+	}
+
+	// A local account's username isn't taken over.
+	e.signIn("bob", "", false)
+	idp.SetClaims(map[string]any{"sub": "bob-sso", "preferred_username": "bob"})
+	resp, _ = e.follow(e.browser(), e.srv.URL+"/auth/oidc/login", 5)
+	if resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("takeover attempt = %v", resp)
+	}
+}

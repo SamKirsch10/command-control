@@ -129,20 +129,22 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 
 const listProjectsForUser = `-- name: ListProjectsForUser :many
 SELECT p.id, p.name, p.description, p.created_at, p.updated_at FROM projects p
-JOIN role_bindings rb ON rb.project_id = p.id
-WHERE rb.user_id = $1 AND p.id > $2
+WHERE p.id > $1 AND (
+    EXISTS (SELECT 1 FROM role_bindings rb WHERE rb.project_id = p.id AND rb.user_id = $2)
+    OR EXISTS (SELECT 1 FROM group_role_bindings grb JOIN user_group_members m ON m.group_id = grb.group_id
+               WHERE grb.project_id = p.id AND m.user_id = $2))
 ORDER BY p.id
 LIMIT $3
 `
 
 type ListProjectsForUserParams struct {
-	UserID  string
 	After   string
+	UserID  string
 	MaxRows int32
 }
 
 func (q *Queries) ListProjectsForUser(ctx context.Context, arg ListProjectsForUserParams) ([]Project, error) {
-	rows, err := q.db.QueryContext(ctx, listProjectsForUser, arg.UserID, arg.After, arg.MaxRows)
+	rows, err := q.db.QueryContext(ctx, listProjectsForUser, arg.After, arg.UserID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

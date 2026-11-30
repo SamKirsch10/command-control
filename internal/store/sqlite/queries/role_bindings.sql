@@ -22,8 +22,12 @@ JOIN projects p ON p.id = rb.project_id
 WHERE rb.user_id = sqlc.arg(user_id)
 ORDER BY p.name;
 
--- name: GetUserProjectRole :one
-SELECT role FROM role_bindings WHERE user_id = sqlc.arg(user_id) AND project_id = sqlc.arg(project_id);
+-- name: ListUserProjectRoles :many
+SELECT rb.role FROM role_bindings rb WHERE rb.user_id = sqlc.arg(user_id) AND rb.project_id = sqlc.arg(project_id)
+UNION ALL
+SELECT grb.role FROM group_role_bindings grb
+JOIN user_group_members m ON m.group_id = grb.group_id
+WHERE m.user_id = sqlc.arg(user_id) AND grb.project_id = sqlc.arg(project_id);
 
 -- name: DeleteRoleBinding :execrows
 DELETE FROM role_bindings WHERE id = sqlc.arg(id);

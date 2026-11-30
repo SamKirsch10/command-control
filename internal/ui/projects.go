@@ -63,6 +63,7 @@ type projectData struct {
 	Credentials          []store.Credential
 	HostKeys             []store.HostKey
 	Members              []store.RoleBinding
+	GroupMembers         []store.GroupRoleBinding
 	Repositories         []service.RepositoryView
 	CanManageRepos       bool
 	CanEditInventory     bool
@@ -100,6 +101,7 @@ func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
 		func() (err error) { d.Credentials, err = u.svc.ListCredentials(ctx, name); return },
 		func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return },
 		func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
+		func() (err error) { d.GroupMembers, err = u.svc.ListGroupRoleBindings(ctx, name); return },
 		func() (err error) { d.Repositories, err = u.svc.ListRepositories(ctx, name); return },
 	}
 	for _, step := range steps {

@@ -14,8 +14,10 @@ SELECT * FROM projects WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(max
 
 -- name: ListProjectsForUser :many
 SELECT p.* FROM projects p
-JOIN role_bindings rb ON rb.project_id = p.id
-WHERE rb.user_id = sqlc.arg(user_id) AND p.id > sqlc.arg(after)
+WHERE p.id > sqlc.arg(after) AND (
+    EXISTS (SELECT 1 FROM role_bindings rb WHERE rb.project_id = p.id AND rb.user_id = sqlc.arg(user_id))
+    OR EXISTS (SELECT 1 FROM group_role_bindings grb JOIN user_group_members m ON m.group_id = grb.group_id
+               WHERE grb.project_id = p.id AND m.user_id = sqlc.arg(user_id)))
 ORDER BY p.id
 LIMIT sqlc.arg(max_rows);
 

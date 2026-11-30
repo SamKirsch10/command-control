@@ -37,6 +37,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"JoinTokens", testJoinTokens},
 		{"Repositories", testRepositories},
 		{"Triggers", testTriggers},
+		{"Groups", testGroups},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

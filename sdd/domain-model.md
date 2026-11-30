@@ -85,7 +85,7 @@ A registered worker process.
 - `id`, hashed `secret`, `uses_remaining`, `expires_at`, `pinned_labels{}`, `created_by`.
 
 ### User
-- `id`, `username` (lowercase, unique), `display_name`, `password_hash` (argon2id PHC; empty means password login is disabled), `is_admin`, `disabled`, `session_epoch`, `created_at`, `updated_at`, `last_login_at`.
+- `id`, `username` (lowercase, unique), `display_name`, `password_hash` (argon2id PHC; empty means password login is disabled), `is_admin`, `disabled`, `session_epoch`, `created_at`, `updated_at`, `last_login_at`, `oidc_issuer` and `oidc_subject` (the single sign-on identity, unique together; D-097).
 
 ### ApiToken
 - `id` (ULID, embedded in the token string), `user_id`, `name` (unique per user), `secret_hash` (SHA-256), `expires_at`, `last_used_at`, `created_at`. Deleted with its user.
@@ -94,7 +94,11 @@ A registered worker process.
 - `id`, `project_id`, `user_id`, `role` (`project-admin` | `editor` | `operator` | `viewer`), `created_at`. At most one per user per project. Deleted with its project or user.
 
 ### Group
-Not built yet (D-061). See [security.md](security.md).
+A set of users that can hold project roles (D-098). See [security.md](security.md).
+- `id`, `name` (unique per source), `source` (`local` | `oidc`), `description`, `is_admin` (members are global admins). Members are users; `oidc` groups' members follow the groups claim at each sign-in.
+
+### GroupRoleBinding
+- `id`, `project_id`, `group_id`, `role`. At most one per group per project.
 
 ### AuditEvent
 `actor`, `action`, `resource`, `project`, `timestamp`, `source_ip`, `details`.

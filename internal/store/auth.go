@@ -37,6 +37,9 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	LastLoginAt  *time.Time
+	// OIDCIssuer and OIDCSubject identify a user who signs in through OIDC.
+	OIDCIssuer  string
+	OIDCSubject string
 }
 
 // NewUser holds the fields for creating a user.
@@ -154,7 +157,8 @@ type RoleBindingQueries interface {
 	GetRoleBinding(ctx context.Context, id string) (RoleBinding, error)
 	ListProjectRoleBindings(ctx context.Context, projectID string) ([]RoleBinding, error)
 	ListUserRoleBindings(ctx context.Context, userID string) ([]RoleBinding, error)
-	// GetUserProjectRole returns the user's role in the project, or ErrNotFound.
+	// GetUserProjectRole returns the user's role in the project, the
+	// highest of their own and their groups', or ErrNotFound.
 	GetUserProjectRole(ctx context.Context, userID, projectID string) (string, error)
 	DeleteRoleBinding(ctx context.Context, id string) error
 }

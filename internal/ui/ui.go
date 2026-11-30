@@ -53,7 +53,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
-		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form",
+		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account",
 	} {
 		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
@@ -90,6 +90,13 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("GET /login", u.loginPage)
 	mux.HandleFunc("POST /login", u.login)
 	mux.HandleFunc("POST /logout", u.logout)
+	mux.HandleFunc("GET "+accountURL, u.accountPage)
+	mux.HandleFunc("POST "+accountURL+"/tokens", u.createToken)
+	mux.HandleFunc("POST "+accountURL+"/tokens/{token}/delete", u.deleteToken)
+	mux.HandleFunc("POST "+accountURL+"/password", u.changePassword)
+	mux.HandleFunc("POST "+accountURL+"/sign-out-everywhere", u.signOutEverywhere)
+	mux.HandleFunc("GET /auth/oidc/login", u.oidcLogin)
+	mux.HandleFunc("GET "+auth.OIDCCallbackPath, u.oidcCallback)
 	mux.HandleFunc("GET /{$}", u.home)
 	mux.HandleFunc("GET "+workersURL, u.workersPage)
 	mux.HandleFunc("POST /admin/worker-tokens", u.createJoinToken)
@@ -215,6 +222,7 @@ func securityHeaders(next http.Handler) http.Handler {
 
 type page struct {
 	User         *store.User
+	Admin        bool // effective global admin
 	Data         any
 	AssetVersion string
 }
@@ -223,11 +231,12 @@ type errorPage struct{ Title, Message string }
 
 func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
 	var user *store.User
+	admin := false
 	if p, _ := auth.FromContext(r.Context()); p != nil {
-		user = &p.User
+		user, admin = &p.User, p.Admin
 	}
 	var buf bytes.Buffer
-	if err := u.pages[name].ExecuteTemplate(&buf, "layout", page{User: user, Data: data, AssetVersion: u.assetVersion}); err != nil {
+	if err := u.pages[name].ExecuteTemplate(&buf, "layout", page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion}); err != nil {
 		u.logger.Error("rendering page", "page", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -403,6 +412,17 @@ type loginData struct {
 	Username string
 	Next     string
 	Error    string
+	// SSO labels the single sign-on button ("" when OIDC is off).
+	SSO        string
+	AdminsOnly bool // password sign-in is for admins only
+}
+
+func (u *UI) loginForm(d loginData) loginData {
+	if ok, label := u.authn.OIDCEnabled(); ok {
+		d.SSO = label
+	}
+	d.AdminsOnly = u.authn.PasswordsForAdminsOnly()
+	return d
 }
 
 func (u *UI) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -411,23 +431,26 @@ func (u *UI) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	u.render(w, r, http.StatusOK, "login", loginData{Next: next})
+	u.render(w, r, http.StatusOK, "login", u.loginForm(loginData{Next: next}))
 }
 
 func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
-		u.render(w, r, http.StatusBadRequest, "login", loginData{Error: "Invalid form submission."})
+		u.render(w, r, http.StatusBadRequest, "login", u.loginForm(loginData{Error: "Invalid form submission."}))
 		return
 	}
 	username, next := r.PostForm.Get("username"), safeNext(r.PostForm.Get("next"))
 	user, err := u.authn.Login(r.Context(), username, r.PostForm.Get("password"), auth.ClientIP(r))
 	switch {
 	case errors.Is(err, auth.ErrBadCredentials):
-		u.render(w, r, http.StatusUnauthorized, "login", loginData{Username: username, Next: next, Error: "Incorrect username or password."})
+		u.render(w, r, http.StatusUnauthorized, "login", u.loginForm(loginData{Username: username, Next: next, Error: "Incorrect username or password."}))
 		return
 	case errors.Is(err, auth.ErrRateLimited):
-		u.render(w, r, http.StatusTooManyRequests, "login", loginData{Username: username, Next: next, Error: "Too many failed attempts. Try again in a few minutes."})
+		u.render(w, r, http.StatusTooManyRequests, "login", u.loginForm(loginData{Username: username, Next: next, Error: "Too many failed attempts. Try again in a few minutes."}))
+		return
+	case errors.Is(err, auth.ErrPasswordLoginOff):
+		u.render(w, r, http.StatusForbidden, "login", u.loginForm(loginData{Username: username, Next: next, Error: "Password sign-in is for administrators only. Use single sign-on."}))
 		return
 	case err != nil:
 		u.internalError(w, r, err)
@@ -524,4 +547,38 @@ func hashFS(fsys fs.FS) (string, error) {
 		return nil
 	})
 	return hex.EncodeToString(h.Sum(nil))[:12], err
+}
+
+// oidcLogin sends the browser to the identity provider (SEC-A3).
+func (u *UI) oidcLogin(w http.ResponseWriter, r *http.Request) {
+	to, err := u.authn.BeginOIDC(r.Context(), w, safeNext(r.URL.Query().Get("next")))
+	if err != nil {
+		u.logger.Warn("starting single sign-on", "error", err)
+		u.render(w, r, http.StatusBadGateway, "error", errorPage{Title: "Single sign-on is unavailable", Message: err.Error()})
+		return
+	}
+	http.Redirect(w, r, to, http.StatusFound)
+}
+
+// oidcCallback finishes single sign-on and starts a session.
+func (u *UI) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	id, next, err := u.authn.FinishOIDC(r.Context(), w, r)
+	if err != nil {
+		u.logger.Warn("single sign-on failed", "error", err, "ip", auth.ClientIP(r))
+		u.render(w, r, http.StatusBadRequest, "error", errorPage{Title: "Single sign-on failed", Message: err.Error()})
+		return
+	}
+	user, err := u.svc.SignInOIDC(r.Context(), id)
+	if err != nil {
+		e := service.AsError(err)
+		if e.Kind == service.KindInternal {
+			u.internalError(w, r, err)
+			return
+		}
+		u.render(w, r, http.StatusForbidden, "error", errorPage{Title: "Single sign-on failed", Message: e.Message})
+		return
+	}
+	u.logger.Info("user signed in", "user", user.Username, "method", "oidc", "ip", auth.ClientIP(r))
+	http.SetCookie(w, u.authn.SessionCookie(user))
+	http.Redirect(w, r, safeNext(next), http.StatusSeeOther)
 }

@@ -241,5 +241,5 @@ func withUser(t *testing.T, st store.Store, username string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return auth.WithPrincipal(context.Background(), &auth.Principal{User: u, Method: "session"})
+	return auth.WithPrincipal(context.Background(), &auth.Principal{User: u, Admin: u.IsAdmin, Method: "session"})
 }

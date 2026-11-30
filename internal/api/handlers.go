@@ -69,7 +69,11 @@ func (h *handlers) GetMe(ctx context.Context, _ apigen.GetMeRequestObject) (apig
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetMe200JSONResponse{User: toUser(u), RoleBindings: toRoleBindings(bindings)}, nil
+	out := apigen.Me{User: toUser(u), RoleBindings: toRoleBindings(bindings)}
+	if err := h.meExtras(ctx, &out); err != nil {
+		return nil, err
+	}
+	return apigen.GetMe200JSONResponse(out), nil
 }
 
 func (h *handlers) ChangeMyPassword(ctx context.Context, req apigen.ChangeMyPasswordRequestObject) (apigen.ChangeMyPasswordResponseObject, error) {

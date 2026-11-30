@@ -1,0 +1,77 @@
+{{define "title"}}Account · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>{{if $d.User.DisplayName}}{{$d.User.DisplayName}}{{else}}{{$d.User.Username}}{{end}}</h1>
+{{with $d.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+{{if $d.NewToken}}
+<div class="card wide notice" role="status">
+  <p><strong>API token — copy it now.</strong> It isn't shown again.</p>
+  <pre class="mono wrap">{{$d.NewToken}}</pre>
+  <p class="muted small">Use it as <code>Authorization: Bearer &lt;token&gt;</code>, or for the command line:
+    <code>command-control login {{$d.BaseURL}} --token-stdin</code> and paste it.</p>
+</div>
+{{end}}
+
+<dl class="kv">
+  <dt>Username</dt><dd class="mono">{{$d.User.Username}}</dd>
+  <dt>Signs in with</dt><dd>{{if $d.SSO}}single sign-on{{else}}a password{{end}}</dd>
+  <dt>Role</dt><dd>{{if $d.Admin}}global admin{{if not $d.User.IsAdmin}} (through a group){{end}}{{else}}per project{{end}}</dd>
+  <dt>Groups</dt><dd>{{range $d.Groups}}<span class="tag" title="{{.Source}}">{{.Name}}</span> {{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Projects</dt><dd>{{range $d.Roles}}<a class="mono" href="/projects/{{.ProjectName}}">{{.ProjectName}}</a> <span class="role">{{.Role}}</span> {{else}}<span class="muted">no direct roles{{if $d.Groups}}; your groups may give you some{{end}}</span>{{end}}</dd>
+</dl>
+
+<section class="section">
+  <h2>API tokens</h2>
+  <p class="muted small">Tokens act as you, with your roles, for the API and the command line.</p>
+  {{if $d.Tokens}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Tokens}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td class="small">{{ts .CreatedAt}}</td>
+        <td class="small">{{if .LastUsedAt}}{{ts .LastUsedAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="small">{{if .ExpiresAt}}{{ts .ExpiresAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline"><button type="submit" class="link-button danger-text">Delete</button></form></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+  <form method="post" action="/account/tokens" class="form inline-form">
+    <div class="grid-2">
+      <div><label for="token-name">Name</label><input id="token-name" name="name" required maxlength="64" placeholder="laptop CLI"></div>
+      <div><label for="token-expiry">Expires after <span class="muted">(days, optional)</span></label><input id="token-expiry" name="expires_days" inputmode="numeric" placeholder="never"></div>
+    </div>
+    <div class="form-actions"><button type="submit" class="secondary">Create token</button></div>
+  </form>
+</section>
+
+{{if $d.User.PasswordHash}}
+<section class="section">
+  <h2>Password</h2>
+  {{if $d.Notice}}<p class="notice">{{$d.Notice}}</p>{{end}}
+  <form method="post" action="/account/password" class="form">
+    <label for="current_password">Current password</label>
+    <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    <div class="grid-2">
+      <div><label for="new_password">New password <span class="muted">(12 or more characters)</span></label>
+        <input id="new_password" name="new_password" type="password" autocomplete="new-password" required minlength="12"></div>
+      <div><label for="confirm_password">Repeat it</label>
+        <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required minlength="12"></div>
+    </div>
+    <div class="form-actions"><button type="submit" class="secondary">Change password</button></div>
+  </form>
+</section>
+{{end}}
+
+<section class="section">
+  <h2>Sessions</h2>
+  <form method="post" action="/account/sign-out-everywhere" class="inline">
+    <button type="submit" class="secondary">Sign out everywhere</button>
+  </form>
+  <p class="muted small">Ends every browser session, including this one. API tokens keep working.</p>
+</section>
+{{end}}

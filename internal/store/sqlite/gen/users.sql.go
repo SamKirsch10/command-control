@@ -13,7 +13,7 @@ import (
 const bumpSessionEpoch = `-- name: BumpSessionEpoch :one
 UPDATE users SET session_epoch = session_epoch + 1, updated_at = ?1
 WHERE id = ?2
-RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at
+RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject
 `
 
 type BumpSessionEpochParams struct {
@@ -35,6 +35,8 @@ func (q *Queries) BumpSessionEpoch(ctx context.Context, arg BumpSessionEpochPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }
@@ -65,7 +67,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, username, display_name, password_hash, is_admin, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4,
         ?5, ?6, ?7)
-RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at
+RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject
 `
 
 type CreateUserParams struct {
@@ -100,6 +102,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }
@@ -117,7 +121,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id string) (int64, error) {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at FROM users WHERE id = ?1
+SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject FROM users WHERE id = ?1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -134,12 +138,14 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at FROM users WHERE username = ?1
+SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject FROM users WHERE username = ?1
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -156,12 +162,14 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at FROM users WHERE id > ?1 ORDER BY id LIMIT ?2
+SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject FROM users WHERE id > ?1 ORDER BY id LIMIT ?2
 `
 
 type ListUsersParams struct {
@@ -189,6 +197,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LastLoginAt,
+			&i.OidcIssuer,
+			&i.OidcSubject,
 		); err != nil {
 			return nil, err
 		}
@@ -225,7 +235,7 @@ UPDATE users
 SET password_hash = ?1, session_epoch = session_epoch + 1,
     updated_at = ?2
 WHERE id = ?3
-RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at
+RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject
 `
 
 type SetUserPasswordParams struct {
@@ -248,6 +258,8 @@ func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }
@@ -257,7 +269,7 @@ UPDATE users
 SET display_name = ?1, is_admin = ?2,
     disabled = ?3, updated_at = ?4
 WHERE id = ?5
-RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at
+RETURNING id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject
 `
 
 type UpdateUserParams struct {
@@ -288,6 +300,8 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastLoginAt,
+		&i.OidcIssuer,
+		&i.OidcSubject,
 	)
 	return i, err
 }

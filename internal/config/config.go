@@ -74,6 +74,19 @@ type Auth struct {
 	SessionTTL             time.Duration `yaml:"session_ttl" help:"idle session lifetime; sessions in use are renewed"`
 	SessionMaxAge          time.Duration `yaml:"session_max_age" help:"absolute session lifetime after sign-in"`
 	BootstrapAdminPassword string        `yaml:"bootstrap_admin_password" secret:"true" help:"password for the initial admin user (default: generated and logged once)"`
+	LocalLogin             bool          `yaml:"local_login" help:"allow password sign-in; when false only global admins may use it (break-glass), everyone else uses single sign-on"`
+	OIDC                   OIDC          `yaml:"oidc"`
+}
+
+// OIDC configures single sign-on with an OpenID Connect provider (SEC-A3).
+type OIDC struct {
+	Issuer        string   `yaml:"issuer" help:"OIDC issuer URL; setting it turns on single sign-on"`
+	ClientID      string   `yaml:"client_id" help:"OIDC client ID"`
+	ClientSecret  string   `yaml:"client_secret" secret:"true" help:"OIDC client secret (empty for a public client using PKCE only)"`
+	DisplayName   string   `yaml:"display_name" help:"label of the sign-in button"`
+	Scopes        []string `yaml:"scopes" help:"scopes to request, comma-separated"`
+	UsernameClaim string   `yaml:"username_claim" help:"ID token claim that becomes the username"`
+	GroupsClaim   string   `yaml:"groups_claim" help:"ID token claim listing the user's groups; empty ignores groups"`
 }
 
 // Ansible configures how a worker runs Ansible steps (D-005, D-023, D-028).
@@ -145,7 +158,9 @@ func DefaultServer() Server {
 			Listen: ":8443", WorkerCertTTL: 30 * 24 * time.Hour, HeartbeatGrace: 5 * time.Minute, LeaseTimeout: time.Minute,
 		},
 		Database: Database{AutoMigrate: true},
-		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
+		Auth: Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour, LocalLogin: true, OIDC: OIDC{
+			DisplayName: "single sign-on", Scopes: []string{"openid", "profile", "email"}, UsernameClaim: "preferred_username", GroupsClaim: "groups",
+		}},
 		Ansible:  defaultAnsible(),
 		Webhooks: Webhooks{RateLimit: 60, Burst: 20},
 		Log:      Log{Level: "info", Format: "json"},
@@ -195,6 +210,19 @@ func (s Server) Validate() error {
 	}
 	if s.Webhooks.RateLimit < 0 || (s.Webhooks.RateLimit > 0 && s.Webhooks.Burst < 1) {
 		errs = append(errs, errors.New("webhooks.rate_limit must not be negative, and webhooks.burst must be at least 1"))
+	}
+	if o := s.Auth.OIDC; o.Issuer != "" {
+		if o.ClientID == "" {
+			errs = append(errs, errors.New("auth.oidc.client_id is required with auth.oidc.issuer"))
+		}
+		if s.HTTP.PublicURL == "" {
+			errs = append(errs, errors.New("auth.oidc needs http.public_url: the provider redirects to <public_url>/auth/oidc/callback"))
+		}
+		if o.UsernameClaim == "" {
+			errs = append(errs, errors.New("auth.oidc.username_claim must not be empty"))
+		}
+	} else if !s.Auth.LocalLogin {
+		errs = append(errs, errors.New("auth.local_login: false needs auth.oidc, or only admins could sign in"))
 	}
 	if s.Auth.SessionTTL <= 0 {
 		errs = append(errs, errors.New("auth.session_ttl must be positive"))

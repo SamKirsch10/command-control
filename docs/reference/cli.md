@@ -21,7 +21,9 @@ command-control whoami
 command-control logout                                # deletes the token, on the server too
 ```
 
-`login` signs in and creates an API token named after this machine. It stores the server URL,
+`login` signs in with a password and creates an API token named after this machine. If you
+sign in through single sign-on, create a token on the web UI's **Account** page and use
+`--token-stdin` instead. It stores the server URL,
 the token and the default project in `~/.config/command-control/cli.yaml` (mode 0600; set
 `COMMAND_CONTROL_CLI_CONFIG` or `XDG_CONFIG_HOME` to move it). To use a token you created
 yourself: `command-control login <url> --token-stdin < token.txt`. For scripts,

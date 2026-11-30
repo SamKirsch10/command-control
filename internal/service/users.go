@@ -84,7 +84,7 @@ func (s *Service) GetUser(ctx context.Context, id string) (store.User, error) {
 	if err != nil {
 		return store.User{}, err
 	}
-	if !p.User.IsAdmin && p.User.ID != id {
+	if !p.Admin && p.User.ID != id {
 		return store.User{}, errForbidden
 	}
 	u, err := s.store.GetUser(ctx, id)
@@ -207,7 +207,7 @@ func (s *Service) RevokeUserSessions(ctx context.Context, id string) (store.User
 	if err != nil {
 		return store.User{}, err
 	}
-	if !p.User.IsAdmin && p.User.ID != id {
+	if !p.Admin && p.User.ID != id {
 		return store.User{}, errForbidden
 	}
 	u, err := s.store.BumpSessionEpoch(ctx, id)

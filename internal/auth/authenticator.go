@@ -22,6 +22,9 @@ const SessionCookieName = "command_control_session"
 // Principal is the authenticated caller of a request.
 type Principal struct {
 	User store.User
+	// Admin is the effective global admin role: the user's own, or an
+	// admin group's.
+	Admin bool
 	// Method is "session" or "token".
 	Method  string
 	TokenID string
@@ -32,6 +35,9 @@ var (
 	ErrBadCredentials = errors.New("invalid username or password")
 	// ErrRateLimited means too many failed logins from this client or for this user.
 	ErrRateLimited = errors.New("too many failed login attempts; try again later")
+	// ErrPasswordLoginOff means password sign-in is limited to admins
+	// (auth.local_login: false).
+	ErrPasswordLoginOff = errors.New("password sign-in is turned off; use single sign-on")
 	// ErrInvalidToken means a bearer token was presented but is not valid.
 	ErrInvalidToken = errors.New("invalid or expired API token")
 )
@@ -43,6 +49,7 @@ type Queries interface {
 	RecordUserLogin(ctx context.Context, id string, at time.Time) error
 	GetAPIToken(ctx context.Context, id string) (store.APIToken, error)
 	TouchAPIToken(ctx context.Context, id string, at time.Time) error
+	IsUserGroupAdmin(ctx context.Context, userID string) (bool, error)
 }
 
 // Options configures an Authenticator.
@@ -52,7 +59,10 @@ type Options struct {
 	SessionMaxAge time.Duration
 	// SecureCookies sets the cookie Secure flag (HTTPS deployments).
 	SecureCookies bool
-	Logger        *slog.Logger
+	// PasswordsForAdminsOnly limits password sign-in to global admins
+	// (auth.local_login: false): everyone else signs in with OIDC.
+	PasswordsForAdminsOnly bool
+	Logger                 *slog.Logger
 }
 
 // Authenticator authenticates requests and performs password logins.
@@ -64,6 +74,8 @@ type Authenticator struct {
 	logger        *slog.Logger
 	now           func() time.Time
 	dummyHash     string
+	adminsOnly    bool
+	oidc          *oidcClient
 }
 
 // New creates an Authenticator.
@@ -90,8 +102,13 @@ func New(q Queries, opts Options) (*Authenticator, error) {
 		logger:        logger,
 		now:           time.Now,
 		dummyHash:     dummy,
+		adminsOnly:    opts.PasswordsForAdminsOnly,
 	}, nil
 }
+
+// PasswordsForAdminsOnly reports whether password sign-in is limited to
+// admins (auth.local_login: false).
+func (a *Authenticator) PasswordsForAdminsOnly() bool { return a.adminsOnly }
 
 // NormalizeUsername lowercases and trims a username; usernames are case-insensitive.
 func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -123,6 +140,9 @@ func (a *Authenticator) Login(ctx context.Context, username, password, clientIP 
 	}
 
 	a.limiter.Reset(userKey)
+	if a.adminsOnly && !u.IsAdmin {
+		return store.User{}, ErrPasswordLoginOff
+	}
 	if err := a.q.RecordUserLogin(ctx, u.ID, store.Now()); err != nil {
 		a.logger.Warn("recording login time", "user", username, "error", err)
 	}
@@ -206,7 +226,21 @@ func (a *Authenticator) Authenticate(r *http.Request) (*Principal, *http.Cookie,
 		s.IssuedAt = now.Unix()
 		renewed = a.cookie(s)
 	}
-	return &Principal{User: u, Method: "session"}, renewed, nil
+	p, err := a.principal(ctx, u, "session", "")
+	return p, renewed, err
+}
+
+// principal builds the principal for u, with its effective admin role.
+func (a *Authenticator) principal(ctx context.Context, u store.User, method, tokenID string) (*Principal, error) {
+	p := &Principal{User: u, Admin: u.IsAdmin, Method: method, TokenID: tokenID}
+	if !p.Admin {
+		ok, err := a.q.IsUserGroupAdmin(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		p.Admin = ok
+	}
+	return p, nil
 }
 
 func (a *Authenticator) authenticateToken(ctx context.Context, token string) (*Principal, error) {
@@ -238,7 +272,7 @@ func (a *Authenticator) authenticateToken(ctx context.Context, token string) (*P
 			a.logger.Warn("recording API token use", "token", t.ID, "error", err)
 		}
 	}
-	return &Principal{User: u, Method: "token", TokenID: t.ID}, nil
+	return a.principal(ctx, u, "token", t.ID)
 }
 
 type ctxKey struct{}

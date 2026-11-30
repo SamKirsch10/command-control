@@ -419,6 +419,138 @@ paths:
         "204": { description: Role binding removed }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/group-role-bindings:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listGroupRoleBindings
+      tags: [projects]
+      summary: List which groups have which role in the project
+      responses:
+        "200":
+          description: The project's group role bindings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupRoleBindingList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/group-role-bindings/{group}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/GroupRef"
+    put:
+      operationId: setGroupRoleBinding
+      tags: [projects]
+      summary: Give a group a role in the project, replacing any existing role (project-admin)
+      description: Members get the highest of their own role and their groups' roles.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetRoleBindingRequest" }
+      responses:
+        "200":
+          description: The group role binding
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupRoleBinding" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteGroupRoleBinding
+      tags: [projects]
+      summary: Remove a group's role in the project (project-admin)
+      responses:
+        "204": { description: Group role binding removed }
+        default: { $ref: "#/components/responses/Error" }
+
+  /groups:
+    get:
+      operationId: listGroups
+      tags: [users]
+      summary: List groups (admin)
+      responses:
+        "200":
+          description: Groups
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createGroup
+      tags: [users]
+      summary: Create a local group (admin)
+      description: OIDC groups are created by sign-ins from the provider's groups claim.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGroupRequest" }
+      responses:
+        "201":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /groups/{group}:
+    parameters:
+      - $ref: "#/components/parameters/GroupRef"
+    get:
+      operationId: getGroup
+      tags: [users]
+      summary: Get a group with its members and project roles (admin)
+      responses:
+        "200":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDetail" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateGroup
+      tags: [users]
+      summary: Change a group's description or admin role (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateGroupRequest" }
+      responses:
+        "200":
+          description: The group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteGroup
+      tags: [users]
+      summary: Delete a group and its project roles (admin)
+      description: An OIDC group comes back, without roles, the next time a member signs in.
+      responses:
+        "204": { description: Group deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /groups/{group}/members/{username}:
+    parameters:
+      - $ref: "#/components/parameters/GroupRef"
+      - { name: username, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: addGroupMember
+      tags: [users]
+      summary: Add a user to a local group (admin)
+      responses:
+        "204": { description: The user is a member }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeGroupMember
+      tags: [users]
+      summary: Remove a user from a local group (admin)
+      responses:
+        "204": { description: Removed }
+        default: { $ref: "#/components/responses/Error" }
+
   /credential-types:
     get:
       operationId: listCredentialTypes
@@ -1430,6 +1562,12 @@ components:
       in: query
       description: The `next_cursor` from the previous page.
       schema: { type: string }
+    GroupRef:
+      name: group
+      in: path
+      required: true
+      description: Group ID, or name (local groups first).
+      schema: { type: string }
     ProjectName:
       name: project
       in: path
@@ -1563,6 +1701,10 @@ components:
         role_bindings:
           type: array
           items: { $ref: "#/components/schemas/RoleBinding" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/Group" }
+        admin: { type: boolean, description: "The effective global admin role: the user's own, or through an admin group." }
 
     APIToken:
       type: object
@@ -1654,6 +1796,65 @@ components:
       required: [role]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+
+    Group:
+      type: object
+      required: [id, name, source, description, is_admin, member_count, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        source: { type: string, enum: [local, oidc], description: OIDC groups follow the provider's groups claim. }
+        description: { type: string }
+        is_admin: { type: boolean, description: Members are global admins. }
+        member_count: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    GroupList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Group" } }
+
+    GroupDetail:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          required: [members, role_bindings]
+          properties:
+            members: { type: array, items: { type: string }, description: Usernames. }
+            role_bindings: { type: array, items: { $ref: "#/components/schemas/GroupRoleBinding" } }
+
+    CreateGroupRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: ops }
+        description: { type: string }
+        is_admin: { type: boolean, default: false }
+
+    UpdateGroupRequest:
+      type: object
+      properties:
+        description: { type: string }
+        is_admin: { type: boolean }
+
+    GroupRoleBinding:
+      type: object
+      required: [project, group, group_id, group_source, role, created_at]
+      properties:
+        project: { type: string }
+        group: { type: string }
+        group_id: { type: string }
+        group_source: { type: string, enum: [local, oidc] }
+        role: { $ref: "#/components/schemas/Role" }
+        created_at: { type: string, format: date-time }
+
+    GroupRoleBindingList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/GroupRoleBinding" } }
 
     StringMap:
       type: object

@@ -138,14 +138,22 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 		return nil, err
 	}
 	authn, err := auth.New(s.store, auth.Options{
-		SessionKey:    key,
-		SessionTTL:    s.cfg.Auth.SessionTTL,
-		SessionMaxAge: s.cfg.Auth.SessionMaxAge,
-		SecureCookies: s.cfg.SecureCookies(),
-		Logger:        s.logger,
+		SessionKey:             key,
+		SessionTTL:             s.cfg.Auth.SessionTTL,
+		SessionMaxAge:          s.cfg.Auth.SessionMaxAge,
+		SecureCookies:          s.cfg.SecureCookies(),
+		PasswordsForAdminsOnly: !s.cfg.Auth.LocalLogin,
+		Logger:                 s.logger,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if o := s.cfg.Auth.OIDC; o.Issuer != "" {
+		authn.EnableOIDC(auth.OIDCConfig{
+			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, Scopes: o.Scopes,
+			RedirectURL:   strings.TrimRight(s.cfg.HTTP.PublicURL, "/") + auth.OIDCCallbackPath,
+			UsernameClaim: o.UsernameClaim, GroupsClaim: o.GroupsClaim, DisplayName: o.DisplayName,
+		}, nil)
 	}
 	if err := s.bootstrapAdmin(ctx); err != nil {
 		return nil, err

@@ -477,3 +477,47 @@ func TestBootstrapAdmin(t *testing.T) {
 		t.Fatal("weak configured password accepted")
 	}
 }
+
+func TestPasswordsForAdminsOnly(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	a, err := New(s, Options{SessionKey: testKey, SessionTTL: time.Hour, SessionMaxAge: 24 * time.Hour, PasswordsForAdminsOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	createUser(t, s, "alice", "alice-password-1")
+	root := createUser(t, s, "root", "root-password-1")
+	root.IsAdmin = true
+	if _, err := s.UpdateUser(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Login(ctx, "alice", "alice-password-1", "10.0.0.1"); !errors.Is(err, ErrPasswordLoginOff) {
+		t.Fatalf("non-admin: %v", err)
+	}
+	// A wrong password still just fails, without saying more.
+	if _, err := a.Login(ctx, "alice", "wrong-password", "10.0.0.1"); !errors.Is(err, ErrBadCredentials) {
+		t.Fatalf("wrong password: %v", err)
+	}
+	if _, err := a.Login(ctx, "root", "root-password-1", "10.0.0.1"); err != nil {
+		t.Fatalf("break-glass admin: %v", err)
+	}
+}
+
+func TestGroupAdminPrincipal(t *testing.T) {
+	s := newStore(t)
+	a := newAuthenticator(t, s)
+	ctx := context.Background()
+	alice := createUser(t, s, "alice", "alice-password-1")
+	req := httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(a.SessionCookie(alice))
+	if p, _, err := a.Authenticate(req); err != nil || p.Admin {
+		t.Fatalf("before: %+v %v", p, err)
+	}
+	g, _ := s.CreateGroup(ctx, store.NewGroup{Name: "admins", Source: store.GroupLocal, IsAdmin: true})
+	if err := s.AddGroupMember(ctx, g.ID, alice.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p, _, err := a.Authenticate(req); err != nil || !p.Admin || p.User.IsAdmin {
+		t.Fatalf("after joining an admin group: %+v %v", p, err)
+	}
+}

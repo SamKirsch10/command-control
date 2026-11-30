@@ -45,7 +45,7 @@ func (f *fixture) as(username string, admin bool) context.Context {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return auth.WithPrincipal(ctx, &auth.Principal{User: u, Method: "session"})
+	return auth.WithPrincipal(ctx, &auth.Principal{User: u, Admin: u.IsAdmin, Method: "session"})
 }
 
 func wantKind(t *testing.T, err error, kind Kind) {

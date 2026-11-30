@@ -143,13 +143,17 @@
 
 <section class="section">
   <h2>Members</h2>
-  {{if .Data.Members}}
+  {{if or .Data.Members .Data.GroupMembers}}
   <table class="table">
-    <thead><tr><th>User</th><th>Role</th></tr></thead>
-    <tbody>{{range .Data.Members}}<tr><td class="mono">{{.Username}}</td><td><span class="role">{{.Role}}</span></td></tr>{{end}}</tbody>
+    <thead><tr><th>User or group</th><th>Role</th></tr></thead>
+    <tbody>
+      {{range .Data.Members}}<tr><td class="mono">{{.Username}}</td><td><span class="role">{{.Role}}</span></td></tr>{{end}}
+      {{range .Data.GroupMembers}}<tr><td><span class="mono">{{.GroupName}}</span> <span class="tag" title="{{if eq .GroupSource "oidc"}}synced from single sign-on{{else}}local group{{end}}">group{{if eq .GroupSource "oidc"}} · SSO{{end}}</span></td><td><span class="role">{{.Role}}</span></td></tr>{{end}}
+    </tbody>
   </table>
+  <p class="muted small">People get the highest of their own role and their groups' roles.</p>
   {{else}}
-  <p class="empty muted">No members. Admins can add them with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/role-bindings/&lt;user&gt;</code>.</p>
+  <p class="empty muted">No members. Admins can add them with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/role-bindings/&lt;user&gt;</code>, or give a group a role with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/group-role-bindings/&lt;group&gt;</code>.</p>
   {{end}}
 </section>
 {{end}}

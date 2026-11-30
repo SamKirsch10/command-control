@@ -100,7 +100,7 @@ func requireAdmin(ctx context.Context) (*auth.Principal, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !p.User.IsAdmin {
+	if !p.Admin {
 		return nil, errForbidden
 	}
 	return p, nil
@@ -132,7 +132,7 @@ func (s *Service) ProjectAccess(ctx context.Context, name string) (store.Project
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return store.Project{}, Access{}, err
 	}
-	a := Access{Admin: p.User.IsAdmin, Role: role}
+	a := Access{Admin: p.Admin, Role: role}
 	if !a.Can(auth.PermProjectView) {
 		return store.Project{}, Access{}, notFound("project " + name)
 	}

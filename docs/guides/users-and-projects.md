@@ -5,8 +5,9 @@ description: Create users and projects, and control who can do what.
 
 # Users, projects and roles
 
-Access is managed per **project**. A user has at most one role in each project, and global
-**admins** can do everything everywhere.
+Access is managed per **project**. A user has a role in a project directly, through a
+**group**, or both (the highest one counts), and global **admins** can do everything
+everywhere. People can sign in with a password or through [single sign-on](../operations/single-sign-on.md).
 
 ## Roles
 
@@ -27,8 +28,9 @@ Notes:
 
 ## Managing users and projects
 
-There's no admin screen for users, projects and members yet; use the [REST API](../reference/api.md)
-with an admin's token, or the offline `admin user` commands on the server.
+There's no admin screen for users, projects, members and groups yet; use the
+[REST API](../reference/api.md) with an admin's token, or the offline `admin user` commands
+on the server.
 
 ```sh
 API=http://localhost:8080/api/v1
@@ -55,7 +57,27 @@ command-control admin user set-password alice      # also signs them out everywh
 command-control admin user list
 ```
 
-The project page lists its members and their roles.
+The project page lists its members, the groups with roles, and their roles.
+
+## Groups
+
+A group's members all get the group's role in each project the group is bound to, and an
+admin group makes its members global admins. Groups are either **local** (managed here) or
+**SSO** groups, created and filled from the single sign-on provider's groups claim.
+
+```sh
+# a local group, its members, and its role in a project
+curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"name":"ops","description":"Operations"}' $API/groups
+curl -X PUT -H "$AUTH" $API/groups/ops/members/alice
+curl -X PUT -H "$AUTH" -H 'Content-Type: application/json' -d '{"role":"operator"}'   $API/projects/web/group-role-bindings/ops
+
+# make it an admin group
+curl -X PATCH -H "$AUTH" -H 'Content-Type: application/json' -d '{"is_admin":true}' $API/groups/ops
+```
+
+Groups are named by ID or name in the API (`GET /groups` lists both). SSO groups' members
+can't be changed here: they follow the provider. `GET /groups/{group}` shows a group's
+members and its project roles.
 
 ## Signing in and sessions
 
@@ -65,12 +87,15 @@ The project page lists its members and their roles.
   blocked until the window passes.
 - The last remaining admin can't be demoted, disabled or deleted.
 
-## API tokens
+## Your account and API tokens
+
+Click your name at the top right for the **Account** page: your groups and roles, API tokens,
+your password (for password accounts), and **Sign out everywhere**.
 
 Scripts and other tools use API tokens: `Authorization: Bearer cmdctl_...`. A token acts as the
-user who created it, with that user's roles. Create one with `POST /api/v1/me/tokens`
-(`{"name": "ci", "expires_at": "2027-01-01T00:00:00Z"}`; the expiry is optional). The token is
-shown once. List them with `GET /api/v1/me/tokens` and delete one with
-`DELETE /api/v1/me/tokens/{id}`.
+user who created it, with that user's roles. Create one on the Account page, or with
+`POST /api/v1/me/tokens` (`{"name": "ci", "expires_at": "2027-01-01T00:00:00Z"}`; the expiry
+is optional). The token is shown once. List them with `GET /api/v1/me/tokens` and delete one
+with `DELETE /api/v1/me/tokens/{id}`.
 
-Single sign-on (OIDC), groups, and service accounts are planned but not built yet.
+Service accounts are planned but not built yet; use a dedicated user for automation.

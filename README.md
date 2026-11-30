@@ -3,10 +3,11 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–9 are done: users, RBAC, encrypted credentials,
+> **Status:** early development. Milestones 1–9 are done, and 10 is under way: users, RBAC, encrypted credentials,
 > inventories (static and Ansible), **jobs over SSH and Ansible** with live output, remote
 > workers, jobs and inventories from Git, **triggers** (cron schedules, webhooks, job
-> chaining), and a **client CLI** with `apply`. Next: OIDC, groups and the audit log. See
+> chaining), a **client CLI** with `apply`, and **single sign-on** (OIDC) with groups. Next:
+> the audit log, retention and log stores for several servers. See
 > [`sdd/roadmap.md`](sdd/roadmap.md).
 
 User documentation lives in [`docs/`](docs/README.md), and the design spec in [`sdd/`](sdd/main.md).

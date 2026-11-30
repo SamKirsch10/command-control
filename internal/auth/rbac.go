@@ -3,7 +3,8 @@ package auth
 import "github.com/samkirsch10/command-control/internal/store"
 
 // Permission is a project-scoped action (D-041). Global actions (creating
-// projects, managing users, workers and settings) require User.IsAdmin.
+// projects, managing users, workers and settings) require the global admin
+// role: User.IsAdmin, or membership of an admin group (Principal.Admin).
 type Permission string
 
 const (

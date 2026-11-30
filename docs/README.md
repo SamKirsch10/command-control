@@ -36,6 +36,7 @@ another job, and follow every run live, node by node.
 ## Operations
 
 - [Deployment](operations/deployment.md): standalone, server plus workers, Postgres, TLS.
+- [Single sign-on](operations/single-sign-on.md): OIDC providers, accounts and group roles.
 - [Security](operations/security.md): the master key, secrets, network exposure.
 - [Backups and upgrades](operations/backup-and-upgrades.md)
 - [Monitoring](operations/monitoring.md): health checks, metrics and logs.
@@ -51,5 +52,4 @@ another job, and follow every run live, node by node.
 ## Status
 
 command-control is in early development. Everything described here works today; features
-that are planned but not built yet are called out where they matter, such as single sign-on
-(OIDC), groups and the audit log. See the [roadmap](../sdd/roadmap.md).
+that are planned but not built yet are called out where they matter, such as the audit log. See the [roadmap](../sdd/roadmap.md).

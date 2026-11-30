@@ -17,7 +17,7 @@ schemas, and can send test requests to the server (sign in to the UI first, or p
 ## Authentication
 
 Send an API token: `Authorization: Bearer cmdctl_...`. Create tokens with
-`POST /api/v1/me/tokens` (see [Users, projects and roles](../guides/users-and-projects.md#api-tokens)).
+`POST /api/v1/me/tokens` (see [Users, projects and roles](../guides/users-and-projects.md#your-account-and-api-tokens)).
 A browser session cookie works too.
 
 ```sh
@@ -58,7 +58,8 @@ Errors share one shape, with the HTTP status giving the class:
 |------|-------|
 | You | `/me`, `/me/password`, `/me/revoke-sessions`, `/me/tokens[/{id}]` |
 | Users (admin) | `/users[/{id}]`, `/users/{id}/password`, `/users/{id}/revoke-sessions` |
-| Projects | `/projects[/{project}]`, `/projects/{project}/role-bindings[/{username}]` |
+| Projects | `/projects[/{project}]`, `/projects/{project}/role-bindings[/{username}]`, `/projects/{project}/group-role-bindings[/{group}]` |
+| Groups (admin) | `/groups[/{group}]`, `/groups/{group}/members/{username}` |
 | Credentials | `/credential-types`, `/projects/{p}/credentials[/{name}]` |
 | Inventories | `/projects/{p}/inventories[/{name}]`, `…/{name}/nodes[/{node}]` (`?filter=`), `…/{name}/refresh`, `…/{name}/detach` |
 | Jobs | `/projects/{p}/jobs[/{job}]`, `…/{job}/run`, `…/{job}/detach` |

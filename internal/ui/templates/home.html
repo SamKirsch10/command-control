@@ -16,7 +16,7 @@
 </table>
 {{else}}
 <div class="empty">
-  {{if .User.IsAdmin}}
+  {{if .Admin}}
   <p>No projects yet.</p>
   <p class="muted">Create one through the API, for example:</p>
   <pre>curl -X POST {{.Data.BaseURL}}/api/v1/projects \
