@@ -10,7 +10,8 @@ info:
     browser session cookie. Errors use one envelope (D-053):
     `{"error": {"code": "...", "message": "...", "details": [{"field": "...", "message": "..."}]}}`.
   license:
-    name: MIT
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 servers:
   - url: /api/v1
 security:

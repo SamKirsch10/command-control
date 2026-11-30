@@ -1,0 +1,6 @@
+# Allowlist: images are built from the repo root (`-f ee/Dockerfile`) so they
+# can ship LICENSE and NOTICE. Add what a new image needs here.
+*
+!LICENSE
+!NOTICE
+!ee/entrypoint.sh

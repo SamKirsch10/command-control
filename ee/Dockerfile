@@ -4,6 +4,10 @@
 #
 #   FROM ghcr.io/samkirsch10/command-control-ee:latest
 #   RUN ansible-galaxy collection install community.general
+#
+# Build it from the repo root so LICENSE and NOTICE are in the context:
+#
+#   docker build -f ee/Dockerfile .
 FROM python:3.13-slim-bookworm
 
 ARG ANSIBLE_CORE_VERSION=2.22.0
@@ -17,7 +21,9 @@ RUN apt-get update \
  # entrypoint add that UID to /etc/passwd, which OpenSSH requires.
  && chmod g=u /etc/passwd
 
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+COPY LICENSE NOTICE /usr/share/doc/command-control-ee/
+COPY ee/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV HOME=/runner/home ANSIBLE_HOME=/runner/home/.ansible
 WORKDIR /runner/project
 ENTRYPOINT ["tini", "--", "/usr/local/bin/entrypoint.sh"]

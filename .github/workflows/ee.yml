@@ -5,7 +5,7 @@ name: execution-environment
 on:
   push:
     branches: [main]
-    paths: [ee/**, .github/workflows/ee.yml]
+    paths: [ee/**, LICENSE, NOTICE, .dockerignore, .github/workflows/ee.yml]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -34,7 +34,8 @@ jobs:
             type=semver,pattern={{version}}
       - uses: docker/build-push-action@v6
         with:
-          context: ee
+          context: .
+          file: ee/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

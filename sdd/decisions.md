@@ -19,7 +19,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-013 | Worker communication | gRPC from worker to server, with mTLS | Decided |
 | D-014 | Log storage | Pluggable: DB, filesystem or S3 | Decided |
 | D-015 | v1 interfaces | REST API with OpenAPI, CLI, Prometheus metrics | Decided |
-| D-016 | Naming and license | Binary `command-control`, MIT license | Decided |
+| D-016 | Naming and license | Binary `command-control`, MIT license | Superseded by D-082 |
 | D-017 | Templating syntax | Rundeck-style `${namespace.key}` substitution | Decided |
 | D-018 | Editing Git-sourced resources | Read-only in UI/API | Decided |
 | D-019 | DB access | sqlc + goose, one query set per dialect | Decided |
@@ -85,6 +85,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-079 | Output stream path | Project-scoped SSE endpoint; amends API-7 | Decided |
 | D-080 | Ad-hoc retry | Retry all or only failed nodes; "Run again" pre-fills the form | Decided |
 | D-081 | Ansible before Git sync | Playbooks at an absolute path on the worker, optionally confined by `playbook_roots` | Decided |
+| D-082 | License | Apache-2.0 with a `NOTICE` file; amends D-016 | Decided |
 
 ---
 
@@ -154,7 +155,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Deferred:** notifications (Slack, email, generic webhooks) move to v1.x or v2.
 
 ## D-016: Naming and license
-- **Decision:** The binary is named `command-control`. The license is MIT.
+- **Decision:** The binary is named `command-control`. The license is MIT (superseded by D-082: Apache-2.0).
 - **Alternatives:** `cc` (rejected because it clashes with the C compiler), `cmdctl`; Apache-2.0, AGPL-3.0.
 - **Rationale:** MIT is permissive and simple. Apache-2.0 would add an explicit patent grant, and AGPL-3.0 would require hosted forks to publish their changes. Neither was judged necessary.
 
@@ -416,3 +417,9 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Ansible moved ahead of remote workers (now milestone 5). Until Git sync (milestone 7) adds `repository:`, an `ansible` step's `playbook` is a clean absolute path on the worker, and the playbook's directory is the Ansible project directory (its `ansible.cfg`, roles and vars apply; in a container it is mounted read-only). The worker setting `ansible.playbook_roots` can restrict which directories playbooks may come from.
 - **Why:** it makes Ansible usable now with existing playbook checkouts, without building repository sync first. Confining paths matters because anyone with `job:edit` chooses the path.
 - **Consequences:** jobs depend on what's installed on the worker, which isn't versioned with the job. Repository playbooks, pinned to a commit, become the recommended form once Git sync exists. The path form stays for local setups.
+
+## D-082: Apache-2.0 license (amends D-016)
+- **Decision:** The license changes from MIT to Apache-2.0. A top-level `NOTICE` file carries the attribution.
+- **Why:** MIT's only condition is keeping the copyright notice, which redistributors can bury. Apache-2.0 requires redistributions to pass on the `NOTICE` file in a readable place and to mark modified files, and it adds an explicit patent grant. It is also what Rundeck and AWX use.
+- **Alternatives:** keeping MIT; AGPL-3.0 (aimed at hosted forks rather than attribution, and many companies won't adopt it); a custom attribution clause (non-standard, not OSI-approved).
+- **Consequences:** copies taken before the change remain MIT. Every distribution must ship `LICENSE` and `NOTICE`: the EE image is built from the repo root (`-f ee/Dockerfile`, with an allowlist `.dockerignore`) and puts them in `/usr/share/doc/command-control-ee/`. The server image and release archives must do the same.

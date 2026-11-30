@@ -36,7 +36,7 @@ CONTAINER_CLI ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/d
 
 ee: ## Build the default execution environment image (EE_IMAGE)
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
-	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) ee/
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
 
 test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE image, with a container runtime)
 	@bin="$${COMMAND_CONTROL_TEST_ANSIBLE:-$$(command -v ansible-playbook)}"; \
@@ -48,8 +48,10 @@ test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE 
 OAPI_SERVER := api/oapi-codegen.server.yaml
 OAPI_CLIENT := api/oapi-codegen.client.yaml
 
-generate: ## Regenerate sqlc and OpenAPI code
+generate: ## Regenerate sqlc, OpenAPI and protobuf code
 	go tool sqlc generate
+	go tool buf lint
+	go tool buf generate
 	go tool oapi-codegen -config $(OAPI_SERVER) api/openapi.yaml
 	go tool oapi-codegen -config $(OAPI_CLIENT) api/openapi.yaml
 

@@ -86,4 +86,4 @@ Requires Go 1.27+. No cgo: SQLite uses `modernc.org/sqlite`, and sqlc runs as a 
 
 ## License
 
-MIT
+[Apache-2.0](LICENSE). Redistributions must keep the [`NOTICE`](NOTICE) file.
