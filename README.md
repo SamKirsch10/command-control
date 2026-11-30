@@ -3,10 +3,10 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–4 are done: users, RBAC, encrypted credentials,
-> static inventories, and **running jobs over SSH**: a forms + YAML job editor, ad-hoc
-> commands, live output in the browser, and per-node/per-step results. `standalone` mode
-> runs jobs with its embedded worker; remote workers are next. See [`sdd/roadmap.md`](sdd/roadmap.md).
+> **Status:** early development. Milestones 1–8 are done: users, RBAC, encrypted credentials,
+> inventories (static and Ansible), **jobs over SSH and Ansible** with live output, remote
+> workers, jobs and inventories from Git, and **triggers**: cron schedules, webhooks and job
+> chaining. Next is the CLI client. See [`sdd/roadmap.md`](sdd/roadmap.md).
 
 The full spec lives in [`sdd/`](sdd/main.md).
 
@@ -44,6 +44,7 @@ with `command-control admin user create <name> --admin`.
 | `command-control migrate [status]` | Apply or inspect database migrations |
 | `command-control admin user create\|set-password\|list` | Offline user management (direct DB access) |
 | `command-control admin secrets generate-key\|rewrap` | Create a master key; re-encrypt after rotating it |
+| `command-control worker token create\|list\|revoke` | Join tokens for enrolling remote workers (direct DB access) |
 | `command-control config show [worker]` | Print effective config and where each value came from |
 | `command-control version` | Print build information |
 
@@ -66,12 +67,13 @@ running and buffers its reports on disk until it reconnects.
 ## Ansible
 
 Jobs can have `ansible` steps that run `ansible-playbook` on the worker against the job's
-nodes. For now the playbook is a path on the worker (Git repositories come later):
+nodes. The playbook comes from a [Git repository](#git-repositories), or is a path on the worker:
 
 ```yaml
 - name: Deploy
   ansible:
-    playbook: /srv/ansible/site.yml   # its directory's ansible.cfg, roles/, group_vars/ apply
+    repository: infra                 # omit in a job defined in that repository
+    playbook: playbooks/site.yml      # its directory's ansible.cfg, roles/, group_vars/ apply
     extra_vars: { version: "${option.version}" }
 ```
 
@@ -80,12 +82,20 @@ The worker uses `ansible-playbook` from its PATH, or else runs the playbook in a
 image locally from [`ee/`](ee/Dockerfile). Node attributes become host variables and tags
 become groups. `set_stats` data becomes step outputs.
 
+Inventories can also come from Ansible: an `ansible-file` inventory reads a file or directory
+in a repository, and an `ansible-plugin` inventory runs an inventory plugin (such as
+`amazon.aws.aws_ec2` or `community.proxmox.proxmox`) and refreshes on an interval. Either way
+`ansible-inventory` runs on a worker; hosts become nodes, groups become tags and host
+variables become attributes. A plugin from a collection needs an image that has it (see the
+comment at the top of [`ee/Dockerfile`](ee/Dockerfile)).
+
 ## Git repositories
 
 Add a repository to a project (project admins, **Add repository** on the project page) and
-command-control syncs it on an interval, on **Sync now**, or on a push webhook. Jobs and
-inventories in `*.yaml` files under `.command-control/` are created, updated and deleted to
-match, all or nothing, and are read-only in the UI (detach one to edit it there):
+command-control syncs it on an interval, on **Sync now**, or on a push webhook. Jobs,
+inventories, schedules, webhooks and chain rules in `*.yaml` files under `.command-control/`
+are created, updated and deleted to match, all or nothing, and are read-only in the UI
+(detach one to edit it there):
 
 ```yaml
 apiVersion: command-control/v1
@@ -108,6 +118,46 @@ spec:
 Runs pin the synced commit, and workers fetch exactly that commit from the server, so they
 need no access to the Git host.
 
+## Triggers
+
+Besides running jobs by hand, a job's page has a **Triggers** section:
+
+- **Schedules:** cron expressions (`0 2 * * *`, `@hourly`) in a time zone, with fixed option
+  values. The form previews the next runs. Fire times missed while the server was down are
+  recorded, and skipped or (with `misfire: run-once`) caught up once.
+- **Webhooks:** each gets a URL, `POST /api/v1/hooks/<token>`, authenticated with an HMAC-SHA256
+  signature of the body (GitHub, Gitea) or the secret in a header (GitLab, `Bearer`). Filters
+  decide which requests run the job, and options can come from the request:
+  `${payload.after}`, `${header.X-GitHub-Event}`, `${query.env}`. Each webhook accepts 60
+  requests a minute by default (`webhooks.rate_limit`); its page shows recent requests and why
+  each one did or didn't run.
+- **Chains:** run job B after job A succeeds, fails or either. B's options can use A's options
+  and its declared outputs:
+
+```yaml
+apiVersion: command-control/v1
+kind: Job
+metadata: {name: build}
+spec:
+  targets: {inventory: build-hosts}
+  steps:
+    - id: version
+      command: echo "::set-output version=$(git describe)"
+  outputs:                          # what chained jobs can read
+    version: ${steps.version.outputs.version}
+---
+apiVersion: command-control/v1
+kind: ChainRule
+metadata: {name: build-then-deploy}
+spec:
+  from: build
+  to: deploy
+  on: succeeded
+  options: {version: "${parent.outputs.version}"}
+```
+
+Runs started by a trigger name it, and chained runs link to the run that started them.
+
 ## Configuration
 
 Built-in defaults < YAML file < `COMMAND_CONTROL_*` env vars < flags. Every setting has all
@@ -119,7 +169,8 @@ settings also accept `<NAME>_FILE`. See [`sdd/configuration.md`](sdd/configurati
 ```sh
 make test            # unit tests; Postgres tests skip without a DSN
 make test-postgres   # Postgres store tests, DSN from env or .env.test (see .env.example)
-make generate        # regenerate sqlc + OpenAPI code after editing SQL or api/openapi.yaml
+make generate        # regenerate sqlc, OpenAPI and protobuf code after editing SQL, api/openapi.yaml or api/proto
+make check-generated # fail if generated code is stale
 make vendor-assets   # re-download vendored browser assets and verify their checksums
 make ee              # build the execution environment image (podman or docker)
 make test-ansible    # Ansible tests against a real ansible-playbook, plus the EE image if a container CLI exists
