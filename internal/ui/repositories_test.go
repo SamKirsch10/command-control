@@ -70,14 +70,22 @@ func TestRepositoryPages(t *testing.T) {
 		t.Fatal("detached job still read-only")
 	}
 
+	// Vault credentials are picked from the project's vault credentials.
+	resp, body = e.do(pa, "POST", "/projects/web/credentials/new", url.Values{"type": {"ansible-vault"}, "name": {"vault-prod"}, "secret.vault_password": {"pw"}})
+	wantRedirect(t, resp, body, "/projects/web/credentials/vault-prod")
+	if _, body = e.do(pa, "GET", "/projects/web/inventories/new", nil); !strings.Contains(body, `<select id="vault_credentials" name="vault_credentials"`) ||
+		!strings.Contains(body, `<option value="vault-prod" >vault-prod</option>`) || strings.Contains(body, `<option value="key" >key</option></select>`) {
+		t.Fatalf("vault picker:\n%s", body)
+	}
+
 	// An ansible-file inventory from the form; refreshing queues a sync.
 	resp, body = e.do(pa, "POST", "/projects/web/inventories/new", url.Values{
-		"name": {"ansible"}, "kind": {"ansible-file"}, "repository": {"infra"}, "path": {"inventory/hosts.ini"},
+		"name": {"ansible"}, "kind": {"ansible-file"}, "repository": {"infra"}, "path": {"inventory/hosts.ini"}, "vault_credentials": {"vault-prod", ""},
 		"runtime": {"auto"}, "host_key_policy": {"tofu"}, "default_port": {"22"},
 	})
 	wantRedirect(t, resp, body, "/projects/web/inventories/ansible")
 	_, body = e.do(pa, "GET", "/projects/web/inventories/ansible", nil)
-	if !strings.Contains(body, "Ansible inventory file") || !strings.Contains(body, "infra:inventory/hosts.ini") ||
+	if !strings.Contains(body, "Ansible inventory file") || !strings.Contains(body, `<dd class="mono">inventory/hosts.ini</dd>`) || !strings.Contains(body, `href="/projects/web/repositories/infra">infra</a>`) ||
 		!strings.Contains(body, "Refresh now") || strings.Contains(body, "/nodes/new") {
 		t.Fatalf("ansible inventory page:\n%s", body)
 	}
@@ -90,7 +98,8 @@ func TestRepositoryPages(t *testing.T) {
 		t.Fatalf("system execution page:\n%s", body)
 	}
 	_, body = e.do(pa, "GET", "/projects/web/inventories/ansible/edit", nil)
-	if !strings.Contains(body, `value="inventory/hosts.ini"`) || !strings.Contains(body, `<option value="ansible-file" selected>`) {
+	if !strings.Contains(body, `value="inventory/hosts.ini"`) || !strings.Contains(body, `<option value="ansible-file" selected>`) ||
+		!strings.Contains(body, `<option value="vault-prod" selected>vault-prod</option>`) || !strings.Contains(body, "Add another…") {
 		t.Fatalf("edit form:\n%s", body)
 	}
 }

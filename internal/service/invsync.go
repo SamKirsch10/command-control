@@ -247,6 +247,12 @@ func mapAnsibleInventory(data []byte) ([]store.NewNode, []string, error) {
 			return nil, nil, fmt.Errorf("_meta: %w", err)
 		}
 	}
+	for h, vars := range meta.HostVars {
+		for k, v := range vars {
+			vars[k] = unwrapUnsafe(v)
+		}
+		meta.HostVars[h] = vars
+	}
 	type group struct {
 		Hosts    []string `json:"hosts"`
 		Children []string `json:"children"`
@@ -350,16 +356,39 @@ func first(s []string, n int) []string {
 	return s
 }
 
+// unwrapUnsafe removes the {"__ansible_unsafe": value} wrapper that
+// ansible-inventory puts around values Ansible won't template, such as
+// everything an inventory plugin gets from an API.
+func unwrapUnsafe(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if inner, ok := x["__ansible_unsafe"]; ok && len(x) == 1 {
+			return unwrapUnsafe(inner)
+		}
+		for k, e := range x {
+			x[k] = unwrapUnsafe(e)
+		}
+		return x
+	case []any:
+		for i, e := range x {
+			x[i] = unwrapUnsafe(e)
+		}
+		return x
+	}
+	return v
+}
+
+// str renders a scalar connection setting; lists and maps give "".
 func str(v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
 	case float64:
 		return strconv.FormatFloat(x, 'f', -1, 64)
-	case nil:
-		return ""
+	case bool:
+		return strconv.FormatBool(x)
 	}
-	return fmt.Sprint(v)
+	return ""
 }
 
 // attributeValue renders a host variable. Vaulted values (still encrypted

@@ -31,7 +31,10 @@ type editorData struct {
 	Inventories  []string
 	Repositories []string
 	OptionTypes  []string
-	CancelURL    string
+	// Credentials by type, for Ansible step pickers.
+	VaultCredentials    []string
+	RegistryCredentials []string
+	CancelURL           string
 }
 
 func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + j }
@@ -53,6 +56,19 @@ func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d ed
 	}
 	for _, repo := range repos {
 		d.Repositories = append(d.Repositories, repo.Name)
+	}
+	creds, err := u.svc.ListCredentials(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	for _, c := range creds {
+		switch c.Type {
+		case store.CredentialAnsibleVault:
+			d.VaultCredentials = append(d.VaultCredentials, c.Name)
+		case store.CredentialRegistry:
+			d.RegistryCredentials = append(d.RegistryCredentials, c.Name)
+		}
 	}
 	d.OptionTypes = jobs.OptionTypes
 	if d.Tab == "" {
@@ -306,7 +322,7 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 				Tags: splitList(get(pre + "tags")), SkipTags: splitList(get(pre + "skip_tags")),
 				Check: f.Get(pre+"check") != "", Diff: f.Get(pre+"diff") != "",
 				Verbosity:        num(path+".ansible.verbosity", get(pre+"verbosity")),
-				VaultCredentials: splitList(get(pre + "vault_credentials")), RegistryCredential: get(pre + "registry_credential"),
+				VaultCredentials: nonEmpty(f[pre+"vault_credentials"]), RegistryCredential: get(pre + "registry_credential"),
 			}
 			vars, varErrs := parseKeyValues(f.Get(pre+"extra_vars"), path+".ansible.extra_vars")
 			errs = append(errs, varErrs...)
@@ -333,6 +349,17 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// nonEmpty keeps the non-empty, distinct values of a repeated form field.
+func nonEmpty(vals []string) []string {
+	var out []string
+	for _, v := range vals {
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
 
 // splitList splits a comma-separated list, dropping empty items.
 func splitList(s string) []string {

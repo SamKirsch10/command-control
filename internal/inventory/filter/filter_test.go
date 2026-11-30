@@ -33,7 +33,9 @@ func TestMatching(t *testing.T) {
 		"":                         "web-01,web-02,db-01,api 01",
 		"*":                        "web-01,web-02,db-01,api 01",
 		"web-01":                   "web-01",
-		"web":                      "", // bare words are exact names, not globs
+		"web":                      "web-01,web-02", // a bare word is a name or a tag, like an Ansible host or group
+		"we":                       "",              // ... matched exactly, not as a glob
+		"nginx || db-01":           "web-01,db-01",
 		`"api 01"`:                 "api 01",
 		"name:web-*":               "web-01,web-02",
 		"name:*-0?":                "web-01,web-02,db-01",

@@ -34,7 +34,7 @@
   <div><dt>Branch or tag</dt><dd class="mono">{{$d.Repo.Ref}}</dd></div>
   <div><dt>Credential</dt><dd>{{if $d.Repo.Credential}}{{$d.Repo.Credential}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
   <div><dt>Resources from</dt><dd class="mono">{{$d.Repo.ResourceDir}}/</dd></div>
-  <div><dt>Syncs</dt><dd>{{if $d.Repo.SyncInterval}}every {{$d.Repo.SyncInterval}}{{else}}manual and webhook only{{end}}</dd></div>
+  <div><dt>Syncs</dt><dd>{{if $d.Repo.SyncInterval}}every {{duration $d.Repo.SyncInterval}}{{else}}manual and webhook only{{end}}</dd></div>
   <div><dt>Synced commit</dt><dd class="mono">{{if $d.Repo.LastCommit}}{{sha $d.Repo.LastCommit}}{{else}}<span class="muted">not yet</span>{{end}}</dd></div>
 </dl>
 {{if $d.CanManage}}

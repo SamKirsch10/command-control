@@ -44,8 +44,8 @@ spec:
   - group membership becomes `tags` (with parent groups flattened)
   - host vars and group vars become `attributes`
 - INV-A4: Ansible steps targeting this inventory SHOULD receive the original file (plus `--limit` from the node filter), so group vars and structure are preserved exactly. *Not yet: steps get the generated inventory, where group variables are already merged into each node's attributes and groups are tags.*
-- INV-A5 (as built): hosts whose names or connection settings aren't valid node names or host names are skipped with a note in the sync's output. Vaulted variables (still encrypted in `ansible-inventory` output) are left out, as are values over 1024 characters and attributes beyond 100 per host; non-string values are JSON-encoded.
-- INV-A6 (as built): Ansible inventories can be defined in the UI and API too (`kind`, `source`), and synced with **Refresh now**. Syncs are `kind: system` executions named `inventory/<name>`, shown in the project's history with their output.
+- INV-A5 (as built): values Ansible marks unsafe (everything an inventory plugin gets from an API, output as `{"__ansible_unsafe": …}`) are unwrapped, also inside lists and maps. Connection settings that aren't plain values are ignored. Hosts whose names or connection settings aren't valid node names or host names are skipped with a note in the sync's output. Vaulted variables (still encrypted in `ansible-inventory` output) are left out, as are values over 1024 characters and attributes beyond 100 per host; non-string values are JSON-encoded.
+- INV-A6 (as built): Ansible inventories can be defined in the UI and API too (`kind`, `source`), and synced with **Refresh now**. Paths may be a file or a directory (written `inventory/prod`, `./inventory/prod/` or similar). A sync explains two common problems in its output: plugin config files an `ansible-file` inventory skips (naming the plugin, and suggesting an `ansible-plugin` inventory), and plugins whose collection isn't installed where the sync ran. Collections go in the worker's Ansible install, or in an image built on the default one (`ansible-galaxy collection install -p /usr/share/ansible/collections …`; the default image includes `requests`). Syncs are `kind: system` executions named `inventory/<name>`, shown in the project's history with their output.
 
 ### Ansible inventory plugins (D-029)
 
@@ -101,7 +101,7 @@ A small boolean expression language for picking target nodes (D-044):
 
 | Expression | Meaning |
 |------------|---------|
-| `web-01` | Node by exact name |
+| `web-01` | Node with that exact name, or with that exact tag (like an Ansible host or group, D-089) |
 | `name:web-*` | Glob on name (`*`, `?`) |
 | `hostname:10.0.1.*` | Glob on hostname |
 | `tags:web` | Has tag `web` |
@@ -122,6 +122,7 @@ field   := "name" | "hostname" | "tags"
 glob    := bare-word | '"' quoted string '"'
 ```
 
+- INV-F0a: A bare word matches a node's name or one of its tags, exactly (not as a glob). Use `name:` or `tags:` to mean only one. Filters the server builds from node names (retrying failed nodes) use `name:`.
 - INV-F0: Precedence is `!` > `&&` > `||`. Matching is case-sensitive. Values containing spaces or operators must be double-quoted (`owner="team a"`).
 - INV-F1: The UI MUST preview the matched nodes for a filter before running. A parse error is shown inline with the column position.
 - INV-F2: Ansible steps receive the matched set as `--limit`. Large sets are passed through a limit file (`--limit @file`).

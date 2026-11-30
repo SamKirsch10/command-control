@@ -237,13 +237,18 @@
           <summary>Credentials and execution environment</summary>
           <div class="grid-2">
             <div>
-              <label for="step-{{$i}}-vault_credentials">Vault credentials <span class="muted">(comma-separated)</span></label>
-              <input id="step-{{$i}}-vault_credentials" name="step.{{$i}}.vault_credentials" value="{{if $a}}{{join $a.VaultCredentials ", "}}{{end}}" class="mono">
+              <label for="step-{{$i}}-vault_credentials">Vault credentials</label>
+              {{$vaults := list}}{{if $a}}{{$vaults = $a.VaultCredentials}}{{end}}
+              {{template "credential-selects" (dict "Name" (printf "step.%d.vault_credentials" $i) "ID" (printf "step-%d-vault_credentials" $i) "Options" $d.VaultCredentials "Selected" $vaults "None" "None" "Empty" "No Ansible Vault credentials in this project yet.")}}
               {{template "field-error" (fieldError $d.Errors (printf "%s.vault_credentials" $ap))}}
             </div>
             <div>
-              <label for="step-{{$i}}-registry_credential">Registry credential</label>
-              <input id="step-{{$i}}-registry_credential" name="step.{{$i}}.registry_credential" value="{{if $a}}{{$a.RegistryCredential}}{{end}}" class="mono">
+              <label for="step-{{$i}}-registry_credential">Registry credential <span class="muted">(private images)</span></label>
+              <select id="step-{{$i}}-registry_credential" name="step.{{$i}}.registry_credential">
+                <option value="">None</option>
+                {{range $d.RegistryCredentials}}<option value="{{.}}" {{if and $a (eq . $a.RegistryCredential)}}selected{{end}}>{{.}}</option>{{end}}
+                {{if and $a $a.RegistryCredential (not (has $d.RegistryCredentials $a.RegistryCredential))}}<option value="{{$a.RegistryCredential}}" selected>{{$a.RegistryCredential}} (missing)</option>{{end}}
+              </select>
               {{template "field-error" (fieldError $d.Errors (printf "%s.registry_credential" $ap))}}
             </div>
           </div>

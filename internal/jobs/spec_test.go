@@ -296,3 +296,32 @@ func TestRepositoryPathsAndUse(t *testing.T) {
 		t.Error("a job may set the internal inventory_sync")
 	}
 }
+
+func TestCleanRepoPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"inventory/prod/": "inventory/prod", "./inventory/prod": "inventory/prod", " ./a/b// ": "a/b", "site.yml": "site.yml", "/": "/",
+	} {
+		if got := CleanRepoPath(in); got != want {
+			t.Errorf("CleanRepoPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	sp := Spec{Targets: Targets{Inventory: "x"}, Steps: []Step{
+		{Ansible: &Ansible{Playbook: "./playbooks/site.yml", Repository: "infra"}},
+		{Ansible: &Ansible{Playbook: "/srv/site.yml"}},
+	}}
+	sp.Normalize()
+	if sp.Steps[0].Ansible.Playbook != "playbooks/site.yml" || sp.Steps[1].Ansible.Playbook != "/srv/site.yml" || len(Validate(sp)) != 0 {
+		t.Errorf("normalized = %q, %q (%v)", sp.Steps[0].Ansible.Playbook, sp.Steps[1].Ansible.Playbook, Validate(sp))
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		15 * time.Minute: "15m", time.Hour: "1h", 90 * time.Minute: "1h30m", 30 * time.Second: "30s",
+		time.Hour + time.Second: "1h0m1s", 1500 * time.Millisecond: "1.5s", 0: "0s",
+	} {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

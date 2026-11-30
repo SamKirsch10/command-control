@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -187,7 +188,7 @@ func (u *UI) editRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	interval := "0"
 	if repo.SyncInterval > 0 {
-		interval = repo.SyncInterval.String()
+		interval = jobs.FormatDuration(repo.SyncInterval)
 	}
 	u.repositoryFormPage(w, r, http.StatusOK, repositoryFormData{Editing: true, Form: repositoryForm{
 		Name: repo.Name, Description: repo.Description, URL: repo.URL, Ref: repo.Ref, Credential: repo.Credential,

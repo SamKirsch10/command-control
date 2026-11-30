@@ -459,4 +459,13 @@ func TestInventorySyncInContainer(t *testing.T) {
 	if rec.status != store.ExecSucceeded || !strings.Contains(string(rec.inventory), "10.9.9.9") {
 		t.Fatalf("%s (%s)\n%s\n%s", rec.status, rec.msg, rec.output(""), rec.inventory)
 	}
+	// A plugin missing from the image fails with a hint naming the image.
+	p.ExecutionID = "01INVCONTAINER2"
+	p.Spec.InventorySync = &jobs.InventorySync{InventoryID: "i", Kind: store.InventoryAnsiblePlugin, Plugin: "acme.missing.thing",
+		Config: "plugin: acme.missing.thing\n", Runtime: jobs.RuntimeContainer, Image: image, Pull: jobs.PullNever}
+	rec = newRecorder()
+	r.Run(context.Background(), workerapi.Assignment{Plan: p, Snapshots: snaps}, rec)
+	if out := rec.output(""); rec.status != store.ExecFailed || !strings.Contains(out, "isn't available in the image "+image) {
+		t.Fatalf("missing plugin in image: %s\n%s", rec.status, out)
+	}
 }

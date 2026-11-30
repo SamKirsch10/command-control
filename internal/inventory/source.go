@@ -40,8 +40,11 @@ type Source struct {
 // DefaultRefreshInterval re-syncs plugin inventories.
 const DefaultRefreshInterval = 15 * time.Minute
 
-// Normalize fills defaults for kind.
+// Normalize fills defaults for kind and tidies the path.
 func (s *Source) Normalize(kind string) {
+	if s.Path != "" {
+		s.Path = jobs.CleanRepoPath(s.Path)
+	}
 	if s.Runtime == "" {
 		s.Runtime = jobs.RuntimeAuto
 	}
@@ -70,7 +73,7 @@ func (s Source) Validate(kind, path string) []Problem {
 			add(".repository", "required for ansible-file inventories")
 		}
 		if !jobs.RepoPath(s.Path) {
-			add(".path", "must be a path in the repository, such as inventory/hosts.ini")
+			add(".path", "must be a file or directory in the repository, such as inventory/hosts.ini or inventory/prod")
 		}
 		if s.Plugin != "" || len(s.Config) > 0 || len(s.Credentials) > 0 || s.RefreshInterval != 0 {
 			add("", "plugin, config, credentials and refresh_interval are for ansible-plugin inventories")

@@ -291,6 +291,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	if len(a.SkipTags) > 0 {
 		args = append(args, "--skip-tags", strings.Join(a.SkipTags, ","))
 	}
+	defaultVault := ""
 	for i, name := range a.VaultCredentials {
 		c := x.plan.Credentials[name]
 		if c == nil {
@@ -305,6 +306,9 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		} else {
 			args = append(args, "--vault-password-file", ws.inner(rel))
 		}
+		if defaultVault == "" {
+			defaultVault = ws.inner(rel)
+		}
 	}
 
 	vars := map[string]string{
@@ -317,6 +321,11 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		"ANSIBLE_HOST_KEY_CHECKING":   "True",
 		"ANSIBLE_LOCAL_TEMP":          ws.inner("tmp"),
 		"PYTHONUNBUFFERED":            "1",
+	}
+	if defaultVault != "" {
+		// Overrides a vault_password_file in the repository's ansible.cfg,
+		// which usually names a file that isn't committed.
+		vars["ANSIBLE_VAULT_PASSWORD_FILE"] = defaultVault
 	}
 
 	var cmd *exec.Cmd

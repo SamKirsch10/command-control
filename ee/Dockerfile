@@ -3,7 +3,10 @@
 # collections and Python packages:
 #
 #   FROM ghcr.io/samkirsch10/command-control-ee:latest
-#   RUN ansible-galaxy collection install community.general
+#   RUN ansible-galaxy collection install -p /usr/share/ansible/collections community.proxmox
+#
+# Install collections into a system path like that one: the container runs as
+# the worker's user, so a collection under /root/.ansible isn't found.
 #
 # Build it from the repo root so LICENSE and NOTICE are in the context:
 #
@@ -15,7 +18,8 @@ ARG ANSIBLE_CORE_VERSION=2.22.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-client sshpass git rsync tini \
  && rm -rf /var/lib/apt/lists/* \
- && pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" \
+ # requests is what most inventory plugins and cloud modules need.
+ && pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" requests \
  && mkdir -p /runner && chgrp 0 /runner && chmod 2775 /runner \
  # Workers run the container as their own UID with group 0; let the
  # entrypoint add that UID to /etc/passwd, which OpenSSH requires.

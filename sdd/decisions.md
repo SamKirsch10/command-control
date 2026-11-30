@@ -92,6 +92,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-086 | Target a worker by name | Built-in, reserved label `worker=<name>` | Decided |
 | D-087 | Git sync as built | go-git mirrors on the server; workers fetch pinned commit snapshots from it | Decided |
 | D-088 | Inventory syncs as system executions | An internal task in the job spec; results reported by the worker | Decided |
+| D-089 | Bare words in node filters | Match a node name or a tag, like Ansible hosts and groups; amends D-044 | Decided |
 
 ---
 
@@ -459,3 +460,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 ## D-088: Inventory syncs as system executions
 - **Decision:** An inventory sync is an execution of `kind: system` whose spec carries an internal `inventory_sync` task (rejected in job definitions). It runs through the normal queue and leases; eligibility comes from its runtime (`ansible-host`/`ansible-container`) and the inventory's `worker_selector`. The worker runs `ansible-inventory --list` and reports the JSON as an `InventoryResult`; the server maps it to nodes in one transaction. Mapping problems are recorded on the inventory, never returned to the worker, so a bad inventory can't make it retry forever. Plugin credentials (generic) become environment variables, passed to containers in a 0600 env file rather than on the command line.
 - **Why:** it reuses dispatch, cancellation, lost handling and the output view instead of building a second mechanism, and failed syncs can be read like any run.
+
+## D-089: Bare words in node filters match names or tags (amends D-044)
+- **Decision:** A bare word in a node filter (`os_linux`) matches nodes with that exact name or that exact tag. `name:` and `tags:` still mean only one of them, with globs.
+- **Why:** nodes often come from Ansible inventories, where groups become tags, and Ansible's `--limit os_linux` means "the host or group os_linux". Requiring `tags:` surprised users who typed a group name.
+- **Consequences:** an existing filter that named a node also matches nodes with a tag of that name, so job targets can grow when names and tags overlap. Filters the server builds from node names use `name:` to stay exact.

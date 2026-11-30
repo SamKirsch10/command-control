@@ -215,15 +215,19 @@ func (u *UI) nodesPartial(w http.ResponseWriter, r *http.Request) {
 type inventoryForm struct {
 	Name, Description, HostKeyPolicy, DefaultUsername, DefaultPort, DefaultCredential string
 	// Ansible inventories (kind ansible-file or ansible-plugin).
-	Kind, Repository, Path, Plugin, Config, RefreshInterval, Credentials, VaultCredentials, Runtime, Image, WorkerSelector string
+	Kind, Repository, Path, Plugin, Config, RefreshInterval, Runtime, Image, WorkerSelector string
+	Credentials, VaultCredentials                                                           []string
 }
+
+// formList reads the non-empty, distinct values of a repeated form field.
+func formList(r *http.Request, name string) []string { return nonEmpty(r.PostForm[name]) }
 
 // source reads the Ansible source fields.
 func (f inventoryForm) source() (inventory.Source, []service.FieldError) {
 	var errs []service.FieldError
 	src := inventory.Source{
 		Repository: f.Repository, Path: f.Path, Plugin: f.Plugin, Runtime: f.Runtime, Image: f.Image,
-		Credentials: splitList(f.Credentials), VaultCredentials: splitList(f.VaultCredentials),
+		Credentials: f.Credentials, VaultCredentials: f.VaultCredentials,
 	}
 	if strings.TrimSpace(f.Config) != "" {
 		if err := yaml.Unmarshal([]byte(f.Config), &src.Config); err != nil {
@@ -249,10 +253,10 @@ func (f inventoryForm) source() (inventory.Source, []service.FieldError) {
 // sourceForm fills the Ansible source fields of a form.
 func sourceForm(f *inventoryForm, s inventory.Source) {
 	f.Repository, f.Path, f.Plugin, f.Runtime, f.Image = s.Repository, s.Path, s.Plugin, s.Runtime, s.Image
-	f.Credentials, f.VaultCredentials = strings.Join(s.Credentials, ", "), strings.Join(s.VaultCredentials, ", ")
+	f.Credentials, f.VaultCredentials = s.Credentials, s.VaultCredentials
 	f.WorkerSelector = formatKeyValues(s.WorkerSelector)
 	if s.RefreshInterval != 0 {
-		f.RefreshInterval = time.Duration(s.RefreshInterval).String()
+		f.RefreshInterval = s.RefreshInterval.String()
 	}
 	if len(s.Config) > 0 {
 		if b, err := yaml.Marshal(s.Config); err == nil {
@@ -262,13 +266,16 @@ func sourceForm(f *inventoryForm, s inventory.Source) {
 }
 
 type inventoryFormData struct {
-	Crumbs       []crumb
-	Form         inventoryForm
-	Errors       []service.FieldError
-	Credentials  []string
-	Repositories []string
-	Editing      bool
-	CancelURL    string
+	Crumbs      []crumb
+	Form        inventoryForm
+	Errors      []service.FieldError
+	Credentials []string
+	// Credentials by type, for the Ansible source's pickers.
+	VaultCredentials   []string
+	GenericCredentials []string
+	Repositories       []string
+	Editing            bool
+	CancelURL          string
 }
 
 func (u *UI) credentialNames(r *http.Request, project string) ([]string, error) {
@@ -291,6 +298,19 @@ func (u *UI) inventoryFormPage(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	d.Credentials = creds
+	all, err := u.svc.ListCredentials(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	for _, c := range all {
+		switch c.Type {
+		case store.CredentialAnsibleVault:
+			d.VaultCredentials = append(d.VaultCredentials, c.Name)
+		case store.CredentialGeneric:
+			d.GenericCredentials = append(d.GenericCredentials, c.Name)
+		}
+	}
 	repos, err := u.svc.ListRepositories(r.Context(), pname)
 	if err != nil {
 		u.fail(w, r, err)
@@ -330,7 +350,7 @@ func readInventoryForm(r *http.Request) (inventoryForm, *int, []service.FieldErr
 		DefaultUsername: r.PostForm.Get("default_username"), DefaultPort: r.PostForm.Get("default_port"),
 		DefaultCredential: r.PostForm.Get("default_credential"),
 		Kind:              get("kind"), Repository: get("repository"), Path: get("path"), Plugin: get("plugin"), Config: r.PostForm.Get("config"),
-		RefreshInterval: get("refresh_interval"), Credentials: get("credentials"), VaultCredentials: get("vault_credentials"),
+		RefreshInterval: get("refresh_interval"), Credentials: formList(r, "credentials"), VaultCredentials: formList(r, "vault_credentials"),
 		Runtime: get("runtime"), Image: get("image"), WorkerSelector: r.PostForm.Get("worker_selector"),
 	}
 	port, err := parsePort(f.DefaultPort)

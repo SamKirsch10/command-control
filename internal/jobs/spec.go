@@ -163,6 +163,19 @@ func checkRepositoryName(p *problems, path, name string) {
 	}
 }
 
+// CleanRepoPath tidies a path in a repository as people type it:
+// "./inventory/prod/" becomes "inventory/prod".
+func CleanRepoPath(p string) string {
+	p = strings.TrimSpace(p)
+	for strings.HasPrefix(p, "./") {
+		p = strings.TrimPrefix(p, "./")
+	}
+	if len(p) > 1 {
+		p = strings.TrimRight(p, "/")
+	}
+	return p
+}
+
 // RepoPath reports whether p is a clean relative path inside a repository.
 func RepoPath(p string) bool {
 	return p != "" && !strings.HasPrefix(p, "/") && filepath.Clean(p) == p && p != "." &&
@@ -341,7 +354,20 @@ func (d Duration) String() string {
 	if d == 0 {
 		return ""
 	}
-	return time.Duration(d).String()
+	return FormatDuration(time.Duration(d))
+}
+
+// FormatDuration writes a duration compactly: 15m rather than 15m0s, 1h30m
+// rather than 1h30m0s.
+func FormatDuration(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
 
 func (d Duration) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
@@ -393,6 +419,12 @@ func (sp *Spec) Normalize() {
 		}
 		if st.Script != nil && st.Script.Interpreter == "" {
 			st.Script.Interpreter = "/bin/sh"
+		}
+		if st.Script != nil && st.Script.Path != "" {
+			st.Script.Path = CleanRepoPath(st.Script.Path)
+		}
+		if a := st.Ansible; a != nil && !strings.HasPrefix(a.Playbook, "/") && a.Playbook != "" {
+			a.Playbook = CleanRepoPath(a.Playbook)
 		}
 		if a := st.Ansible; a != nil {
 			if a.Runtime == "" {

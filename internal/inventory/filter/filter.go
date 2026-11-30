@@ -1,6 +1,6 @@
 // Package filter implements the node filter language (D-044, sdd/inventory.md):
 //
-//	web-01                       node by exact name
+//	web-01                       node named web-01, or tagged web-01 (like Ansible's host or group)
 //	name:web-*  hostname:10.0.*  glob on name or hostname (* and ?)
 //	tags:web                     has a tag matching the glob
 //	env=prod  env!=prod          attribute equals (glob) / not equal or missing
@@ -300,9 +300,21 @@ type all struct{}
 
 func (all) Match(Target) bool { return true }
 
+// exactName is a bare word: a node with that name, or with that tag, as
+// Ansible's --limit matches a host or a group of that name.
 type exactName string
 
-func (n exactName) Match(t Target) bool { return t.Name == string(n) }
+func (n exactName) Match(t Target) bool {
+	if t.Name == string(n) {
+		return true
+	}
+	for _, tg := range t.Tags {
+		if tg == string(n) {
+			return true
+		}
+	}
+	return false
+}
 
 type field struct {
 	get  func(Target) string

@@ -14,30 +14,34 @@
 </div>
 {{template "origin" (dict "Kind" "inventory" "Repo" .Data.Inventory.OriginRepository "Origin" .Data.Inventory.Origin "Project" .Data.Project.Name "DetachURL" (printf "%s/detach" .Data.BaseURL) "CanDetach" .Data.CanDetach)}}
 
-{{with .Data.Inventory}}{{if ne .Kind "static"}}
-<section class="card wide">
-  <h2 class="small-heading">{{if eq .Kind "ansible-file"}}Ansible inventory file{{else}}Ansible inventory plugin{{end}}</h2>
-  <dl class="facts">
-    {{if .Source.Plugin}}<div><dt>Plugin</dt><dd class="mono">{{.Source.Plugin}}</dd></div>{{end}}
-    {{if .Source.Path}}<div><dt>Source</dt><dd class="mono">{{.Source.Repository}}:{{.Source.Path}}</dd></div>{{end}}
-    {{if .Source.RefreshInterval}}<div><dt>Refreshes</dt><dd>every {{.Source.RefreshInterval}}</dd></div>{{end}}
-    <div><dt>Parsed by</dt><dd>ansible-inventory, runtime {{.Source.Runtime}}{{with .Source.Image}} (<span class="mono">{{.}}</span>){{end}}</dd></div>
-    <div><dt>Last sync</dt><dd>
-      {{if .SyncStatus}}<span class="status status-{{.SyncStatus}}">{{.SyncStatus}}</span> {{ts .SyncedAt}}{{with .SyncedCommit}} · <span class="mono">{{sha .}}</span>{{end}}
-      {{with .SyncExecutionID}} · <a href="/projects/{{$.Data.Project.Name}}/executions/{{.}}">output</a>{{end}}
-      {{else}}<span class="muted">not yet</span>{{end}}</dd></div>
-  </dl>
-  {{with .SyncError}}<pre class="log-error">{{.}}</pre>{{end}}
-  <p class="muted small">Nodes come from Ansible and are read-only here. Group membership becomes tags; host and group variables become attributes. {{if eq .SyncStatus "failed"}}The nodes from the last successful sync are kept.{{end}}</p>
-</section>
-{{end}}{{end}}
-
 <dl class="facts">
   <div><dt>Default user</dt><dd>{{if .Data.Inventory.DefaultUsername}}{{.Data.Inventory.DefaultUsername}}{{else}}<span class="muted">-</span>{{end}}</dd></div>
   <div><dt>Default port</dt><dd>{{.Data.Inventory.DefaultPort}}</dd></div>
   <div><dt>Default credential</dt><dd>{{if .Data.Inventory.DefaultCredential}}{{.Data.Inventory.DefaultCredential}}{{else}}<span class="muted">-</span>{{end}}</dd></div>
   <div><dt>Host key policy</dt><dd>{{.Data.Inventory.HostKeyPolicy}}{{if eq .Data.Inventory.HostKeyPolicy "insecure"}} <span class="warn">not verified</span>{{end}}</dd></div>
 </dl>
+
+{{with .Data.Inventory}}{{if ne .Kind "static"}}
+<section class="section">
+  <h2>{{if eq .Kind "ansible-file"}}Ansible inventory file{{else}}Ansible inventory plugin{{end}}</h2>
+  <dl class="kv">
+    {{if .Source.Plugin}}<dt>Plugin</dt><dd class="mono">{{.Source.Plugin}}</dd>{{end}}
+    {{if .Source.Repository}}<dt>Repository</dt><dd><a class="mono" href="/projects/{{$.Data.Project.Name}}/repositories/{{.Source.Repository}}">{{.Source.Repository}}</a></dd>{{end}}
+    {{if .Source.Path}}<dt>{{if eq .Kind "ansible-plugin"}}Config{{else}}Path{{end}}</dt><dd class="mono">{{.Source.Path}}</dd>{{end}}
+    {{if and (not .Source.Path) .Source.Config}}<dt>Config</dt><dd class="muted">inline</dd>{{end}}
+    {{if .Source.RefreshInterval}}<dt>Refreshes</dt><dd>every {{.Source.RefreshInterval}}</dd>{{end}}
+    <dt>Runtime</dt><dd>{{.Source.Runtime}}{{with .Source.Image}} · image <span class="mono">{{.}}</span>{{end}}</dd>
+    {{with .Source.WorkerSelector}}<dt>Workers</dt><dd>{{range $k, $v := .}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</dd>{{end}}
+    <dt>Last sync</dt><dd>
+      {{if .SyncStatus}}<span class="status status-{{.SyncStatus}}">{{.SyncStatus}}</span> {{ts .SyncedAt}}{{with .SyncedCommit}} · <span class="mono">{{sha .}}</span>{{end}}
+      {{with .SyncExecutionID}} · <a href="/projects/{{$.Data.Project.Name}}/executions/{{.}}">output</a>{{end}}
+      {{else}}<span class="muted">not yet</span>{{end}}</dd>
+  </dl>
+  {{with .SyncError}}<pre class="log-error">{{.}}</pre>{{end}}
+  <p class="muted small source-note">Nodes come from Ansible and are read-only here. Group membership becomes tags; host and group variables become attributes. {{if eq .SyncStatus "failed"}}The nodes from the last successful sync are kept.{{end}}</p>
+</section>
+{{end}}{{end}}
+
 
 <section class="section">
   <form class="filter" method="get" action="{{.Data.BaseURL}}" role="search">
@@ -48,7 +52,7 @@
              hx-get="{{.Data.BaseURL}}/nodes" hx-trigger="input changed delay:250ms, search" hx-target="#node-results" hx-swap="outerHTML">
       <button type="submit" class="secondary">Apply</button>
     </div>
-    <p class="muted small">Examples: <code>web-01</code>, <code>name:web-*</code>, <code>tags:db &amp;&amp; !tags:replica</code>, <code>(region=us-east-1 || region=us-west-2)</code>. Values shown grey are inherited from the inventory or credential.</p>
+    <p class="muted small">Examples: <code>web-01</code> or <code>webservers</code> (a node name or a tag, like an Ansible host or group), <code>name:web-*</code>, <code>tags:db &amp;&amp; !tags:replica</code>, <code>(region=us-east-1 || region=us-west-2)</code>. Values shown grey are inherited from the inventory or credential.</p>
   </form>
   {{template "node-results" .Data.Results}}
 </section>

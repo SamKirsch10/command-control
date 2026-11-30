@@ -31,13 +31,15 @@
     <tbody>
     {{range .Nodes}}
       <tr>
-        <td class="mono">{{.Name}}</td>
-        <td class="mono">{{.Hostname}}</td>
-        <td>{{if .Username}}{{.EffectiveUsername}}{{else if .EffectiveUsername}}<span class="inherited" title="inherited">{{.EffectiveUsername}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
-        <td>{{if .Port}}{{.EffectivePort}}{{else}}<span class="inherited" title="inherited">{{.EffectivePort}}</span>{{end}}</td>
-        <td>{{if .Credential}}{{.EffectiveCredential}}{{else if .EffectiveCredential}}<span class="inherited" title="inherited">{{.EffectiveCredential}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td class="mono nowrap">{{.Name}}</td>
+        <td class="mono nowrap">{{.Hostname}}</td>
+        <td class="nowrap">{{if .Username}}{{.EffectiveUsername}}{{else if .EffectiveUsername}}<span class="inherited" title="inherited">{{.EffectiveUsername}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td class="nowrap">{{if .Port}}{{.EffectivePort}}{{else}}<span class="inherited" title="inherited">{{.EffectivePort}}</span>{{end}}</td>
+        <td class="nowrap">{{if .Credential}}{{.EffectiveCredential}}{{else if .EffectiveCredential}}<span class="inherited" title="inherited">{{.EffectiveCredential}}</span>{{else}}<span class="muted">-</span>{{end}}</td>
         <td>{{range .Tags}}<span class="tag">{{.}}</span> {{end}}</td>
-        <td class="small">{{range $k, $v := .Attributes}}<span class="mono">{{$k}}={{$v}}</span> {{end}}</td>
+        <td class="small attrs">{{if gt (len .Attributes) 3}}<details><summary>{{len .Attributes}} attributes</summary>
+          <dl class="attr-list">{{range $k, $v := .Attributes}}<dt>{{$k}}</dt><dd>{{$v}}</dd>{{end}}</dl></details>
+          {{else}}{{range $k, $v := .Attributes}}<span class="mono">{{$k}}={{$v}}</span> {{end}}{{end}}</td>
         {{if $.CanEdit}}<td class="actions"><a href="{{$.BaseURL}}/nodes/{{.Name}}/edit">Edit</a></td>{{end}}
       </tr>
     {{end}}
@@ -85,3 +87,21 @@
   {{if .CanDetach}}<form method="post" action="{{.DetachURL}}"><button type="submit" class="link-button" title="Make it editable here; delete its file from the repository too, or the next sync fails">Detach from the repository</button></form>{{end}}
 </div>
 {{end}}{{end}}
+
+{{/* credential-selects: dropdowns of credentials of one type, one per chosen
+     credential plus an "add another" one. Args: Name, ID, Options, Selected, None, Empty. */}}
+{{define "credential-selects"}}{{$d := .}}
+{{if .Options}}
+<div class="cred-selects">
+  {{range $i, $sel := withBlank .Selected}}
+  <select {{if eq $i 0}}id="{{$d.ID}}"{{end}} name="{{$d.Name}}" aria-label="{{$d.None}}">
+    <option value="">{{if eq $i 0}}{{$d.None}}{{else}}Add another…{{end}}</option>
+    {{range $d.Options}}<option value="{{.}}" {{if eq . $sel}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  {{end}}
+</div>
+{{else}}
+<p class="muted small" id="{{$d.ID}}">{{$d.Empty}}</p>
+{{range .Selected}}<input type="hidden" name="{{$d.Name}}" value="{{.}}">{{end}}
+{{end}}
+{{end}}

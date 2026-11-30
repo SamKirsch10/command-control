@@ -47,20 +47,20 @@
         {{template "field-error" (fieldError .Data.Errors "source.repository")}}
       </div>
       <div>
-        <label for="path">Path in the repository</label>
-        <input id="path" name="path" value="{{$f.Path}}" class="mono" placeholder="inventory/hosts.ini" spellcheck="false">
+        <label for="path">File or directory in the repository</label>
+        <input id="path" name="path" value="{{$f.Path}}" class="mono" placeholder="inventory/hosts.ini or inventory/prod" spellcheck="false">
         {{template "field-error" (fieldError .Data.Errors "source.path")}}
       </div>
     </div>
     <div class="grid-2">
       <div data-kind="ansible-plugin">
-        <label for="credentials">Credentials as environment <span class="muted">(generic, comma-separated)</span></label>
-        <input id="credentials" name="credentials" value="{{$f.Credentials}}" class="mono">
+        <label for="credentials">Credentials for the plugin <span class="muted">(exported as environment variables)</span></label>
+        {{template "credential-selects" (dict "Name" "credentials" "ID" "credentials" "Options" .Data.GenericCredentials "Selected" $f.Credentials "None" "None" "Empty" "No generic credentials in this project yet.")}}
         {{template "field-error" (fieldError .Data.Errors "source.credentials")}}
       </div>
       <div>
-        <label for="vault_credentials">Vault credentials <span class="muted">(comma-separated)</span></label>
-        <input id="vault_credentials" name="vault_credentials" value="{{$f.VaultCredentials}}" class="mono">
+        <label for="vault_credentials">Vault credentials <span class="muted">(for vaulted variables)</span></label>
+        {{template "credential-selects" (dict "Name" "vault_credentials" "ID" "vault_credentials" "Options" .Data.VaultCredentials "Selected" $f.VaultCredentials "None" "None" "Empty" "No Ansible Vault credentials in this project yet.")}}
         {{template "field-error" (fieldError .Data.Errors "source.vault_credentials")}}
       </div>
     </div>

@@ -17,6 +17,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/samkirsch10/command-control/internal/gitsync"
+	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -182,6 +183,23 @@ func TestRepositorySync(t *testing.T) {
 		t.Fatalf("after result = %+v", prod.Inventory)
 	}
 
+	// Inventories made in the UI may read a directory; the path must exist.
+	if _, err := f.svc.CreateInventory(editor, "web", InventoryInput{Name: "dir", Kind: store.InventoryAnsibleFile,
+		Source: inventory.Source{Repository: "infra", Path: "./inventory/"}}); err != nil {
+		t.Fatalf("directory source: %v", err)
+	}
+	if dir, _ := f.svc.GetInventory(viewer, "web", "dir"); dir.Source.Path != "inventory" {
+		t.Errorf("stored path = %q", dir.Source.Path)
+	}
+	if err := f.svc.DeleteInventory(editor, "web", "dir"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.CreateInventory(editor, "web", InventoryInput{Name: "nope", Kind: store.InventoryAnsibleFile,
+		Source: inventory.Source{Repository: "infra", Path: "inventory/missing"}})
+	if e := AsError(err); e.Kind != KindValidation || !hasDetail(e, "no file or directory inventory/missing") {
+		t.Fatalf("missing path: %v", err)
+	}
+
 	// Running the job pins the repository commit (GIT-3).
 	ex, err := f.svc.RunJob(editor, "web", "deploy", RunInput{})
 	if err != nil || ex.Repositories[""].Commit != first || ex.Repositories["infra"].Commit != first {
@@ -334,4 +352,33 @@ func TestRepositoryWebhook(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatal("the webhook didn't sync")
+}
+
+// Inventory plugins mark API values unsafe; ansible-inventory wraps them.
+func TestMapAnsibleInventoryUnwrapsUnsafe(t *testing.T) {
+	nodes, _, err := mapAnsibleInventory([]byte(`{
+		"_meta": {"hostvars": {
+			"lb-1": {"ansible_host": {"__ansible_unsafe": "192.168.1.20"}, "proxmox_status": {"__ansible_unsafe": "running"},
+				"proxmox_tags_parsed": [{"__ansible_unsafe": "lb"}], "proxmox_net0": {"bridge": {"__ansible_unsafe": "vmbr0"}}, "proxmox_vmid": 103},
+			"odd": {"ansible_host": ["10.0.0.1", "10.0.0.2"]}
+		}},
+		"all": {"children": ["proxmox_nodes"]},
+		"proxmox_nodes": {"hosts": ["lb-1", "odd"]}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]store.NewNode{}
+	for _, n := range nodes {
+		byName[n.Name] = n
+	}
+	lb := byName["lb-1"]
+	if lb.Hostname != "192.168.1.20" || lb.Attributes["proxmox_status"] != "running" || lb.Attributes["proxmox_tags_parsed"] != `["lb"]` ||
+		lb.Attributes["proxmox_net0"] != `{"bridge":"vmbr0"}` || lb.Attributes["proxmox_vmid"] != "103" {
+		t.Fatalf("lb-1 = %+v", lb)
+	}
+	// A host address that isn't a plain value is ignored, not turned into text.
+	if odd := byName["odd"]; odd.Hostname != "odd" {
+		t.Fatalf("odd hostname = %q", odd.Hostname)
+	}
 }

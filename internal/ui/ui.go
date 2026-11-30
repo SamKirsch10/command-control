@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -240,9 +241,12 @@ var funcs = template.FuncMap{
 	"lower":   strings.ToLower,
 	"join":    strings.Join,
 	"kvLines": formatKeyValues,
-	"add":     func(a, b int) int { return a + b },
-	"list":    func(v ...string) []string { return v },
-	"short":   shortID,
+	// withBlank appends an empty entry, for "add another" pickers.
+	"duration":  jobs.FormatDuration,
+	"withBlank": func(s []string) []string { return append(slices.Clone(s), "") },
+	"add":       func(a, b int) int { return a + b },
+	"list":      func(v ...string) []string { return v },
+	"short":     shortID,
 	// sha shortens a commit hash to its first 10 characters.
 	"sha": func(c string) string {
 		if len(c) > 10 {

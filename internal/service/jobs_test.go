@@ -241,7 +241,7 @@ func TestRetryAdhoc(t *testing.T) {
 	}
 	var sp jobs.Spec
 	_ = json.Unmarshal(retry.Spec, &sp)
-	if retry.RetryOf == nil || *retry.RetryOf != ex.ID || retry.Trigger != "retry" || sp.Targets.Filter != "web-02" ||
+	if retry.RetryOf == nil || *retry.RetryOf != ex.ID || retry.Trigger != "retry" || sp.Targets.Filter != "name:web-02" ||
 		sp.Steps[0].Command != "uptime" || sp.Strategy.Parallelism != 3 {
 		t.Fatalf("retry = %+v, spec %+v", retry, sp)
 	}

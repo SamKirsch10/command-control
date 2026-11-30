@@ -116,6 +116,44 @@ func TestInventorySync(t *testing.T) {
 		t.Fatalf("hostvars = %v", hv)
 	}
 
+	// A directory, with group_vars and host_vars (and files that aren't inventories).
+	snaps = &fakeSnapshots{files: map[string]string{
+		"inventory/prod/hosts":                "[web]\nweb-01\nweb-02\n",
+		"inventory/prod/group_vars/web.yml":   "env: prod\n",
+		"inventory/prod/host_vars/web-01.yml": "ansible_host: 10.0.0.5\n",
+		"inventory/prod/README.md":            "# notes\n",
+	}}
+	rec = run(&jobs.InventorySync{InventoryID: "i4", Kind: store.InventoryAnsibleFile, Repository: "infra", Path: "inventory/prod", Runtime: jobs.RuntimeHost}, snaps, nil)
+	if rec.status != store.ExecSucceeded {
+		t.Fatalf("directory sync: %s (%s)\n%s", rec.status, rec.msg, rec.output(""))
+	}
+	inv = nil
+	json.Unmarshal(rec.inventory, &inv)
+	hv = inv["_meta"].(map[string]any)["hostvars"].(map[string]any)
+	if hv["web-01"].(map[string]any)["ansible_host"] != "10.0.0.5" || hv["web-02"].(map[string]any)["env"] != "prod" {
+		t.Fatalf("directory hostvars = %v", hv)
+	}
+
+	// A plugin config in an ansible-file directory is skipped, with a hint.
+	snaps = &fakeSnapshots{files: map[string]string{
+		"inventory/hosts":                 "[web]\nweb-01\n",
+		"inventory/inventory.proxmox.yml": "plugin: community.proxmox.proxmox\nurl: https://pve.invalid:8006\n",
+	}}
+	rec = run(&jobs.InventorySync{InventoryID: "i5", Kind: store.InventoryAnsibleFile, Repository: "infra", Path: "inventory", Runtime: jobs.RuntimeHost}, snaps, nil)
+	if out := rec.output(""); rec.status != store.ExecSucceeded ||
+		!strings.Contains(out, "skipped inventory/inventory.proxmox.yml: it configures the inventory plugin community.proxmox.proxmox") ||
+		!strings.Contains(out, "make this an ansible-plugin inventory with plugin community.proxmox.proxmox") {
+		t.Fatalf("plugin config hint: %s\n%s", rec.status, out)
+	}
+
+	// A plugin whose collection isn't installed fails with a hint.
+	rec = run(&jobs.InventorySync{InventoryID: "i6", Kind: store.InventoryAnsiblePlugin, Plugin: "acme.missing.thing",
+		Config: "plugin: acme.missing.thing\n", Runtime: jobs.RuntimeHost}, nil, nil)
+	if out := rec.output(""); rec.status != store.ExecFailed ||
+		!strings.Contains(out, "the inventory plugin acme.missing.thing isn't available on this worker: install the acme.missing collection") {
+		t.Fatalf("missing plugin hint: %s\n%s", rec.status, out)
+	}
+
 	// A plugin configured inline (the built-in generator needs no collection).
 	cfg := "plugin: ansible.builtin.generator\nhosts:\n  name: \"{{ app }}-{{ env }}\"\nlayers:\n  app: [api]\n  env: [dev, prod]\n"
 	rec = run(&jobs.InventorySync{InventoryID: "i2", Kind: store.InventoryAnsiblePlugin, Plugin: "ansible.builtin.generator", Config: cfg,

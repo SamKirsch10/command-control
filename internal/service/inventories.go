@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"regexp"
 	"slices"
 	"strings"
@@ -317,10 +318,17 @@ func (s *Service) validateSource(ctx context.Context, v *validator, p store.Proj
 		v.add(pr.Path, "%s", pr.Message)
 	}
 	if src.Repository != "" {
-		if _, err := s.store.GetRepositoryByName(ctx, p.ID, src.Repository); errors.Is(err, store.ErrNotFound) {
+		r, err := s.store.GetRepositoryByName(ctx, p.ID, src.Repository)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
 			v.add("source.repository", "no repository named %s in project %s", src.Repository, p.Name)
-		} else if err != nil {
+		case err != nil:
 			return nil, err
+		case r.LastCommit != "" && s.mirrors != nil && jobs.RepoPath(src.Path):
+			// Check against the synced commit (a later sync may add it).
+			if ok, _, err := s.mirrors.Stat(r.ID, r.LastCommit, src.Path); err == nil && !ok {
+				v.add("source.path", "no file or directory %s in repository %s (at %.10s)", src.Path, r.Name, r.LastCommit)
+			}
 		}
 	}
 	for _, name := range src.Credentials {

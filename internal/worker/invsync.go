@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gopkg.in/yaml.v3"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -110,6 +113,7 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 		"PYTHONUNBUFFERED":                  "1",
 	}
 	args := []string{"--list", "-i", source}
+	defaultVault := ""
 	for i, name := range t.VaultCredentials {
 		c := x.plan.Credentials[name]
 		if c == nil {
@@ -124,6 +128,14 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 		} else {
 			args = append(args, "--vault-password-file", ws.inner(rel))
 		}
+		if defaultVault == "" {
+			defaultVault = ws.inner(rel)
+		}
+	}
+	if defaultVault != "" {
+		// Overrides a vault_password_file in the repository's ansible.cfg,
+		// which usually names a file that isn't committed.
+		vars["ANSIBLE_VAULT_PASSWORD_FILE"] = defaultVault
 	}
 	// Generic credentials become the plugin's environment (INV-P3).
 	secretEnv := map[string]string{}
@@ -182,9 +194,17 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 	c.WaitDelay = 5 * time.Second
 	out := &limitedBuffer{max: maxInventoryOutput}
 	stderr := newLineWriter(x.out, -1, "", logstore.Stderr)
-	c.Stdout, c.Stderr = out, stderr
+	errTail := &limitedBuffer{max: 1 << 20} // for hints
+	c.Stdout, c.Stderr = out, io.MultiWriter(stderr, errTail)
 	exit, runErr := x.runProcess(ctx, c, kind, cli, bin, containerName(x.plan.ExecutionID, 0, 1))
 	stderr.Close()
+	where := "on this worker"
+	if ws.container {
+		where = "in the image " + image
+	}
+	for _, h := range inventoryHints(t, projectDir, string(errTail.b), where) {
+		x.out.system(-1, "", "%s", h)
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -224,4 +244,76 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 	}
 	l.b = append(l.b, p...)
 	return len(p), nil
+}
+
+var missingPluginRe = regexp.MustCompile(`Failed to load inventory plugin, skipping ([A-Za-z0-9_.]+)`)
+
+// inventoryHints explains common problems in plain words: plugin configs an
+// ansible-file inventory skips (D-029), and plugins whose collection isn't
+// installed where the sync runs.
+func inventoryHints(t *jobs.InventorySync, projectDir, stderr, where string) []string {
+	var hints []string
+	for _, m := range missingPluginRe.FindAllStringSubmatch(stderr, -1) {
+		plugin := m[1]
+		coll := plugin
+		if parts := strings.Split(plugin, "."); len(parts) == 3 {
+			coll = parts[0] + "." + parts[1]
+		}
+		hints = append(hints, fmt.Sprintf("the inventory plugin %s isn't available %s: install the %s collection there "+
+			"(for an image: ansible-galaxy collection install -p /usr/share/ansible/collections %s), along with any Python packages it needs", plugin, where, coll, coll))
+	}
+	if t.Kind != store.InventoryAnsibleFile || projectDir == "" {
+		return hints
+	}
+	for _, pc := range pluginConfigs(filepath.Join(projectDir, filepath.FromSlash(t.Path))) {
+		rel, _ := filepath.Rel(projectDir, pc.path)
+		hints = append(hints, fmt.Sprintf("skipped %s: it configures the inventory plugin %s, and ansible-file inventories only read static files. "+
+			"To use it, make this an ansible-plugin inventory with plugin %s (the path can stay %s)", filepath.ToSlash(rel), pc.plugin, pc.plugin, t.Path))
+	}
+	return hints
+}
+
+type pluginConfig struct{ path, plugin string }
+
+// pluginConfigs finds inventory plugin config files (YAML with a top-level
+// plugin key) at path, a file or a directory.
+func pluginConfigs(path string) []pluginConfig {
+	var out []pluginConfig
+	check := func(p string) {
+		ext := strings.ToLower(filepath.Ext(p))
+		if ext != ".yml" && ext != ".yaml" {
+			return
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || len(b) > 1<<20 {
+			return
+		}
+		var doc struct {
+			Plugin string `yaml:"plugin"`
+		}
+		if yaml.Unmarshal(b, &doc) == nil && doc.Plugin != "" {
+			out = append(out, pluginConfig{p, doc.Plugin})
+		}
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	if !fi.IsDir() {
+		check(path)
+		return out
+	}
+	_ = filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && (d.Name() == "group_vars" || d.Name() == "host_vars") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() {
+			check(p)
+		}
+		return nil
+	})
+	return out
 }

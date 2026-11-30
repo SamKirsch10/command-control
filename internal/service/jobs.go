@@ -575,6 +575,10 @@ func (s *Service) RetryAdhoc(ctx context.Context, project, id string, failedOnly
 		if len(failed) == 0 {
 			return store.Execution{}, conflict("no_failed_nodes", "no nodes failed in this execution")
 		}
+		// name: so that a node name doesn't also match nodes with that tag.
+		for i, n := range failed {
+			failed[i] = "name:" + n
+		}
 		sp.Targets.Filter = strings.Join(failed, " || ")
 	}
 	if err := s.ValidateJobSpec(ctx, p, &sp); err != nil {

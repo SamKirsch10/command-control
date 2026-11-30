@@ -7,6 +7,7 @@ import (
 
 	apigen "github.com/samkirsch10/command-control/internal/api/gen"
 	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -15,7 +16,7 @@ func toRepository(v service.RepositoryView) apigen.Repository {
 	hook := BasePath + "/repositories/" + v.ID + "/sync-hook"
 	return apigen.Repository{
 		Id: v.ID, Name: v.Name, Description: v.Description, Url: v.URL, Ref: v.Ref, Credential: optional(v.Credential),
-		ResourceDir: v.ResourceDir, SyncInterval: v.SyncInterval.String(), LastCommit: v.LastCommit,
+		ResourceDir: v.ResourceDir, SyncInterval: jobs.FormatDuration(v.SyncInterval), LastCommit: v.LastCommit,
 		LastSyncAt: v.LastSyncAt, LastSyncStatus: optional(v.LastSyncStatus), LastSyncError: optional(v.LastSyncError),
 		WebhookUrl: &hook, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
