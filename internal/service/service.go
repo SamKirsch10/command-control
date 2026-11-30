@@ -24,6 +24,10 @@ type Service struct {
 	dispatcher Dispatcher
 	logs       logstore.Store
 	hub        *logstore.Hub
+
+	// Set by UseWorkers.
+	workerAdmin WorkerAdmin
+	liveWorkers LiveWorkers
 }
 
 // New creates a Service. keyring encrypts credential secrets.

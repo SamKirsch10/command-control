@@ -22,7 +22,7 @@ Lowest to highest priority:
 
 Keys join the config schema as their milestone lands, and unknown keys are rejected (CFG-4). Implemented so far (milestones 1–3):
 - **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `database.dsn`, `database.auto_migrate`, `auth.session_key`, `auth.session_ttl` (12h), `auth.session_max_age` (168h), `auth.bootstrap_admin_password`, `secrets.master_key`, `secrets.master_key_file`, `secrets.previous_master_key_files`, `log.level`, `log.format`, `metrics.listen`.
-- **Worker:** `data_dir`, `server`, `join_token_file`, `name`, `labels`, `capacity`, `drain_timeout` (30s), `log.*`, `metrics.listen` (default `:9091`, serving `/metrics`, `/healthz` and `/readyz`).
+- **Worker:** `data_dir`, `server`, `join_token` or `join_token_file`, `name`, `labels`, `capacity`, `drain_timeout` (30s), `log.*`, `metrics.listen` (default `:9091`, serving `/metrics`, `/healthz` and `/readyz`).
 
 The examples below show the target schema, including keys for later milestones (`grpc`, `secrets`, `logs`, `ansible`).
 
@@ -40,8 +40,11 @@ http:
     key_file:  /etc/command-control/tls.key
 
 grpc:
-  listen: ":8443"            # worker gateway, mTLS
-  ca:
+  listen: ":8443"            # worker gateway, mTLS; "" turns remote workers off (standalone)
+  worker_cert_ttl: 720h      # worker certificates; renewed at 2/3
+  heartbeat_grace: 5m        # a disconnected worker's executions become lost after this
+  lease_timeout: 1m          # a lease the worker doesn't confirm is queued again
+  ca:                        # default: the built-in CA, stored in the database (D-084)
     cert_file: /etc/command-control/ca.crt
     key_file:  /etc/command-control/ca.key
 
@@ -72,7 +75,7 @@ metrics:
 
 ```yaml
 server: command-control.example.com:8443
-join_token_file: /run/secrets/join_token   # only used for first enrollment
+join_token_file: /run/secrets/join_token   # only used for first enrollment (or join_token / COMMAND_CONTROL_JOIN_TOKEN)
 data_dir: /var/lib/command-control-worker
 name: worker-dmz-1
 labels:

@@ -36,7 +36,8 @@
         {{with .Exec.RetryOf}} · retry of <a class="mono" href="/projects/{{$.Project}}/executions/{{.}}">{{short .}}</a>{{end}}
       </p>
       {{with .Exec.Error}}<p class="alert">{{.}}</p>{{end}}
-      {{if and (not .Finished) (eq .Exec.Status "queued")}}<p class="muted small">Waiting for a worker…</p>{{end}}
+      {{if and (not .Finished) (eq .Exec.Status "queued")}}<p class="muted small">Waiting for a worker…{{with .Exec.QueueReason}} <strong>{{.}}.</strong>{{end}}</p>{{end}}
+      {{if and (not .Finished) .Exec.WorkerDisconnected}}<p class="alert" role="status">Worker {{.Exec.Worker}} is disconnected. It keeps running and reports when it reconnects; if it stays away too long, the execution is marked lost.</p>{{end}}
     </div>
     <div class="head-actions">
       {{if and .CanRun (not .Finished)}}

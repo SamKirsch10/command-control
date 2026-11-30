@@ -105,7 +105,10 @@ internal/store/storetest/ conformance suite run against both backends
 internal/subst/           ${...} substitution with context-aware shell quoting (D-017, D-071)
 internal/jobs/            job spec, YAML envelope, defaults, validation
 internal/engine/          server side of execution: claims, plans, reporter, cancel, recovery
-internal/workerapi/       server <-> worker contract (in-process now, gRPC in milestone 6)
+internal/workerapi/       server <-> worker contract (in-process for the embedded worker)
+internal/workergw/        worker gateway: gRPC server, enrollment, sessions, reports
+internal/workerproto/     worker protocol (generated workerv1 + conversions)
+internal/pki/             worker CA, certificates, join tokens
 internal/executor/        Executor/Conn interface; ssh/ implementation and ssh/sshtest test server
 internal/inventory/       effective node settings; filter/ node filter language
 tools/vendorassets/       downloads and verifies vendored browser assets (D-070)

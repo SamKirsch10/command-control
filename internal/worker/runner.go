@@ -87,6 +87,11 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 		x.nodes[n.Name] = &nodeState{node: n}
 	}
 	if err := rep.Started(rctx); err != nil {
+		if errors.Is(err, workerapi.ErrLeaseLost) {
+			r.Logger.Warn("not running an execution that is no longer assigned to this worker", "execution", plan.ExecutionID, "error", err)
+			x.out.close()
+			return
+		}
 		r.Logger.Error("reporting start", "execution", plan.ExecutionID, "error", err)
 	}
 

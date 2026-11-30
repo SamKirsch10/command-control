@@ -25,7 +25,7 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 
 Implemented: the spec format, validation with path-style errors (`spec.steps[1].command`), `command` and inline `script` steps, options (all D-047 types), step outputs (D-022), templating (D-017, D-071), become (D-048: `sudo`, plus passwordless `doas`; `su` needs a PTY and is rejected at run time), both strategies and failure policies (D-042, D-043), retries and timeouts, the `allow`/`skip`/`queue` concurrency policies and job-level `max_concurrent` (D-033), job versioning (the version increments on every change; the history of old versions isn't kept yet), ad-hoc commands (D-078), and the forms + YAML editor (D-038, D-069).
 
-Not yet: job `outputs` and chaining (D-026, milestone 8), `retry_lost` (D-037, needs remote workers), `script.path` and `ansible.repository` (need Git sync), and project-level `max_concurrent`. Ansible steps take a playbook path on the worker for now (D-081).
+Not yet: job `outputs` and chaining (D-026, milestone 8), `script.path` and `ansible.repository` (need Git sync), and project-level `max_concurrent`. Ansible steps take a playbook path on the worker for now (D-081).
 
 ## Step types (D-046)
 
@@ -113,7 +113,8 @@ spec:
 
 - RTY-1: Default: no automatic retry. A `lost` execution stays `lost`, and the UI offers a manual "retry" button (`trigger: retry`).
 - RTY-2: `retry_lost` is only accepted when `idempotent: true` is also set, as an explicit acknowledgement.
-- RTY-3: The retry is a **new** execution with `retry_of: <lost-id>`, the same options and the same job snapshot. It is preferably dispatched to a different worker *(proposed)*.
+- RTY-3: The retry is a **new** execution with `retry_of: <lost-id>`, trigger `retry_lost`, the same options (secret values re-sealed for it) and the same job snapshot. For its first 30s it goes to the worker that lost it only if no other connected worker could run it.
+- RTY-4: `retry_lost.attempts` is 1 to 5 and counts the chain of automatic retries.
 
 ## Templating (D-017)
 

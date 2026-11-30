@@ -525,6 +525,12 @@ type ExecutionView struct {
 	Spec    jobs.Spec
 	Nodes   []store.ExecutionNode
 	Results []store.StepResult
+	// QueueReason explains why a queued execution waits ("" if a connected
+	// worker could run it).
+	QueueReason string
+	// WorkerDisconnected flags a running execution whose worker is away; it
+	// keeps running and reports when it reconnects (D-052).
+	WorkerDisconnected bool
 }
 
 // ExecutionFilter selects executions in a project.
@@ -573,8 +579,11 @@ func (s *Service) GetExecution(ctx context.Context, project, id string) (Executi
 	if v.Nodes, err = s.store.ListExecutionNodes(ctx, id); err != nil {
 		return ExecutionView{}, err
 	}
-	v.Results, err = s.store.ListStepResults(ctx, id)
-	return v, err
+	if v.Results, err = s.store.ListStepResults(ctx, id); err != nil {
+		return ExecutionView{}, err
+	}
+	s.executionNotes(&v)
+	return v, nil
 }
 
 // executionIn loads an execution that belongs to the project, checking perm.

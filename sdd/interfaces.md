@@ -21,7 +21,7 @@
 - API-8: Ad-hoc commands: `POST /api/v1/projects/{project}/adhoc` with `{inventory, filter, command, credential, parallelism}` returns an execution (D-021).
 - API-9: Git-sourced resources reject `PUT`/`PATCH`/`DELETE` with `409 Conflict` and a pointer to the source repo and file (D-018).
 
-Implemented so far (milestones 2–4): `/projects/{p}/jobs[/{j}]`, `…/jobs/{j}/run`, `/projects/{p}/adhoc`, `/projects/{p}/executions[/{id}]` with `/cancel`, `/retry` (ad-hoc), `/output` and `/output/stream`, `/projects/{p}/host-keys`, plus `/credential-types`, `/projects/{p}/credentials[/{c}]`, `/projects/{p}/inventories[/{i}]`, `/projects/{p}/inventories/{i}/nodes[/{n}]` (with `?filter=`), plus `/me` (plus `/me/password`, `/me/revoke-sessions`, `/me/tokens`), `/users` (CRUD, `/password`, `/revoke-sessions`), `/projects` (CRUD) and `/projects/{project}/role-bindings[/{username}]`. Lists return `{items, next_cursor}`. The error envelope (API-6) is implemented. The UI has login, sign-out, the home page, the project page (jobs, recent executions, inventories, credentials, trusted host keys, members), the inventory page with a live node filter, CRUD forms for inventories, nodes and credentials, the job editor (forms + YAML tab), the run form, the live execution view (status grid, outputs, streaming log with node filter (UI-4, UI-5), cancel, run again, raw and plain downloads (UI-6)), the executions list, and the ad-hoc "Run command" form.
+Implemented so far (milestones 2–4): `/projects/{p}/jobs[/{j}]`, `…/jobs/{j}/run`, `/projects/{p}/adhoc`, `/projects/{p}/executions[/{id}]` with `/cancel`, `/retry` (ad-hoc), `/output` and `/output/stream`, `/projects/{p}/host-keys`, `/workers` (list, `/{w}/revoke`, delete) and `/worker-tokens` (list, create, revoke), plus `/credential-types`, `/projects/{p}/credentials[/{c}]`, `/projects/{p}/inventories[/{i}]`, `/projects/{p}/inventories/{i}/nodes[/{n}]` (with `?filter=`), plus `/me` (plus `/me/password`, `/me/revoke-sessions`, `/me/tokens`), `/users` (CRUD, `/password`, `/revoke-sessions`), `/projects` (CRUD) and `/projects/{project}/role-bindings[/{username}]`. Lists return `{items, next_cursor}`. The error envelope (API-6) is implemented. The UI has login, sign-out, the home page, the project page (jobs, recent executions, inventories, credentials, trusted host keys, members), the inventory page with a live node filter, CRUD forms for inventories, nodes and credentials, the job editor (forms + YAML tab), the run form, the live execution view (status grid, outputs, streaming log with node filter (UI-4, UI-5), cancel, run again, raw and plain downloads (UI-6)), the executions list, the ad-hoc "Run command" form, and Admin → Workers (workers with status, labels, capabilities and load; join tokens; revoke and delete).
 
 Main resource groups: `projects`, `inventories`, `nodes`, `host-keys`, `credentials`, `repositories`, `jobs`, `executions`, `schedules`, `webhooks`, `workers`, `users`, `groups`, `tokens`, `role-bindings`, `audit`.
 
@@ -40,7 +40,7 @@ command-control run -p web -i production --filter 'tags:web' -- uptime   # ad-ho
 command-control node list -p web --filter 'tags:web'
 command-control repo sync -p web infra-playbooks
 command-control apply -f ./resources/ --dry-run --diff   # kubectl-style apply (D-053)
-command-control worker token create          # join token for new workers
+command-control worker token create|list|revoke   # join tokens for new workers (direct database access, D-084)
 ```
 
 - CLI-1: Every command has `-o json|yaml|table` output.

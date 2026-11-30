@@ -24,11 +24,13 @@ import (
 	"github.com/samkirsch10/command-control/internal/engine"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/obs"
+	"github.com/samkirsch10/command-control/internal/pki"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/opener"
 	"github.com/samkirsch10/command-control/internal/ui"
+	"github.com/samkirsch10/command-control/internal/workergw"
 )
 
 // Server is a running server process.
@@ -45,6 +47,9 @@ type Server struct {
 
 	engine *engine.Engine
 	logs   *logstore.FS
+
+	workers *workergw.Server
+	grpcLn  net.Listener
 }
 
 // New opens the store, applies or verifies migrations, and binds listeners.
@@ -99,6 +104,11 @@ func New(ctx context.Context, cfg config.Server, logger *slog.Logger, reg *prome
 	if s.httpLn, err = net.Listen("tcp", cfg.HTTP.Listen); err != nil {
 		return nil, fmt.Errorf("listen http.listen %s: %w", cfg.HTTP.Listen, err)
 	}
+	if cfg.GRPC.Listen != "" {
+		if s.grpcLn, err = net.Listen("tcp", cfg.GRPC.Listen); err != nil {
+			return nil, fmt.Errorf("listen grpc.listen %s: %w", cfg.GRPC.Listen, err)
+		}
+	}
 	return s, nil
 }
 
@@ -142,7 +152,14 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	}
 	hub := logstore.NewHub()
 	s.engine = engine.New(s.store, keyring, s.logs, hub, s.logger.With("component", "engine"), reg)
+	s.engine.LeaseTimeout, s.engine.LostAfter = s.cfg.GRPC.LeaseTimeout, s.cfg.GRPC.HeartbeatGrace
 	svc.UseExecution(s.engine, s.logs, hub)
+	ca, err := pki.LoadOrCreate(ctx, s.store, keyring, s.cfg.GRPC.CA.CertFile, s.cfg.GRPC.CA.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("worker CA: %w", err)
+	}
+	s.workers = workergw.New(s.store, s.engine, ca, s.cfg.GRPC.WorkerCertTTL, s.logger.With("component", "workers"))
+	svc.UseWorkers(s.workers, s.engine)
 	apiHandler, err := api.Handler(svc, authn, s.logger)
 	if err != nil {
 		return nil, err
@@ -226,6 +243,17 @@ func (s *Server) MetricsAddr() string {
 // Engine is the execution engine, for the standalone embedded worker.
 func (s *Server) Engine() *engine.Engine { return s.engine }
 
+// GRPCAddr is the worker gateway's address, or "" when it is off.
+func (s *Server) GRPCAddr() string {
+	if s.grpcLn == nil {
+		return ""
+	}
+	return s.grpcLn.Addr().String()
+}
+
+// Workers is the worker gateway.
+func (s *Server) Workers() *workergw.Server { return s.workers }
+
 // Health exposes readiness checks so co-located components (the standalone
 // embedded worker) can register their own.
 func (s *Server) Health() *obs.Health { return s.health }
@@ -245,12 +273,17 @@ func (s *Server) Run(ctx context.Context) error {
 		s.health.SetShuttingDown()
 		return nil
 	})
+	g.Go(func() error { s.engine.Run(gctx); return nil })
+	if s.grpcLn != nil {
+		g.Go(func() error { return s.workers.Serve(gctx, s.grpcLn) })
+	}
 
 	s.logger.Info("server started",
 		"http", s.HTTPAddr(),
 		"tls", tls.CertFile != "",
 		"metrics", firstNonEmpty(s.MetricsAddr(), s.HTTPAddr()),
 		"database", s.store.Dialect(),
+		"workers", firstNonEmpty(s.GRPCAddr(), "off"),
 	)
 	err := g.Wait()
 	s.logger.Info("server stopped")
@@ -262,7 +295,7 @@ func (s *Server) Run(ctx context.Context) error {
 func (s *Server) Close() { s.closeAll() }
 
 func (s *Server) closeAll() {
-	for _, ln := range []net.Listener{s.httpLn, s.metricsLn} {
+	for _, ln := range []net.Listener{s.httpLn, s.metricsLn, s.grpcLn} {
 		if ln != nil {
 			_ = ln.Close()
 		}

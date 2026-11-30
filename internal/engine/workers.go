@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -113,3 +115,45 @@ func (e *Engine) retryLost(ctx context.Context, ex store.Execution) {
 
 // TriggerRetryLost is the trigger of automatic retries of lost executions.
 const TriggerRetryLost = "retry_lost"
+
+// LiveWorker is a worker the engine has heard from since it started.
+type LiveWorker struct {
+	Info      workerapi.WorkerInfo
+	Connected bool
+	// Since is when it connected or, if disconnected, when it disconnected.
+	Since time.Time
+}
+
+// Workers lists workers seen since the engine started, by name.
+func (e *Engine) Workers() []LiveWorker {
+	e.workersMu.Lock()
+	defer e.workersMu.Unlock()
+	out := make([]LiveWorker, 0, len(e.workers))
+	for _, lw := range e.workers {
+		out = append(out, LiveWorker{Info: lw.info, Connected: lw.connected, Since: lw.since})
+	}
+	slices.SortFunc(out, func(a, b LiveWorker) int { return strings.Compare(a.Info.Name, b.Info.Name) })
+	return out
+}
+
+// QueueReason explains why no connected worker can run spec, or returns ""
+// when one can (it may just be busy or held by a concurrency limit).
+func (e *Engine) QueueReason(spec jobs.Spec) string {
+	var reasons []string
+	for _, lw := range e.Workers() {
+		if !lw.Connected {
+			continue
+		}
+		r := lw.Info.Ineligible(spec)
+		if r == "" {
+			return ""
+		}
+		if !slices.Contains(reasons, r) {
+			reasons = append(reasons, r)
+		}
+	}
+	if len(reasons) == 0 {
+		return "no worker is connected"
+	}
+	return "no connected worker can run it: " + strings.Join(reasons, "; ")
+}

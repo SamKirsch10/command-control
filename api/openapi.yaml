@@ -23,6 +23,8 @@ tags:
     description: The authenticated user
   - name: users
     description: User administration (admin only)
+  - name: workers
+    description: Remote workers and join tokens (admin only)
   - name: projects
     description: Projects and project role bindings
   - name: credentials
@@ -218,6 +220,86 @@ paths:
       summary: Sign a user out of all browser sessions
       responses:
         "204": { description: Sessions revoked }
+        default: { $ref: "#/components/responses/Error" }
+
+  /workers:
+    get:
+      operationId: listWorkers
+      tags: [workers]
+      summary: List workers (admin)
+      description: The embedded worker of a standalone server and every enrolled remote worker (D-040).
+      responses:
+        "200":
+          description: Workers
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkerList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /workers/{worker}:
+    parameters:
+      - { name: worker, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteWorker
+      tags: [workers]
+      summary: Delete a worker (admin)
+      description: Revokes the worker and removes it, so its name can be enrolled again.
+      responses:
+        "204": { description: Worker deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /workers/{worker}/revoke:
+    parameters:
+      - { name: worker, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: revokeWorker
+      tags: [workers]
+      summary: Revoke a worker (admin)
+      description: Its certificate is refused from now on, its connection closes, and what it was running is marked lost.
+      responses:
+        "204": { description: Worker revoked }
+        default: { $ref: "#/components/responses/Error" }
+
+  /worker-tokens:
+    get:
+      operationId: listJoinTokens
+      tags: [workers]
+      summary: List join tokens (admin)
+      responses:
+        "200":
+          description: Join tokens, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinTokenList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createJoinToken
+      tags: [workers]
+      summary: Create a join token (admin)
+      description: The token is returned only in this response. It carries the server's CA fingerprint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateJoinTokenRequest" }
+      responses:
+        "201":
+          description: Join token created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedJoinToken" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /worker-tokens/{tokenId}:
+    parameters:
+      - { name: tokenId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeJoinToken
+      tags: [workers]
+      summary: Revoke a join token (admin)
+      description: Workers that already enrolled with it stay enrolled.
+      responses:
+        "204": { description: Join token revoked }
         default: { $ref: "#/components/responses/Error" }
 
   /projects:
@@ -1467,6 +1549,68 @@ components:
             spec: { $ref: "#/components/schemas/JobSpec" }
             nodes: { type: array, items: { $ref: "#/components/schemas/ExecutionNode" } }
             steps: { type: array, items: { $ref: "#/components/schemas/StepResult" } }
+            queue_reason: { type: string, description: Why a queued execution waits, when no connected worker can run it. }
+            worker_disconnected: { type: boolean, description: The execution's worker is disconnected; it keeps running and reports when it reconnects. }
+
+    Worker:
+      type: object
+      required: [name, labels, capabilities, capacity, embedded, connected, running]
+      properties:
+        id: { type: string, description: Empty for the embedded worker. }
+        name: { type: string }
+        labels: { $ref: "#/components/schemas/StringMap" }
+        pinned_labels: { $ref: "#/components/schemas/StringMap" }
+        capabilities: { type: array, items: { type: string, enum: [ssh, ansible-host, ansible-container] } }
+        capacity: { type: integer }
+        version: { type: string }
+        embedded: { type: boolean }
+        connected: { type: boolean }
+        since: { type: string, format: date-time, description: When it connected, or disconnected. }
+        last_seen_at: { type: string, format: date-time }
+        running: { type: integer, description: Executions dispatched to or running on it. }
+        cert_expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+
+    WorkerList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Worker" } }
+
+    JoinToken:
+      type: object
+      required: [id, description, labels, max_uses, uses, expires_at, created_at]
+      properties:
+        id: { type: string }
+        description: { type: string }
+        labels: { $ref: "#/components/schemas/StringMap" }
+        max_uses: { type: integer, description: 0 means unlimited. }
+        uses: { type: integer }
+        expires_at: { type: string, format: date-time }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+
+    JoinTokenList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/JoinToken" } }
+
+    CreateJoinTokenRequest:
+      type: object
+      properties:
+        description: { type: string }
+        uses: { type: integer, minimum: 0, default: 1, description: How many workers may enroll with it; 0 means unlimited. }
+        ttl: { $ref: "#/components/schemas/Duration" }
+        labels: { $ref: "#/components/schemas/StringMap" }
+
+    CreatedJoinToken:
+      type: object
+      required: [token, join_token]
+      properties:
+        token: { type: string, description: The join token. It is not shown again. }
+        join_token: { $ref: "#/components/schemas/JoinToken" }
 
     OutputChunk:
       type: object

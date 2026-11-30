@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -20,6 +21,7 @@ import (
 type Server struct {
 	DataDir  string   `yaml:"data_dir" help:"directory for local state (SQLite database, workspaces)"`
 	HTTP     HTTP     `yaml:"http"`
+	GRPC     GRPC     `yaml:"grpc"`
 	Database Database `yaml:"database"`
 	Auth     Auth     `yaml:"auth"`
 	Secrets  Secrets  `yaml:"secrets"`
@@ -33,6 +35,7 @@ type Server struct {
 type Worker struct {
 	DataDir       string            `yaml:"data_dir" help:"directory for local worker state"`
 	Server        string            `yaml:"server" help:"server gRPC address (host:port)"`
+	JoinToken     string            `yaml:"join_token" secret:"true" help:"join token for first enrollment (D-040); prefer join_token_file"`
 	JoinTokenFile string            `yaml:"join_token_file" help:"file containing the join token used for first enrollment"`
 	Name          string            `yaml:"name" help:"worker name (defaults to the hostname)"`
 	Labels        map[string]string `yaml:"labels" help:"worker labels as k=v,k2=v2"`
@@ -106,6 +109,21 @@ type Log struct {
 	Format string `yaml:"format" help:"log format: json or text"`
 }
 
+// GRPC is the worker gateway (D-013, D-040).
+type GRPC struct {
+	Listen         string        `yaml:"listen" help:"worker gateway listen address (mTLS); empty disables remote workers in standalone mode"`
+	CA             CA            `yaml:"ca"`
+	WorkerCertTTL  time.Duration `yaml:"worker_cert_ttl" help:"lifetime of worker certificates; workers renew at 2/3 of it"`
+	HeartbeatGrace time.Duration `yaml:"heartbeat_grace" help:"how long a disconnected worker's executions keep running before they are marked lost"`
+	LeaseTimeout   time.Duration `yaml:"lease_timeout" help:"how long a dispatched execution waits for its worker to start it before it is queued again"`
+}
+
+// CA overrides the built-in worker CA with files.
+type CA struct {
+	CertFile string `yaml:"cert_file" help:"worker CA certificate (default: the built-in CA, stored in the database)"`
+	KeyFile  string `yaml:"key_file" help:"worker CA private key"`
+}
+
 type Metrics struct {
 	Listen string `yaml:"listen" help:"separate listen address for /metrics (empty: serve on the main listener)"`
 }
@@ -114,8 +132,11 @@ type Metrics struct {
 // all is valid (zero-config standalone).
 func DefaultServer() Server {
 	return Server{
-		DataDir:  "./data",
-		HTTP:     HTTP{Listen: ":8080"},
+		DataDir: "./data",
+		HTTP:    HTTP{Listen: ":8080"},
+		GRPC: GRPC{
+			Listen: ":8443", WorkerCertTTL: 30 * 24 * time.Hour, HeartbeatGrace: 5 * time.Minute, LeaseTimeout: time.Minute,
+		},
 		Database: Database{AutoMigrate: true},
 		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
 		Ansible:  defaultAnsible(),
@@ -155,6 +176,15 @@ func (s Server) Validate() error {
 	if (s.HTTP.TLS.CertFile == "") != (s.HTTP.TLS.KeyFile == "") {
 		errs = append(errs, errors.New("http.tls.cert_file and http.tls.key_file must be set together"))
 	}
+	if (s.GRPC.CA.CertFile == "") != (s.GRPC.CA.KeyFile == "") {
+		errs = append(errs, errors.New("grpc.ca.cert_file and grpc.ca.key_file must be set together"))
+	}
+	if s.GRPC.WorkerCertTTL < time.Hour {
+		errs = append(errs, errors.New("grpc.worker_cert_ttl must be at least 1h"))
+	}
+	if s.GRPC.HeartbeatGrace < 30*time.Second || s.GRPC.LeaseTimeout < 10*time.Second {
+		errs = append(errs, errors.New("grpc.heartbeat_grace must be at least 30s and grpc.lease_timeout at least 10s"))
+	}
 	if s.Auth.SessionTTL <= 0 {
 		errs = append(errs, errors.New("auth.session_ttl must be positive"))
 	}
@@ -180,6 +210,18 @@ func (w Worker) Validate() error {
 	if w.Capacity < 1 {
 		errs = append(errs, fmt.Errorf("capacity must be at least 1, got %d", w.Capacity))
 	}
+	if w.JoinToken != "" && w.JoinTokenFile != "" {
+		errs = append(errs, errors.New("set only one of join_token and join_token_file"))
+	}
+	for k, v := range w.Labels {
+		if k == "worker" {
+			errs = append(errs, errors.New(`labels: "worker" is reserved: every worker has worker=<its name>`))
+			continue
+		}
+		if !labelKeyRe.MatchString(k) || !labelValueRe.MatchString(v) {
+			errs = append(errs, fmt.Errorf("labels: %s=%s: keys and values are up to 63 letters, digits and . _ / - (values also :)", k, v))
+		}
+	}
 	errs = append(errs, w.Log.validate(), w.Ansible.validate())
 	return errors.Join(errs...)
 }
@@ -198,3 +240,9 @@ func (l Log) validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// Label syntax, as in internal/jobs (config doesn't import it).
+var (
+	labelKeyRe   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._/-]{0,62})$`)
+	labelValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,63}$`)
+)

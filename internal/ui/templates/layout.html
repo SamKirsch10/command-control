@@ -16,6 +16,7 @@
   <header class="topbar">
     <a class="brand" href="/">command-control</a>
     <nav class="topbar-user">
+      {{if .User.IsAdmin}}<a href="/admin/workers">Workers</a>{{end}}
       <span class="who">{{if .User.DisplayName}}{{.User.DisplayName}}{{else}}{{.User.Username}}{{end}}{{if .User.IsAdmin}} <span class="badge">admin</span>{{end}}</span>
       <form method="post" action="/logout">
         <button type="submit" class="link-button">Sign out</button>

@@ -1,5 +1,5 @@
 // Package worker runs executions assigned by a server: the embedded worker
-// in standalone mode today, remote workers over gRPC in milestone 6.
+// in standalone mode, or a remote worker connected over gRPC with mTLS.
 package worker
 
 import (
@@ -27,8 +27,8 @@ type Worker struct {
 }
 
 // New creates a worker. The name defaults to the hostname. A nil gateway
-// means the worker has no server connection yet (remote workers until the
-// worker protocol exists).
+// makes it a remote worker: Run enrolls if needed and connects to
+// cfg.Server.
 func New(cfg config.Worker, logger *slog.Logger, gw workerapi.Gateway) (*Worker, error) {
 	name := cfg.Name
 	if name == "" {
@@ -53,13 +53,23 @@ func (w *Worker) Name() string { return w.name }
 // Run executes assignments, up to capacity at once, until ctx is cancelled.
 // Running executions finish before Run returns.
 func (w *Worker) Run(ctx context.Context) error {
-	w.logger.Info("worker started", "name", w.name, "capacity", w.cfg.Capacity, "labels", w.cfg.Labels)
-	if w.gateway == nil {
-		w.logger.Warn("worker has no server connection: remote workers arrive with the worker protocol (milestone 6)")
-		<-ctx.Done()
-		w.logger.Info("worker stopped", "name", w.name)
-		return nil
+	gateway := w.gateway
+	if gateway == nil {
+		caps := DetectCapabilities(w.cfg.Ansible)
+		rem, err := newRemote(ctx, w.cfg, w.name, caps, w.logger)
+		if err != nil {
+			return err
+		}
+		// The connection stays up until running executions have drained,
+		// so their reports and cancel signals still get through.
+		rctx, stopRemote := context.WithCancel(context.WithoutCancel(ctx))
+		remoteDone := make(chan struct{})
+		go func() { rem.run(rctx); close(remoteDone) }()
+		defer func() { stopRemote(); <-remoteDone }()
+		gateway = rem
+		w.logger.Info("worker capabilities", "capabilities", caps)
 	}
+	w.logger.Info("worker started", "name", w.name, "capacity", w.cfg.Capacity, "labels", w.cfg.Labels)
 	// Executions run to completion through shutdown, for up to the drain
 	// timeout; then they are cancelled.
 	drainCtx, cancelDrain := context.WithCancel(context.WithoutCancel(ctx))
@@ -79,7 +89,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			for {
-				a, rep, err := w.gateway.Next(ctx)
+				a, rep, err := gateway.Next(ctx)
 				if err != nil {
 					if !errors.Is(err, context.Canceled) && ctx.Err() == nil {
 						w.logger.Error("getting work", "error", err)

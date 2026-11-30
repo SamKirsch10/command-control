@@ -268,6 +268,15 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 	sp.Concurrency = get("concurrency")
 	sp.MaxConcurrent = num("spec.max_concurrent", get("max_concurrent"))
 	sp.Become, sp.BecomeUser = f.Get("become") != "", get("become_user")
+	selector, selErrs := parseKeyValues(f.Get("worker_selector"), "spec.worker_selector")
+	errs = append(errs, selErrs...)
+	if len(selector) > 0 {
+		sp.WorkerSelector = selector
+	}
+	sp.Idempotent = f.Get("idempotent") != ""
+	if n := num("spec.retry_lost.attempts", get("retry_lost")); n > 0 {
+		sp.RetryLost = &jobs.RetryLost{Attempts: n}
+	}
 
 	for i := range count("steps_count") {
 		pre := fmt.Sprintf("step.%d.", i)

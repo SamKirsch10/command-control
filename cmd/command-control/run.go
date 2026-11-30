@@ -106,7 +106,7 @@ func newWorkerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w, err := worker.New(res.Config, logger, nil) // remote workers connect in milestone 6
+			w, err := worker.New(res.Config, logger, nil) // connects to res.Config.Server
 			if err != nil {
 				return err
 			}
@@ -114,6 +114,7 @@ func newWorkerCmd() *cobra.Command {
 		},
 	}
 	withConfigFlags(cmd, config.DefaultWorker())
+	cmd.AddCommand(newWorkerTokenCmd())
 	return cmd
 }
 

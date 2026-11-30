@@ -1,0 +1,100 @@
+{{define "title"}}Workers · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1>Workers</h1>
+    <p class="muted small">Workers run executions. Remote workers connect to this server's worker gateway with a certificate they get by enrolling with a join token.</p>
+  </div>
+</div>
+
+{{if $d.Workers}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Name</th><th>Status</th><th>Labels</th><th>Can run</th><th>Running</th><th>Certificate</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Workers}}
+    <tr>
+      <td><span class="mono">{{.Name}}</span>{{if .Embedded}} <span class="tag">embedded</span>{{end}}{{with .Version}}<div class="muted small">{{.}}</div>{{end}}</td>
+      <td>
+        {{if .RevokedAt}}<span class="status status-failed">revoked</span>
+        {{else if .Connected}}<span class="status status-succeeded">connected</span>
+        {{else}}<span class="status status-lost">disconnected</span>{{end}}
+        {{if .RevokedAt}}<div class="muted small">{{ts .RevokedAt}}</div>{{else if and (not .Connected) .LastSeen}}<div class="muted small">last seen {{ts .LastSeen}}</div>{{end}}
+      </td>
+      <td>{{$pinned := .PinnedLabels}}{{range $k, $v := .Labels}}<span class="tag" {{if index $pinned $k}}title="pinned by its join token"{{end}}>{{$k}}={{$v}}{{if index $pinned $k}} ·pinned{{end}}</span> {{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="small">{{range .Capabilities}}<span class="tag">{{.}}</span> {{else}}<span class="muted">not registered yet</span>{{end}}</td>
+      <td>{{.Running}}{{if .Capacity}} / {{.Capacity}}{{end}}</td>
+      <td class="small">{{if .Embedded}}<span class="muted">n/a</span>{{else if .CertExpiresAt}}expires {{ts .CertExpiresAt}}{{end}}</td>
+      <td class="actions">{{if not .Embedded}}
+        {{if not .RevokedAt}}<a href="/admin/workers/{{.Name}}/revoke">Revoke</a> · {{end}}<a href="/admin/workers/{{.Name}}/delete" class="danger-text">Delete</a>
+      {{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty"><p>No workers yet.</p><p class="muted">Create a join token below and start a worker with it.</p></div>
+{{end}}
+
+<section class="section">
+  <h2>Join tokens</h2>
+  {{with $d.NewToken}}
+  <div class="card wide notice" role="status">
+    <p><strong>Copy this join token now.</strong> It isn't shown again.</p>
+    <pre class="mono wrap">{{.}}</pre>
+    <p class="muted small">Start a worker with it:</p>
+    <pre>COMMAND_CONTROL_JOIN_TOKEN='{{.}}' \
+  command-control worker --server &lt;this server&gt;:8443 --name &lt;name&gt;</pre>
+    <p class="muted small">The token carries this server's CA fingerprint ({{$d.Fingerprint}}), so the worker verifies the server when it enrolls.</p>
+  </div>
+  {{end}}
+
+  {{if $d.Tokens}}
+  <table class="table">
+    <thead><tr><th>Token</th><th>Description</th><th>Labels</th><th>Uses</th><th>Expires</th><th>Created by</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Tokens}}
+      {{$usable := .Usable $d.Now}}
+      <tr {{if not $usable}}class="muted"{{end}}>
+        <td class="mono small">…{{short .ID}}</td>
+        <td>{{.Description}}</td>
+        <td>{{range $k, $v := .Labels}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</td>
+        <td>{{.Uses}} of {{if .MaxUses}}{{.MaxUses}}{{else}}unlimited{{end}}</td>
+        <td class="small">{{if .RevokedAt}}revoked{{else}}{{ts .ExpiresAt}}{{end}}</td>
+        <td class="small">{{.CreatedByName}}</td>
+        <td class="actions">{{if $usable}}<form method="post" action="/admin/worker-tokens/{{.ID}}/revoke"><button type="submit" class="link-button danger-text">Revoke</button></form>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  <form method="post" action="/admin/worker-tokens" class="card wide">
+    <h3>New join token</h3>
+    {{template "field-error" (fieldError $d.Errors "token")}}
+    <div class="grid-3">
+      <div>
+        <label for="description">Description</label>
+        <input id="description" name="description" value="{{$d.Form.Description}}" placeholder="DMZ workers">
+      </div>
+      <div>
+        <label for="uses">Uses <span class="muted">(0: unlimited)</span></label>
+        <input id="uses" name="uses" value="{{$d.Form.Uses}}" inputmode="numeric">
+        {{template "field-error" (fieldError $d.Errors "uses")}}
+      </div>
+      <div>
+        <label for="ttl">Valid for</label>
+        <input id="ttl" name="ttl" value="{{$d.Form.TTL}}" placeholder="1h">
+        {{template "field-error" (fieldError $d.Errors "ttl")}}
+      </div>
+    </div>
+    <label for="labels">Pinned labels <span class="muted">(name=value per line; workers can't override them)</span></label>
+    <textarea id="labels" name="labels" rows="2" class="mono" spellcheck="false" placeholder="zone=dmz">{{$d.Form.Labels}}</textarea>
+    {{template "field-error" (fieldError $d.Errors "labels")}}
+    <div class="form-actions"><button type="submit">Create token</button></div>
+  </form>
+</section>
+{{end}}

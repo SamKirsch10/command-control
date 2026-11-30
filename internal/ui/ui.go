@@ -48,7 +48,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{
-		"login", "home", "error", "project", "inventory", "inventory_form", "node_form",
+		"login", "home", "error", "workers", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
 	} {
@@ -87,6 +87,13 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST /login", u.login)
 	mux.HandleFunc("POST /logout", u.logout)
 	mux.HandleFunc("GET /{$}", u.home)
+	mux.HandleFunc("GET "+workersURL, u.workersPage)
+	mux.HandleFunc("POST /admin/worker-tokens", u.createJoinToken)
+	mux.HandleFunc("POST /admin/worker-tokens/{token}/revoke", u.revokeJoinToken)
+	mux.HandleFunc("GET "+workersURL+"/{worker}/revoke", u.workerAction(true))
+	mux.HandleFunc("POST "+workersURL+"/{worker}/revoke", u.workerAction(true))
+	mux.HandleFunc("GET "+workersURL+"/{worker}/delete", u.workerAction(false))
+	mux.HandleFunc("POST "+workersURL+"/{worker}/delete", u.workerAction(false))
 
 	const proj = "/projects/{project}"
 	const inv = proj + "/inventories/{inventory}"

@@ -47,6 +47,22 @@ with `command-control admin user create <name> --admin`.
 | `command-control config show [worker]` | Print effective config and where each value came from |
 | `command-control version` | Print build information |
 
+## Remote workers
+
+Workers in other networks connect out to the server's worker gateway (`:8443`, mTLS), so
+they need no inbound access. Create a join token on the **Workers** page (admins) or with
+the CLI on the server, then start the worker with it; it enrolls on first start:
+
+```sh
+command-control worker token create --labels zone=dmz > token     # on the server
+COMMAND_CONTROL_JOIN_TOKEN_FILE=./token \
+  command-control worker --server server.example.com:8443 --name dmz-1  # on the worker
+```
+
+Jobs pick workers with `worker_selector` labels, and steps need matching capabilities
+(`ssh`, `ansible-host`, `ansible-container`). A worker that loses its connection keeps
+running and buffers its reports on disk until it reconnects.
+
 ## Ansible
 
 Jobs can have `ansible` steps that run `ansible-playbook` on the worker against the job's

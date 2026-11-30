@@ -56,6 +56,8 @@ type Engine struct {
 	// lost (D-052). Set them before Run.
 	LeaseTimeout time.Duration
 	LostAfter    time.Duration
+
+	startedAt time.Time
 }
 
 // pollInterval bounds how long a waiting worker goes without re-checking the queue.
@@ -69,7 +71,7 @@ func New(st store.Store, keyring *secrets.Keyring, logs logstore.Store, hub *log
 	return &Engine{
 		store: st, keyring: keyring, logs: logs, hub: hub, logger: logger, metrics: newMetrics(reg),
 		wake: make(chan struct{}), cancels: map[string]chan struct{}{}, workers: map[string]*liveWorker{},
-		LeaseTimeout: time.Minute, LostAfter: 5 * time.Minute,
+		LeaseTimeout: time.Minute, LostAfter: 5 * time.Minute, startedAt: time.Now(),
 	}
 }
 
@@ -380,7 +382,7 @@ func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 	if err != nil {
 		e.logger.Error("finishing execution", "execution", id, "error", err)
 	}
-	if status != store.ExecLost {
+	if ok && status != store.ExecLost {
 		if err := e.logs.Finalize(ctx, id); err != nil {
 			e.logger.Error("finalizing output", "execution", id, "error", err)
 		}

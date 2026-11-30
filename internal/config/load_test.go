@@ -233,3 +233,29 @@ func TestWorkerLabels(t *testing.T) {
 		t.Errorf("labels entry = %q", labels)
 	}
 }
+
+// join_token is a secret, but COMMAND_CONTROL_JOIN_TOKEN_FILE is the
+// join_token_file setting's own variable, not join_token's _FILE variant.
+func TestSecretFileVariantYieldsToASetting(t *testing.T) {
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	BindFlags(flags, DefaultWorker())
+	res, err := Load(DefaultWorker(), Options{
+		Flags: flags, SearchPaths: []string{"./command-control.yaml"},
+		LookupEnv: fakeEnv{"COMMAND_CONTROL_JOIN_TOKEN_FILE": "/run/secrets/token"}.lookup,
+		ReadFile:  fakeFiles{}.read,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Config.JoinTokenFile != "/run/secrets/token" || res.Config.JoinToken != "" {
+		t.Fatalf("join_token_file = %q, join_token = %q", res.Config.JoinTokenFile, res.Config.JoinToken)
+	}
+}
+
+func TestWorkerLabelIsReserved(t *testing.T) {
+	w := DefaultWorker()
+	w.Labels = map[string]string{"worker": "other"}
+	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Fatalf("err = %v", err)
+	}
+}

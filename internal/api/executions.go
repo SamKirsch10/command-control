@@ -198,6 +198,10 @@ func (h *handlers) GetExecution(ctx context.Context, req apigen.GetExecutionRequ
 		Trigger: e.Trigger, TriggeredBy: e.TriggeredBy, Worker: e.Worker, Error: e.Error, CancelRequested: e.CancelRequested,
 		Options: e.Options, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Spec: spec, RetryOf: e.RetryOf,
 		Nodes: make([]apigen.ExecutionNode, len(v.Nodes)), Steps: make([]apigen.StepResult, len(v.Results)),
+		QueueReason: optional(v.QueueReason),
+	}
+	if v.WorkerDisconnected {
+		d.WorkerDisconnected = &v.WorkerDisconnected
 	}
 	for i, n := range v.Nodes {
 		d.Nodes[i] = apigen.ExecutionNode{Name: n.Name, Hostname: n.Hostname, Status: n.Status, Error: n.Error, StartedAt: n.StartedAt, FinishedAt: n.FinishedAt}

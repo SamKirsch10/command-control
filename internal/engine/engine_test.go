@@ -74,6 +74,9 @@ func newEnv(t *testing.T, capacity int) *env {
 		}
 	}
 
+	if capacity == 0 {
+		return e // the test claims work itself
+	}
 	w, err := worker.New(config.Worker{Name: "test-worker", Capacity: capacity}, slog.New(slog.DiscardHandler), e.eng.Gateway(workerapi.WorkerInfo{Name: "test-worker", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)

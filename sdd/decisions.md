@@ -86,6 +86,10 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-080 | Ad-hoc retry | Retry all or only failed nodes; "Run again" pre-fills the form | Decided |
 | D-081 | Ansible before Git sync | Playbooks at an absolute path on the worker, optionally confined by `playbook_roots` | Decided |
 | D-082 | License | Apache-2.0 with a `NOTICE` file; amends D-016 | Decided |
+| D-083 | Worker protocol as built | Leases carry the plan; one `Report` RPC per event; started is confirmed synchronously | Decided |
+| D-084 | Worker PKI | Built-in CA in the database; server identity by URI SAN, not host name; `cmdctljoin_` tokens | Decided |
+| D-085 | Disconnect buffering | A per-execution on-disk journal delivered in order; amends D-052 | Decided |
+| D-086 | Target a worker by name | Built-in, reserved label `worker=<name>` | Decided |
 
 ---
 
@@ -423,3 +427,23 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Why:** MIT's only condition is keeping the copyright notice, which redistributors can bury. Apache-2.0 requires redistributions to pass on the `NOTICE` file in a readable place and to mark modified files, and it adds an explicit patent grant. It is also what Rundeck and AWX use.
 - **Alternatives:** keeping MIT; AGPL-3.0 (aimed at hosted forks rather than attribution, and many companies won't adopt it); a custom attribution clause (non-standard, not OSI-approved).
 - **Consequences:** copies taken before the change remain MIT. Every distribution must ship `LICENSE` and `NOTICE`: the EE image is built from the repo root (`-f ee/Dockerfile`, with an allowlist `.dockerignore`) and puts them in `/usr/share/doc/command-control-ee/`. The server image and release archives must do the same.
+
+## D-083: The worker protocol as built (amends D-013)
+- **Decision:** Five RPCs (`api/proto/commandcontrol/worker/v1/worker.proto`). Leases travel on the `Session` stream and carry the execution plan as JSON, which replaces a separate `GetExecutionPlan` call. Progress, including output batches, goes through one unary `Report` call per event instead of a `StreamLogs` client stream and `ReportResult`. A lease is confirmed by the `started` report, synchronously: a worker never runs an execution it couldn't confirm, and an unconfirmed lease is queued again after `grpc.lease_timeout`. Workers ask for work once per free slot, so dispatch stays a pull (D-072).
+- **Why:** the plan is already a Go type that changes with the server; JSON in a bytes field avoids mirroring it in protobuf. Unary reports make retries and the at-least-once buffer (D-085) simple: each journal entry is one call that either succeeded or didn't. Code generation uses `buf` and the protoc plugins as pinned `go tool`s, with no protoc install.
+- **Consequences:** a lease the session drops before delivery is queued again at once; one delivered but never confirmed waits for the lease timeout.
+
+## D-084: Worker PKI
+- **Decision:** A built-in ECDSA CA, created on first server start, stored as the `worker_ca.cert` setting and the sealed `worker_ca.key` setting (rewrapped with the master key), overridable with `grpc.ca.cert_file`/`key_file`. Worker certificates carry the worker ID as a URI SAN (`command-control://worker/<id>`) and are checked against the database on every call, so revocation needs no serial deny list. The server's certificate carries `command-control://server`, and workers verify the CA and that identity instead of a host name, so they can dial the server by IP address or through NAT. Join tokens look like `cmdctljoin_<id>_<ca-sha256>_<secret>`; the fingerprint lets a new worker verify the server before it has the CA. `command-control worker token` works directly on the database like `admin`.
+- **Why:** a shared CA in the database works for several server replicas without extra setup, and pinning by identity rather than host name avoids certificate errors in segmented networks, which are the reason to have remote workers.
+- **Consequences:** anyone holding the master key and database can mint worker certificates, the same trust boundary as credentials.
+
+## D-085: Disconnect buffering on disk (amends D-052)
+- **Decision:** Every report a remote worker makes goes to `<data_dir>/buffer/<exec-id>/events.jsonl` first, and a sender delivers entries in order, at least once, recording its progress in an `acked` file and compacting delivered entries. Undelivered output is capped at 512 MiB per execution with a truncation marker; results are always kept. An execution counts as running until its buffer is delivered, and buffers left by a restart are delivered before the worker registers. A lost execution's output stays open for late delivery and is finalized when a late result arrives.
+- **Why:** a worker that loses its connection keeps running; its output and results must reach the server however long the outage lasts, and in the right order relative to registration, which marks unknown executions lost.
+- **Consequences:** the buffer uses disk for undelivered reports only. On shutdown a worker gives buffered reports 10s, then leaves them for its next start.
+
+## D-086: Targeting a worker by name
+- **Decision:** Every worker has the label `worker=<its name>`, so `worker_selector: {worker: dmz-1}` sends a job to that worker. The key `worker` is reserved: worker configs, registrations and join tokens can't set it.
+- **Why:** pinning a job to one machine (for testing, or a host only it can reach) shouldn't require re-enrolling or reconfiguring the worker with a label.
+- **Consequences:** a job selected this way waits while that worker is away; labels remain the better choice for groups of workers.

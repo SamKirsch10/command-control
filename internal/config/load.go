@@ -190,11 +190,16 @@ func Load[T any](defaults T, opts Options) (*Result[T], error) {
 		break
 	}
 
-	// 2. Environment variables, including <NAME>_FILE for secrets.
+	// 2. Environment variables, including <NAME>_FILE for secrets, unless
+	// another setting has that name (join_token_file for join_token).
+	envNames := map[string]bool{}
+	for _, f := range fields {
+		envNames[f.envName()] = true
+	}
 	for _, f := range fields {
 		name := f.envName()
 		val, ok := lookupEnv(name)
-		if f.secret {
+		if f.secret && !envNames[name+"_FILE"] {
 			fileVal, fileOK := lookupEnv(name + "_FILE")
 			if ok && fileOK {
 				return nil, fmt.Errorf("set only one of %s and %s_FILE", name, name)

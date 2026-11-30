@@ -17,12 +17,14 @@ import (
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/engine"
 	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/pki"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
 	"github.com/samkirsch10/command-control/internal/worker"
 	"github.com/samkirsch10/command-control/internal/workerapi"
+	"github.com/samkirsch10/command-control/internal/workergw"
 )
 
 func init() { auth.UseFastHashingForTests() }
@@ -60,6 +62,11 @@ func newEnv(t *testing.T) *env {
 	hub := logstore.NewHub()
 	eng := engine.New(st, ring, logs, hub, nil, nil)
 	svc.UseExecution(eng, logs, hub)
+	ca, err := pki.LoadOrCreate(ctx, st, ring, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.UseWorkers(workergw.New(st, eng, ca, time.Hour, nil), eng)
 	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)

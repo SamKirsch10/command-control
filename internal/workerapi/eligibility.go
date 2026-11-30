@@ -29,8 +29,15 @@ type WorkerInfo struct {
 // Ineligible explains why a worker can't run a spec, or returns "".
 func (w WorkerInfo) Ineligible(sp jobs.Spec) string {
 	for _, k := range slices.Sorted(maps.Keys(sp.WorkerSelector)) {
-		if v, ok := w.Labels[k]; !ok || v != sp.WorkerSelector[k] {
-			return fmt.Sprintf("no label %s=%s", k, sp.WorkerSelector[k])
+		want := sp.WorkerSelector[k]
+		if k == jobs.WorkerNameLabel {
+			if w.Name != want {
+				return "not worker " + want
+			}
+			continue
+		}
+		if v, ok := w.Labels[k]; !ok || v != want {
+			return fmt.Sprintf("no label %s=%s", k, want)
 		}
 	}
 	for _, alts := range sp.Requirements() {

@@ -113,6 +113,10 @@ func (s Spec) Requirements() [][]string {
 	return out
 }
 
+// WorkerNameLabel is a label every worker has, set to its name, so a
+// worker_selector can pick one worker. Workers and join tokens can't set it.
+const WorkerNameLabel = "worker"
+
 var (
 	labelKeyRe   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._/-]{0,62})$`)
 	labelValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,63}$`)

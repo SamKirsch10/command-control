@@ -323,6 +323,27 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for WorkerCapabilities.
+const (
+	AnsibleContainer WorkerCapabilities = "ansible-container"
+	AnsibleHost      WorkerCapabilities = "ansible-host"
+	Ssh              WorkerCapabilities = "ssh"
+)
+
+// Valid indicates whether the value is a known member of the WorkerCapabilities enum.
+func (e WorkerCapabilities) Valid() bool {
+	switch e {
+	case AnsibleContainer:
+		return true
+	case AnsibleHost:
+		return true
+	case Ssh:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIToken defines model for APIToken.
 type APIToken struct {
 	CreatedAt  time.Time  `json:"created_at"`
@@ -401,6 +422,20 @@ type CreateJobRequest struct {
 	Spec JobSpec `json:"spec"`
 }
 
+// CreateJoinTokenRequest defines model for CreateJoinTokenRequest.
+type CreateJoinTokenRequest struct {
+	Description *string    `json:"description,omitempty"`
+	Labels      *StringMap `json:"labels,omitempty"`
+
+	// Ttl A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	Ttl *Duration `json:"ttl,omitempty"`
+
+	// Uses How many workers may enroll with it; 0 means unlimited.
+	Uses *int `json:"uses,omitempty"`
+}
+
 // CreateNodeRequest defines model for CreateNodeRequest.
 type CreateNodeRequest struct {
 	Attributes *StringMap `json:"attributes,omitempty"`
@@ -442,6 +477,14 @@ type CreatedAPIToken struct {
 	// Secret The bearer token value. Shown only once.
 	Secret string   `json:"secret"`
 	Token  APIToken `json:"token"`
+}
+
+// CreatedJoinToken defines model for CreatedJoinToken.
+type CreatedJoinToken struct {
+	JoinToken JoinToken `json:"join_token"`
+
+	// Token The join token. It is not shown again.
+	Token string `json:"token"`
 }
 
 // Credential defines model for Credential.
@@ -551,7 +594,10 @@ type ExecutionDetail struct {
 	Kind       ExecutionDetailKind `json:"kind"`
 	Nodes      []ExecutionNode     `json:"nodes"`
 	Options    StringMap           `json:"options"`
-	QueuedAt   time.Time           `json:"queued_at"`
+
+	// QueueReason Why a queued execution waits
+	QueueReason *string   `json:"queue_reason,omitempty"`
+	QueuedAt    time.Time `json:"queued_at"`
 
 	// RetryOf The execution this one retries.
 	RetryOf     *string         `json:"retry_of,omitempty"`
@@ -562,6 +608,9 @@ type ExecutionDetail struct {
 	Trigger     string          `json:"trigger"`
 	TriggeredBy string          `json:"triggered_by"`
 	Worker      string          `json:"worker"`
+
+	// WorkerDisconnected The execution's worker is disconnected; it keeps running and reports when it reconnects.
+	WorkerDisconnected *bool `json:"worker_disconnected,omitempty"`
 }
 
 // ExecutionDetailKind defines model for ExecutionDetail.Kind.
@@ -776,6 +825,26 @@ type JobTargets struct {
 	Inventory string  `json:"inventory"`
 }
 
+// JoinToken defines model for JoinToken.
+type JoinToken struct {
+	CreatedAt   time.Time `json:"created_at"`
+	CreatedBy   *string   `json:"created_by,omitempty"`
+	Description string    `json:"description"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	Id          string    `json:"id"`
+	Labels      StringMap `json:"labels"`
+
+	// MaxUses 0 means unlimited.
+	MaxUses   int        `json:"max_uses"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+	Uses      int        `json:"uses"`
+}
+
+// JoinTokenList defines model for JoinTokenList.
+type JoinTokenList struct {
+	Items []JoinToken `json:"items"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	RoleBindings []RoleBinding `json:"role_bindings"`
@@ -980,6 +1049,38 @@ type UserList struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// Worker defines model for Worker.
+type Worker struct {
+	Capabilities  []WorkerCapabilities `json:"capabilities"`
+	Capacity      int                  `json:"capacity"`
+	CertExpiresAt *time.Time           `json:"cert_expires_at,omitempty"`
+	Connected     bool                 `json:"connected"`
+	Embedded      bool                 `json:"embedded"`
+
+	// Id Empty for the embedded worker.
+	Id           *string    `json:"id,omitempty"`
+	Labels       StringMap  `json:"labels"`
+	LastSeenAt   *time.Time `json:"last_seen_at,omitempty"`
+	Name         string     `json:"name"`
+	PinnedLabels *StringMap `json:"pinned_labels,omitempty"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
+
+	// Running Executions dispatched to or running on it.
+	Running int `json:"running"`
+
+	// Since When it connected
+	Since   *time.Time `json:"since,omitempty"`
+	Version *string    `json:"version,omitempty"`
+}
+
+// WorkerCapabilities defines model for Worker.Capabilities.
+type WorkerCapabilities string
+
+// WorkerList defines model for WorkerList.
+type WorkerList struct {
+	Items []Worker `json:"items"`
+}
+
 // CredentialName defines model for CredentialName.
 type CredentialName = string
 
@@ -1104,6 +1205,9 @@ type UpdateUserJSONRequestBody = UpdateUserRequest
 
 // SetUserPasswordJSONRequestBody defines body for SetUserPassword for application/json ContentType.
 type SetUserPasswordJSONRequestBody = SetPasswordRequest
+
+// CreateJoinTokenJSONRequestBody defines body for CreateJoinToken for application/json ContentType.
+type CreateJoinTokenJSONRequestBody = CreateJoinTokenRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1263,6 +1367,24 @@ type ServerInterface interface {
 	// RevokeUserSessions Sign a user out of all browser sessions
 	// (POST /users/{userId}/revoke-sessions)
 	RevokeUserSessions(w http.ResponseWriter, r *http.Request, userId string)
+	// ListJoinTokens List join tokens (admin)
+	// (GET /worker-tokens)
+	ListJoinTokens(w http.ResponseWriter, r *http.Request)
+	// CreateJoinToken Create a join token (admin)
+	// (POST /worker-tokens)
+	CreateJoinToken(w http.ResponseWriter, r *http.Request)
+	// RevokeJoinToken Revoke a join token (admin)
+	// (DELETE /worker-tokens/{tokenId})
+	RevokeJoinToken(w http.ResponseWriter, r *http.Request, tokenId string)
+	// ListWorkers List workers (admin)
+	// (GET /workers)
+	ListWorkers(w http.ResponseWriter, r *http.Request)
+	// DeleteWorker Delete a worker (admin)
+	// (DELETE /workers/{worker})
+	DeleteWorker(w http.ResponseWriter, r *http.Request, worker string)
+	// RevokeWorker Revoke a worker (admin)
+	// (POST /workers/{worker}/revoke)
+	RevokeWorker(w http.ResponseWriter, r *http.Request, worker string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2904,6 +3026,126 @@ func (siw *ServerInterfaceWrapper) RevokeUserSessions(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListJoinTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListJoinTokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJoinTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJoinToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateJoinToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJoinToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeJoinToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeJoinToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tokenId" -------------
+	var tokenId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tokenId", r.PathValue("tokenId"), &tokenId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tokenId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeJoinToken(w, r, tokenId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkers operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWorker operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWorker(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "worker" -------------
+	var worker string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "worker", r.PathValue("worker"), &worker, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "worker", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWorker(w, r, worker)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeWorker operation middleware
+func (siw *ServerInterfaceWrapper) RevokeWorker(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "worker" -------------
+	var worker string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "worker", r.PathValue("worker"), &worker, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "worker", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeWorker(w, r, worker)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -3037,6 +3279,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/users/{userId}", wrapper.UpdateUser)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/users/{userId}/password", wrapper.SetUserPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/users/{userId}/revoke-sessions", wrapper.RevokeUserSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workers", wrapper.ListWorkers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/workers/{worker}", wrapper.DeleteWorker)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workers/{worker}/revoke", wrapper.RevokeWorker)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/worker-tokens", wrapper.ListJoinTokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/worker-tokens", wrapper.CreateJoinToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/worker-tokens/{tokenId}", wrapper.RevokeJoinToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects", wrapper.CreateProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}", wrapper.DeleteProject)
@@ -5109,6 +5357,220 @@ func (response RevokeUserSessionsdefaultJSONResponse) VisitRevokeUserSessionsRes
 	return err
 }
 
+type ListJoinTokensRequestObject struct {
+}
+
+type ListJoinTokensResponseObject interface {
+	VisitListJoinTokensResponse(w http.ResponseWriter) error
+}
+
+type ListJoinTokens200JSONResponse JoinTokenList
+
+func (response ListJoinTokens200JSONResponse) VisitListJoinTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinTokensdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListJoinTokensdefaultJSONResponse) VisitListJoinTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJoinTokenRequestObject struct {
+	Body *CreateJoinTokenJSONRequestBody
+}
+
+type CreateJoinTokenResponseObject interface {
+	VisitCreateJoinTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateJoinToken201JSONResponse CreatedJoinToken
+
+func (response CreateJoinToken201JSONResponse) VisitCreateJoinTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJoinTokendefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateJoinTokendefaultJSONResponse) VisitCreateJoinTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeJoinTokenRequestObject struct {
+	TokenId string `json:"tokenId"`
+}
+
+type RevokeJoinTokenResponseObject interface {
+	VisitRevokeJoinTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeJoinToken204Response struct {
+}
+
+func (response RevokeJoinToken204Response) VisitRevokeJoinTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeJoinTokendefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RevokeJoinTokendefaultJSONResponse) VisitRevokeJoinTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkersRequestObject struct {
+}
+
+type ListWorkersResponseObject interface {
+	VisitListWorkersResponse(w http.ResponseWriter) error
+}
+
+type ListWorkers200JSONResponse WorkerList
+
+func (response ListWorkers200JSONResponse) VisitListWorkersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkersdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListWorkersdefaultJSONResponse) VisitListWorkersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWorkerRequestObject struct {
+	Worker string `json:"worker"`
+}
+
+type DeleteWorkerResponseObject interface {
+	VisitDeleteWorkerResponse(w http.ResponseWriter) error
+}
+
+type DeleteWorker204Response struct {
+}
+
+func (response DeleteWorker204Response) VisitDeleteWorkerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteWorkerdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteWorkerdefaultJSONResponse) VisitDeleteWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkerRequestObject struct {
+	Worker string `json:"worker"`
+}
+
+type RevokeWorkerResponseObject interface {
+	VisitRevokeWorkerResponse(w http.ResponseWriter) error
+}
+
+type RevokeWorker204Response struct {
+}
+
+func (response RevokeWorker204Response) VisitRevokeWorkerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeWorkerdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RevokeWorkerdefaultJSONResponse) VisitRevokeWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListCredentialTypes Describe the credential types and their fields
@@ -5267,6 +5729,24 @@ type StrictServerInterface interface {
 	// RevokeUserSessions Sign a user out of all browser sessions
 	// (POST /users/{userId}/revoke-sessions)
 	RevokeUserSessions(ctx context.Context, request RevokeUserSessionsRequestObject) (RevokeUserSessionsResponseObject, error)
+	// ListJoinTokens List join tokens (admin)
+	// (GET /worker-tokens)
+	ListJoinTokens(ctx context.Context, request ListJoinTokensRequestObject) (ListJoinTokensResponseObject, error)
+	// CreateJoinToken Create a join token (admin)
+	// (POST /worker-tokens)
+	CreateJoinToken(ctx context.Context, request CreateJoinTokenRequestObject) (CreateJoinTokenResponseObject, error)
+	// RevokeJoinToken Revoke a join token (admin)
+	// (DELETE /worker-tokens/{tokenId})
+	RevokeJoinToken(ctx context.Context, request RevokeJoinTokenRequestObject) (RevokeJoinTokenResponseObject, error)
+	// ListWorkers List workers (admin)
+	// (GET /workers)
+	ListWorkers(ctx context.Context, request ListWorkersRequestObject) (ListWorkersResponseObject, error)
+	// DeleteWorker Delete a worker (admin)
+	// (DELETE /workers/{worker})
+	DeleteWorker(ctx context.Context, request DeleteWorkerRequestObject) (DeleteWorkerResponseObject, error)
+	// RevokeWorker Revoke a worker (admin)
+	// (POST /workers/{worker}/revoke)
+	RevokeWorker(ctx context.Context, request RevokeWorkerRequestObject) (RevokeWorkerResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -6808,6 +7288,163 @@ func (sh *strictHandler) RevokeUserSessions(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeUserSessionsResponseObject); ok {
 		if err := validResponse.VisitRevokeUserSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJoinTokens operation middleware
+func (sh *strictHandler) ListJoinTokens(w http.ResponseWriter, r *http.Request) {
+	var request ListJoinTokensRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListJoinTokens(ctx, request.(ListJoinTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJoinTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJoinTokensResponseObject); ok {
+		if err := validResponse.VisitListJoinTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJoinToken operation middleware
+func (sh *strictHandler) CreateJoinToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateJoinTokenRequestObject
+
+	var body CreateJoinTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateJoinToken(ctx, request.(CreateJoinTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJoinToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJoinTokenResponseObject); ok {
+		if err := validResponse.VisitCreateJoinTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeJoinToken operation middleware
+func (sh *strictHandler) RevokeJoinToken(w http.ResponseWriter, r *http.Request, tokenId string) {
+	var request RevokeJoinTokenRequestObject
+
+	request.TokenId = tokenId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeJoinToken(ctx, request.(RevokeJoinTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeJoinToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeJoinTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeJoinTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkers operation middleware
+func (sh *strictHandler) ListWorkers(w http.ResponseWriter, r *http.Request) {
+	var request ListWorkersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkers(ctx, request.(ListWorkersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkersResponseObject); ok {
+		if err := validResponse.VisitListWorkersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteWorker operation middleware
+func (sh *strictHandler) DeleteWorker(w http.ResponseWriter, r *http.Request, worker string) {
+	var request DeleteWorkerRequestObject
+
+	request.Worker = worker
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteWorker(ctx, request.(DeleteWorkerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteWorker")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteWorkerResponseObject); ok {
+		if err := validResponse.VisitDeleteWorkerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeWorker operation middleware
+func (sh *strictHandler) RevokeWorker(w http.ResponseWriter, r *http.Request, worker string) {
+	var request RevokeWorkerRequestObject
+
+	request.Worker = worker
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeWorker(ctx, request.(RevokeWorkerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeWorker")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeWorkerResponseObject); ok {
+		if err := validResponse.VisitRevokeWorkerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

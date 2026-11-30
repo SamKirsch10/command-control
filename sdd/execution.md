@@ -22,57 +22,60 @@ queued ──> dispatched ──> running ──> succeeded
 
 ## Dispatch
 
-*Implemented in milestone 4 as a claim model (D-072):* a worker asks for work, and the engine picks the oldest queued execution that passes the job's concurrency limits, then marks it `dispatched` with a conditional update (`WHERE status = 'queued'`), so it can never be dispatched twice. It builds the plan (resolved nodes, effective settings, decrypted credentials, secret option values, trusted host keys) and records the target nodes. Plan errors (missing inventory, no matching nodes) fail the execution with a message in its output. The embedded worker claims through an in-process gateway; remote workers will make the same call over gRPC (milestone 6). Label and capability matching below arrives with remote workers.
+*Implemented in milestone 4 as a claim model (D-072):* a worker asks for work, and the engine picks the oldest queued execution that passes the job's concurrency limits, then marks it `dispatched` with a conditional update (`WHERE status = 'queued'`), so it can never be dispatched twice. It builds the plan (resolved nodes, effective settings, decrypted credentials, secret option values, trusted host keys) and records the target nodes. Plan errors (missing inventory, no matching nodes) fail the execution with a message in its output. The embedded worker claims through an in-process gateway; remote workers make the same claim through the worker gateway (D-083).
 
 - The dispatcher matches a queued execution to a worker on these criteria:
-  1. `worker_selector` labels on the job are a subset of the worker's labels.
+  1. `worker_selector` labels on the job are a subset of the worker's labels. Every worker also has the built-in label `worker=<its name>`, so `worker_selector: {worker: dmz-1}` picks one worker (D-086).
   2. The required capabilities (`ssh`, `ansible-host`, `ansible-container`) are supported.
   3. The worker has free capacity.
-- Among eligible workers, pick the least-loaded *(proposed)*.
-- If no worker is eligible, the execution stays `queued`, and the UI shows why ("no worker with label zone=dmz").
+- Workers pull: each free slot asks for work, and the first eligible worker to ask gets the oldest eligible execution. There is no least-loaded placement.
+- Required capabilities come from the steps: command and script steps need `ssh`, Ansible steps `ansible-host` or `ansible-container` by runtime (`auto` accepts either). Workers detect theirs at startup (`ansible-playbook` on PATH, a container CLI).
+- If no connected worker is eligible, the execution stays `queued`, and the execution view says why ("no connected worker can run it: no label zone=dmz").
 - Queue ordering is global FIFO. There are no priority levels in v1 (D-033).
 - Concurrency limits (D-033): an execution is only eligible for dispatch while its project's `max_concurrent` and its job's `max_concurrent` (both optional, unlimited by default) aren't reached. Executions held back by a limit stay `queued`, and the UI shows the reason ("project limit 5/5 reached"). They don't block unrelated executions behind them.
 - System executions (inventory sync) don't count toward project limits *(proposed)*.
 
 ## Worker protocol (gRPC, D-013)
 
-The worker always initiates the connection to the server, using mTLS.
+The worker always initiates the connection to the server, using mTLS. The contract is `api/proto/commandcontrol/worker/v1/worker.proto` (D-083).
 
 | RPC | Direction | Purpose |
 |-----|-----------|---------|
-| `Enroll` | W→S | One-time: join token + CSR → signed client certificate (D-040). Plain TLS, server verified via the CA fingerprint |
-| `RenewCertificate` | W→S | New CSR → fresh certificate, over the existing mTLS session |
-| `Register` | W→S | Announce name, labels, capabilities, capacity, version. Returns a worker ID |
-| `Session` (bidi stream) | W↔S | Heartbeats, lease offers, accept/reject, cancel signals |
-| `GetExecutionPlan` | W→S | Fetch the job snapshot, the resolved node list and credential material for a leased execution |
-| `StreamLogs` (client stream) | W→S | Ordered log chunks `{seq, ts, step, node, stream(stdout/stderr/system), data}` |
-| `ReportResult` | W→S | Step and node results and the final status |
+| `Enroll` | W→S | One-time: join token + CSR → signed client certificate (D-040). Plain TLS, server verified through the CA fingerprint in the token |
+| `RenewCertificate` | W→S | New CSR → fresh certificate, over mTLS |
+| `Register` | W→S | Labels, capabilities, capacity, version, and the executions it is still running. Returns the effective labels. Executions assigned to the worker that it doesn't list are marked `lost` (it restarted) |
+| `Session` (bidi stream) | W↔S | Worker: heartbeats (with running executions) and work requests, one per free slot. Server: leases (carrying the execution plan) and cancel signals |
+| `Report` | W→S | One progress event: started, node status, step result, output batch `{seq, ts, step, node, stream, data}`, learned host key, finished |
 
-- Worker identity (D-040). See [Worker enrollment](#worker-enrollment-d-040).
+- Every call except `Enroll` needs a client certificate. The server looks the worker up by the ID in it on every call and refuses deleted or revoked workers.
+- A lease is confirmed by the `started` report. If no confirmation arrives within `grpc.lease_timeout` (default 1m), the execution is queued again (EXE-2), and a late `started` is refused, so the worker drops it. The worker confirms synchronously and never runs an execution it couldn't confirm.
 - Secrets are sent only for the leased execution, held in memory, and written to the per-execution workspace with mode `0600` when a tool needs a file. The workspace is wiped on completion.
-- Log delivery is at least once with sequence numbers. The server de-duplicates.
-- Disconnects (D-052): if the connection is lost mid-execution, the worker **keeps running**.
-  - Logs and results are buffered to `<data_dir>/buffer/<exec-id>/`, capped at 512 MiB per execution. Past the cap, further output is dropped and a truncation marker is recorded. Step and node results are always kept.
-  - Buffered data is flushed in sequence on reconnect. The server de-duplicates by `seq`.
-  - The server shows the execution as `running` with a "worker disconnected" flag. If the worker doesn't reconnect within the heartbeat grace period (default `5m`), the execution becomes `lost`, which may trigger an opt-in retry (D-037).
-  - If a worker reconnects after its execution was marked `lost`, the buffered logs are still accepted and appended, and the late final result is recorded as an annotation. The status stays `lost` *(proposed)*.
-  - Cancel requests can't reach a disconnected worker. They are delivered on reconnect, and step and job timeouts are still enforced locally.
+- Reports are delivered in order and at least once. The server de-duplicates output by `seq`, and results are upserts.
+- Disconnects (D-052, D-085): if the connection is lost mid-execution, the worker **keeps running**.
+  - Every report goes to `<data_dir>/buffer/<exec-id>/events.jsonl` first, and a sender delivers it, retrying with backoff while the server is unreachable. Delivered entries are compacted away. Undelivered output is capped at 512 MiB per execution; past the cap, output is dropped and a truncation marker is recorded. Results are always kept.
+  - An execution counts as running (in heartbeats and `Register`) until its reports are delivered, so a reconnect never makes the server mark it lost.
+  - Buffers left by a worker restart are delivered before the worker registers.
+  - The server shows the execution as `running` with "worker disconnected". If the worker doesn't reconnect within `grpc.heartbeat_grace` (default 5m, counted from no earlier than the server's own start), the execution becomes `lost`, which may trigger an opt-in retry (D-037).
+  - If a worker reconnects after its execution was marked `lost`, the buffered output is still appended, and the late final result is recorded as a note. The status stays `lost`; the output is finalized then.
+  - Cancel requests can't reach a disconnected worker. They are delivered on reconnect (the server checks the executions listed in heartbeats), and step and job timeouts are still enforced locally.
 
 ## Worker enrollment (D-040)
 
-1. An admin creates a **join token** in the UI or with `command-control worker token create [--uses N] [--ttl 1h] [--labels zone=dmz]`. The token is shown once and stored hashed. It is short-lived (default TTL 1h *(proposed)*), single-use by default, or multi-use for autoscaling groups.
-2. On first start the worker generates a key pair locally and calls `Enroll(join_token, CSR)` over TLS. It verifies the server through the CA fingerprint embedded in the token (`<secret>.<ca-sha256>`, in the style of k3s and kubeadm), so it isn't trust-on-first-use.
-3. The server validates the token and issues a client certificate signed by its **built-in CA**, with the worker ID in the subject. The worker stores its key and certificate in `data_dir`. The private key never leaves the worker.
-4. All further connections use mTLS with that certificate. Labels pinned in the token can't be overridden by the worker *(proposed)*.
-5. **Renewal:** certificates are short-lived (default 30 days *(proposed)*), and the worker renews automatically over its existing mTLS session at 2/3 of the lifetime.
-6. **Revocation:** an admin revokes a worker in the UI. The server rejects its certificate serial immediately (a deny list checked on every connection), and the worker's active session is closed. Its running executions become `lost`.
-7. **Built-in CA:** generated on first server start. The CA key is stored **encrypted with the master key in the DB**, so all server replicas share it *(proposed)*. File-based `grpc.ca.cert_file`/`key_file` overrides it. Bring-your-own-PKI is not in v1.
+1. An admin creates a **join token** on the Workers page, through the API, or with `command-control worker token create [--uses N] [--ttl 1h] [--labels zone=dmz]` (D-084). The token is shown once and only its hash is stored. The default lifetime is 1h (at most 30 days), single use by default, `--uses 0` for unlimited (autoscaling groups).
+2. On first start the worker generates an ECDSA key locally and calls `Enroll(join_token, CSR, name)` over TLS. It verifies the server through the CA fingerprint embedded in the token, so it isn't trust-on-first-use.
+3. The server checks the token (hash, expiry, uses, revocation), refuses a name that is already enrolled, and issues a client certificate signed by its **built-in CA**, with the worker ID in a URI SAN. The worker stores the certificate and key together in `data_dir/worker.pem` (0600) and the CA in `ca.crt`. The private key never leaves the worker.
+4. All further connections use mTLS with that certificate. Workers check the server's certificate against the stored CA and its server identity, not a host name (D-084). Labels pinned in the token override the worker's own.
+5. **Renewal:** certificates last `grpc.worker_cert_ttl` (default 30 days), and the worker renews at 2/3 of the lifetime with a new key, replacing `worker.pem` atomically.
+6. **Revocation:** an admin revokes a worker on the Workers page or through the API. The server refuses its certificate from then on (checked on every call, so no serial deny list is needed), closes its session, and marks its executions `lost`. **Delete** revokes and removes the worker, so the name can be enrolled again.
+7. **Built-in CA:** generated on first server start (ECDSA, 10 years). The certificate is the `worker_ca.cert` setting and the key the `worker_ca.key` setting, sealed with the master key and included in `admin secrets rewrap`, so all server replicas share it. `grpc.ca.cert_file`/`key_file` override it. Bring-your-own-PKI is not in v1.
 
 ## Shutdown and recovery (D-077)
 
 - On shutdown a worker stops taking work and gives running executions `drain_timeout` (default 30s) to finish, then cancels them ("canceled: the worker shut down…").
 - On startup, standalone mode marks anything its embedded worker was running as `lost`.
-- In plain `server` mode there is no embedded worker: executions stay `queued` (the UI says "Waiting for a worker…") until remote workers exist (milestone 6).
+- In plain `server` mode there is no embedded worker: executions stay `queued` (the UI says "Waiting for a worker…" and why) until a remote worker that can run them connects.
+- A remote worker that restarts registers with what it still runs (nothing, after a restart), so the server marks the rest `lost` right away instead of after the grace period.
+- On shutdown, a remote worker keeps its connection until running executions have drained, then gives buffered reports 10s; anything left is delivered on its next start.
 
 ## Executor interface
 

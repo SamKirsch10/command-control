@@ -338,6 +338,22 @@
         <input id="become_user" name="become_user" value="{{$d.Spec.BecomeUser}}" placeholder="root">
       </div>
     </div>
+    <details {{if or $d.Spec.WorkerSelector $d.Spec.Idempotent $d.Spec.RetryLost}}open{{end}}>
+      <summary>Workers and lost runs</summary>
+      <div class="grid-3">
+        <div class="span-2">
+          <label for="worker_selector">Worker selector <span class="muted">(name=value per line; a worker needs all these labels; <code>worker=&lt;name&gt;</code> picks one worker)</span></label>
+          <textarea id="worker_selector" name="worker_selector" rows="2" class="mono" spellcheck="false" placeholder="zone=dmz&#10;worker=docker-1">{{kvLines $d.Spec.WorkerSelector}}</textarea>
+          {{template "field-error" (fieldError $d.Errors "spec.worker_selector")}}
+        </div>
+        <div>
+          <label class="check"><input type="checkbox" name="idempotent" {{if $d.Spec.Idempotent}}checked{{end}}> Safe to run twice (idempotent)</label>
+          <label for="retry_lost">Retry if its worker is lost <span class="muted">(times)</span></label>
+          <input id="retry_lost" name="retry_lost" value="{{if $d.Spec.RetryLost}}{{$d.Spec.RetryLost.Attempts}}{{end}}" inputmode="numeric" placeholder="never">
+          {{template "field-error" (fieldError $d.Errors "spec.retry_lost")}}
+        </div>
+      </div>
+    </details>
   </fieldset>
   {{end}}
 

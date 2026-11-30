@@ -20,6 +20,7 @@ func testConfig(t *testing.T) config.Server {
 	cfg := config.DefaultServer()
 	cfg.DataDir = t.TempDir()
 	cfg.HTTP.Listen = "127.0.0.1:0"
+	cfg.GRPC.Listen = "127.0.0.1:0"
 	return cfg
 }
 
