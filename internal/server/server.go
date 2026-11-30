@@ -187,7 +187,9 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	app.HandleFunc("POST "+api.BasePath+"/repositories/{repository}/sync-hook", s.repositoryWebhook)
 	// Job webhooks authenticate with the webhook's secret (TRG-W1, TRG-W2).
 	app.HandleFunc("POST "+api.BasePath+"/hooks/{token}", s.jobWebhook)
-	app.Handle("/", web.Handler())
+	webHandler := web.Handler()
+	app.Handle("GET /api/docs", webHandler) // the API reference is a UI page
+	app.Handle("/", webHandler)
 
 	// Reject cross-origin state-changing browser requests (CSRF, SEC-A4).
 	// Non-browser clients (CLI, curl) send no Origin/Sec-Fetch-Site and pass.

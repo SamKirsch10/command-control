@@ -8,7 +8,11 @@ description: Authenticate, call the API, and handle its responses.
 Everything the UI does goes through the same service layer as the REST API at `/api/v1`. The
 API is described by an OpenAPI 3 document, served at `/api/v1/openapi.yaml` and
 `/api/v1/openapi.json` (and in the repository as [`api/openapi.yaml`](../../api/openapi.yaml)).
-A Go client is generated from it (`github.com/samkirsch10/command-control/pkg/client`).
+A Go client is generated from it (`github.com/samkirsch10/command-control/pkg/client`), and the
+[command line](cli.md#client-commands) is built on it.
+
+**Interactive reference:** open `/api/docs` on your server. It lists every operation with its
+schemas, and can send test requests to the server (sign in to the UI first, or paste a token).
 
 ## Authentication
 
@@ -65,6 +69,7 @@ Errors share one shape, with the HTTP status giving the class:
 | Schedules | `/projects/{p}/schedules[/{name}]`, `…/events`, `…/detach` |
 | Webhooks | `/projects/{p}/webhooks[/{name}]`, `…/deliveries`, `…/secret`, `…/detach` |
 | Chain rules | `/projects/{p}/chain-rules[/{name}]`, `…/detach` |
+| Apply | `/projects/{p}/apply` (`{files: [{path, content}], dry_run}`); see [apply](cli.md#apply) |
 | Workers (admin) | `/workers[/{name}]`, `/workers/{name}/revoke`, `/worker-tokens[/{id}]` |
 
 Outside the token-authenticated API, authenticated by their own secrets:

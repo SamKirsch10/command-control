@@ -30,5 +30,37 @@
     "license": "MIT",
     "url": "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/yaml/yaml.min.js",
     "sha256": "a6925495d3ccd0197fbc85df616cae466f3ba7a04b885db3c4e7d6952a859623"
+  },
+  {
+    "path": "vendor/scalar/standalone.js",
+    "name": "@scalar/api-reference",
+    "version": "1.86.0",
+    "license": "MIT",
+    "url": "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.86.0/dist/browser/standalone.js",
+    "sha256": "47d19de6dc734ebb9c61b6b854f66d7d196684a31ef08b01b88e99140a08fbde"
+  },
+  {
+    "path": "vendor/htmx.LICENSE",
+    "name": "htmx",
+    "version": "2.0.4",
+    "license": "0BSD",
+    "url": "https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/LICENSE",
+    "sha256": "d3d2456f76414f2456104660ebd65aff1c04cd7966b942bdabd63f3cdb316a38"
+  },
+  {
+    "path": "vendor/codemirror/LICENSE",
+    "name": "codemirror",
+    "version": "5.65.18",
+    "license": "MIT",
+    "url": "https://cdn.jsdelivr.net/npm/codemirror@5.65.18/LICENSE",
+    "sha256": "168a4becc968f5001e2ee2e0291b6e4daabafc1894a11ade1e11d56e96096e07"
+  },
+  {
+    "path": "vendor/scalar/LICENSE",
+    "name": "@scalar/api-reference",
+    "version": "1.86.0",
+    "license": "MIT",
+    "url": "https://raw.githubusercontent.com/scalar/scalar/main/LICENSE",
+    "sha256": "380cd0a6ad700e1f821f2a509f0dd9ff835041cee2d43daf5dedc1adb2bcc620"
   }
 ]

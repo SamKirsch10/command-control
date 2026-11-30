@@ -20,15 +20,22 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(
-		newServerCmd(),
-		newStandaloneCmd(),
-		newWorkerCmd(),
-		newMigrateCmd(),
-		newAdminCmd(),
-		newConfigCmd(),
-		newVersionCmd(),
+	root.AddGroup(
+		&cobra.Group{ID: "modes", Title: "Run modes:"},
+		&cobra.Group{ID: "client", Title: "Client commands (talk to a server's API; start with login):"},
+		&cobra.Group{ID: "admin", Title: "Administration (on the server, direct database access):"},
 	)
+	add := func(group string, cmds ...*cobra.Command) {
+		for _, c := range cmds {
+			c.GroupID = group
+			root.AddCommand(c)
+		}
+	}
+	add("modes", newServerCmd(), newStandaloneCmd(), newWorkerCmd())
+	add("client", newLoginCmd(), newLogoutCmd(), newWhoamiCmd(), newProjectCmd(), newJobCmd(), newExecCmd(), newAdhocCmd(),
+		newInventoryCmd(), newNodeCmd(), newRepoCmd(), newScheduleCmd(), newWebhookCmd(), newChainRuleCmd(), newApplyCmd())
+	add("admin", newMigrateCmd(), newAdminCmd(), newConfigCmd())
+	root.AddCommand(newVersionCmd())
 	return root
 }
 

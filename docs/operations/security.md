@@ -62,9 +62,11 @@ Be deliberate about who has these:
 
 ## Network exposure
 
-- The web port serves the UI, the API and the webhook endpoints. Webhooks
-  (`/api/v1/hooks/…`, `/api/v1/repositories/…/sync-hook`) need no user: their secret is the
-  authentication. They're rate-limited per webhook.
+- The web port serves the UI, the API, the webhook endpoints and the API reference at
+  `/api/docs` (public, like the OpenAPI document it shows; calling the API still needs a
+  session or token).
+- Webhook endpoints (`/api/v1/hooks/…`, `/api/v1/repositories/…/sync-hook`) need no user:
+  their secret is the authentication. Job webhooks are rate-limited per webhook.
 - The worker gateway accepts only workers with certificates from the server's CA; revoked
   and deleted workers are refused on every call. Enrollment needs a join token.
 - Targets are reached over SSH from workers. Use `tofu` (default) or `strict` host key

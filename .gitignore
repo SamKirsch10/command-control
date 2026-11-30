@@ -16,6 +16,7 @@
 cookies
 cookies.txt
 *.cookies
+ee/Dockerfile.dev
 
 # Editors / OS
 .idea/

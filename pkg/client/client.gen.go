@@ -15,6 +15,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ApplyItemAction.
+const (
+	Created   ApplyItemAction = "created"
+	Unchanged ApplyItemAction = "unchanged"
+	Updated   ApplyItemAction = "updated"
+)
+
+// Valid indicates whether the value is a known member of the ApplyItemAction enum.
+func (e ApplyItemAction) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Unchanged:
+		return true
+	case Updated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChainRuleSpecOn.
 const (
 	ChainRuleSpecOnAny       ChainRuleSpecOn = "any"
@@ -569,6 +590,47 @@ type AdhocRequest struct {
 	//
 	// Example: 5m
 	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// ApplyFile defines model for ApplyFile.
+type ApplyFile struct {
+	// Content YAML with one or more documents.
+	Content string `json:"content"`
+
+	// Path Shown in problems; any name works.
+	Path string `json:"path"`
+}
+
+// ApplyItem defines model for ApplyItem.
+type ApplyItem struct {
+	Action ApplyItemAction `json:"action"`
+
+	// After The resource as YAML after.
+	After *string `json:"after,omitempty"`
+
+	// Before The resource as YAML before; absent when created.
+	Before *string `json:"before,omitempty"`
+	Kind   string  `json:"kind"`
+	Name   string  `json:"name"`
+
+	// Secret A webhook's newly generated secret
+	Secret *string `json:"secret,omitempty"`
+}
+
+// ApplyItemAction defines model for ApplyItem.Action.
+type ApplyItemAction string
+
+// ApplyRequest defines model for ApplyRequest.
+type ApplyRequest struct {
+	DryRun *bool       `json:"dry_run,omitempty"`
+	Files  []ApplyFile `json:"files"`
+}
+
+// ApplyResult defines model for ApplyResult.
+type ApplyResult struct {
+	// Applied False for a dry run.
+	Applied bool        `json:"applied"`
+	Items   []ApplyItem `json:"items"`
 }
 
 // ChainRule defines model for ChainRule.
@@ -1818,6 +1880,9 @@ type UpdateProjectJSONRequestBody = UpdateProjectRequest
 // RunAdhocJSONRequestBody defines body for RunAdhoc for application/json ContentType.
 type RunAdhocJSONRequestBody = AdhocRequest
 
+// ApplyResourcesJSONRequestBody defines body for ApplyResources for application/json ContentType.
+type ApplyResourcesJSONRequestBody = ApplyRequest
+
 // CreateChainRuleJSONRequestBody defines body for CreateChainRule for application/json ContentType.
 type CreateChainRuleJSONRequestBody = CreateChainRuleRequest
 
@@ -2082,6 +2147,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
 	RunAdhoc(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyResourcesWithBody Create or update resources from YAML (CLI-3)
+	//
+	// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+	// It never deletes, and refuses resources defined in a repository. Everything is validated
+	// first (problems name the file and line) and written in one transaction. With dry_run nothing
+	// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+	ApplyResourcesWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyResources Create or update resources from YAML (CLI-3)
+	//
+	// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+	// It never deletes, and refuses resources defined in a repository. Everything is validated
+	// first (problems name the file and line) and written in one transaction. With dry_run nothing
+	// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+	ApplyResources(ctx context.Context, project ProjectName, body ApplyResourcesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListChainRules List chain rules
 	//
@@ -3025,6 +3114,50 @@ func (c *Client) RunAdhocWithBody(ctx context.Context, project ProjectName, cont
 // Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
 func (c *Client) RunAdhoc(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunAdhocRequest(c.Server, project, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyResourcesWithBody Create or update resources from YAML (CLI-3)
+//
+// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+// It never deletes, and refuses resources defined in a repository. Everything is validated
+// first (problems name the file and line) and written in one transaction. With dry_run nothing
+// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+func (c *Client) ApplyResourcesWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyResourcesRequestWithBody(c.Server, project, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyResources Create or update resources from YAML (CLI-3)
+//
+// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+// It never deletes, and refuses resources defined in a repository. Everything is validated
+// first (problems name the file and line) and written in one transaction. With dry_run nothing
+// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+func (c *Client) ApplyResources(ctx context.Context, project ProjectName, body ApplyResourcesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyResourcesRequest(c.Server, project, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5155,6 +5288,53 @@ func NewRunAdhocRequestWithBody(server string, project ProjectName, contentType 
 	}
 
 	operationPath := "/projects/" + pathParam0 + "/adhoc"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewApplyResourcesRequest calls the generic ApplyResources builder with application/json body
+func NewApplyResourcesRequest(server string, project ProjectName, body ApplyResourcesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyResourcesRequestWithBody(server, project, "application/json", bodyReader)
+}
+
+// NewApplyResourcesRequestWithBody constructs an http.Request for the ApplyResources method, with any body, and a specified content type
+func NewApplyResourcesRequestWithBody(server string, project ProjectName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/apply"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -8837,6 +9017,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /projects/{project}/adhoc (the `RunAdhoc` operationId).
 	RunAdhocWithResponse(ctx context.Context, project ProjectName, body RunAdhocJSONRequestBody, reqEditors ...RequestEditorFn) (*RunAdhocResponse, error)
 
+	// ApplyResourcesWithBodyWithResponse Create or update resources from YAML (CLI-3)
+	//
+	// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+	// It never deletes, and refuses resources defined in a repository. Everything is validated
+	// first (problems name the file and line) and written in one transaction. With dry_run nothing
+	// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+	ApplyResourcesWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyResourcesResponse, error)
+
+	// ApplyResourcesWithResponse Create or update resources from YAML (CLI-3)
+	//
+	// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+	// It never deletes, and refuses resources defined in a repository. Everything is validated
+	// first (problems name the file and line) and written in one transaction. With dry_run nothing
+	// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+	ApplyResourcesWithResponse(ctx context.Context, project ProjectName, body ApplyResourcesJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyResourcesResponse, error)
+
 	// ListChainRulesWithResponse List chain rules
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10192,6 +10396,54 @@ func (r RunAdhocResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RunAdhocResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApplyResourcesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApplyResult
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApplyResourcesResponse) GetJSON200() *ApplyResult {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ApplyResourcesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApplyResourcesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyResourcesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyResourcesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApplyResourcesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14014,6 +14266,42 @@ func (c *ClientWithResponses) RunAdhocWithResponse(ctx context.Context, project 
 	return ParseRunAdhocResponse(rsp)
 }
 
+// ApplyResourcesWithBodyWithResponse Create or update resources from YAML (CLI-3)
+//
+// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+// It never deletes, and refuses resources defined in a repository. Everything is validated
+// first (problems name the file and line) and written in one transaction. With dry_run nothing
+// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+func (c *ClientWithResponses) ApplyResourcesWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyResourcesResponse, error) {
+	rsp, err := c.ApplyResourcesWithBody(ctx, project, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyResourcesResponse(rsp)
+}
+
+// ApplyResourcesWithResponse Create or update resources from YAML (CLI-3)
+//
+// Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+// It never deletes, and refuses resources defined in a repository. Everything is validated
+// first (problems name the file and line) and written in one transaction. With dry_run nothing
+// is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/apply (the `ApplyResources` operationId).
+func (c *ClientWithResponses) ApplyResourcesWithResponse(ctx context.Context, project ProjectName, body ApplyResourcesJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyResourcesResponse, error) {
+	rsp, err := c.ApplyResources(ctx, project, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyResourcesResponse(rsp)
+}
+
 // ListChainRulesWithResponse List chain rules
 //
 // Returns a wrapper object for the known response body format(s).
@@ -15784,6 +16072,39 @@ func ParseRunAdhocResponse(rsp *http.Response) (*RunAdhocResponse, error) {
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyResourcesResponse parses an HTTP response from a ApplyResourcesWithResponse call
+func ParseApplyResourcesResponse(rsp *http.Response) (*ApplyResourcesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyResourcesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApplyResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

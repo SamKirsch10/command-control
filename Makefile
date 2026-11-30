@@ -38,6 +38,11 @@ ee: ## Build the default execution environment image (EE_IMAGE)
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
 
+ee-localdev:## Build the localdev execution environment image (EE_IMAGE)
+	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile.dev .
+
 test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE image, with a container runtime)
 	@bin="$${COMMAND_CONTROL_TEST_ANSIBLE:-$$(command -v ansible-playbook)}"; \
 	if [ -z "$$bin" ]; then echo "install ansible-core or set COMMAND_CONTROL_TEST_ANSIBLE to ansible-playbook's path"; exit 1; fi; \

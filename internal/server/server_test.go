@@ -82,6 +82,20 @@ func TestServerEndpoints(t *testing.T) {
 	if code, _ := get(t, base+"/nope"); code != 404 {
 		t.Errorf("/nope = %d", code)
 	}
+	// The API reference is public; only its styles may be inline.
+	if code, body := get(t, base+"/api/docs"); code != 200 || !strings.Contains(body, "/static/vendor/scalar/standalone.js") {
+		t.Errorf("/api/docs = %d %s", code, body)
+	}
+	if resp, err := testClient.Get(base + "/api/docs"); err == nil {
+		resp.Body.Close()
+		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "style-src 'self' 'unsafe-inline'") || strings.Contains(csp, "script-src 'self' 'unsafe") ||
+			!strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "connect-src 'self'") {
+			t.Errorf("/api/docs CSP = %q", csp)
+		}
+	}
+	if code, _ := get(t, base+"/static/apidocs.js"); code != 200 {
+		t.Errorf("/static/apidocs.js = %d", code)
+	}
 	// Job webhooks need no user; the secret authenticates them.
 	resp, err := testClient.Post(base+"/api/v1/hooks/nope", "application/json", strings.NewReader(`{}`))
 	if err != nil {

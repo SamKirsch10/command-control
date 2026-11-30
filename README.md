@@ -3,10 +3,11 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–8 are done: users, RBAC, encrypted credentials,
+> **Status:** early development. Milestones 1–9 are done: users, RBAC, encrypted credentials,
 > inventories (static and Ansible), **jobs over SSH and Ansible** with live output, remote
-> workers, jobs and inventories from Git, and **triggers**: cron schedules, webhooks and job
-> chaining. Next is the CLI client. See [`sdd/roadmap.md`](sdd/roadmap.md).
+> workers, jobs and inventories from Git, **triggers** (cron schedules, webhooks, job
+> chaining), and a **client CLI** with `apply`. Next: OIDC, groups and the audit log. See
+> [`sdd/roadmap.md`](sdd/roadmap.md).
 
 User documentation lives in [`docs/`](docs/README.md), and the design spec in [`sdd/`](sdd/main.md).
 
@@ -21,15 +22,18 @@ With no configuration, `standalone` stores everything under `./data` (SQLite). O
 creates an `admin` user and logs its generated password once, and generates `./data/master.key`,
 which encrypts credentials: **back it up**. Sign in at http://localhost:8080.
 
-The REST API lives under `/api/v1` (spec: [`api/openapi.yaml`](api/openapi.yaml), also served at
-`/api/v1/openapi.yaml`). Create a token, then use it:
+The same binary is a client for the server's API:
 
 ```sh
-curl -c cookies -d 'username=admin&password=...' localhost:8080/login        # sign in
-curl -b cookies -H 'Content-Type: application/json' -d '{"name":"cli"}' \
-  localhost:8080/api/v1/me/tokens                                           # returns "secret"
-curl -H "Authorization: Bearer cmdctl_..." localhost:8080/api/v1/projects
+./bin/command-control login http://localhost:8080        # asks for username and password
+./bin/command-control project use web
+./bin/command-control job run restart-service --opt service=nginx --follow
+./bin/command-control run -i production --filter 'tags:web' -- uptime
+./bin/command-control apply -f .command-control/ --dry-run --diff
 ```
+
+The REST API lives under `/api/v1`; browse it interactively at `/api/docs` (spec:
+[`api/openapi.yaml`](api/openapi.yaml)). Tools use API tokens: `Authorization: Bearer cmdctl_...`.
 
 Headless setup: set `COMMAND_CONTROL_AUTH_BOOTSTRAP_ADMIN_PASSWORD(_FILE)`, or create users offline
 with `command-control admin user create <name> --admin`.
@@ -46,6 +50,7 @@ with `command-control admin user create <name> --admin`.
 | `command-control admin secrets generate-key\|rewrap` | Create a master key; re-encrypt after rotating it |
 | `command-control worker token create\|list\|revoke` | Join tokens for enrolling remote workers (direct DB access) |
 | `command-control config show [worker]` | Print effective config and where each value came from |
+| `command-control login\|job\|exec\|run\|apply\|…` | Client commands for a server's API (see [the CLI reference](docs/reference/cli.md)) |
 | `command-control version` | Print build information |
 
 ## Remote workers

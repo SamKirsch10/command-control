@@ -3,3 +3,10 @@ Copyright 2026 Sam Kirsch
 
 This product includes software developed by Sam Kirsch
 (https://github.com/SamKirsch10/command-control).
+
+The web UI embeds third-party browser assets, listed with their versions,
+licenses and sources in internal/ui/static/vendor/ASSETS.json; their license
+texts are next to them in internal/ui/static/vendor/:
+  - htmx (0BSD)
+  - CodeMirror 5 (MIT), Copyright (C) 2017 by Marijn Haverbeke and others
+  - Scalar API Reference (MIT), Copyright (c) 2023-present Scalar

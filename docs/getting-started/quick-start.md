@@ -92,6 +92,18 @@ spec:
       command: sudo systemctl restart ${option.service}
 ```
 
+## 7. From the command line
+
+The same binary is a client for the server:
+
+```sh
+./bin/command-control login http://localhost:8080 -p web
+./bin/command-control job run restart-service --opt service=nginx --follow
+./bin/command-control job get restart-service -o yaml
+```
+
+See the [command line reference](../reference/cli.md).
+
 ## Next steps
 
 - Run it on a timer, from a webhook or after another job: [Schedules](../guides/schedules.md),

@@ -98,7 +98,7 @@ type document[T any] struct {
 	APIVersion string        `yaml:"apiVersion"`
 	Kind       string        `yaml:"kind"`
 	Metadata   jobs.Metadata `yaml:"metadata"`
-	Spec       T             `yaml:"spec"`
+	Spec       T             `yaml:"spec,omitempty"`
 }
 
 // ParseFile parses every document in a file.
@@ -255,4 +255,17 @@ func lineOf(err error, offset int) (int, string) {
 	// The line is reported separately.
 	msg = regexp.MustCompile(`^line \d+: `).ReplaceAllString(msg, "")
 	return first, msg
+}
+
+// Marshal renders a resource document as YAML, the way apply and the job
+// editor show it.
+func Marshal(kind string, meta jobs.Metadata, spec any) ([]byte, error) {
+	doc := document[any]{APIVersion: jobs.APIVersion, Kind: kind, Metadata: meta, Spec: spec}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), enc.Close()
 }

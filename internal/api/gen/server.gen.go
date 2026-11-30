@@ -17,6 +17,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ApplyItemAction.
+const (
+	Created   ApplyItemAction = "created"
+	Unchanged ApplyItemAction = "unchanged"
+	Updated   ApplyItemAction = "updated"
+)
+
+// Valid indicates whether the value is a known member of the ApplyItemAction enum.
+func (e ApplyItemAction) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Unchanged:
+		return true
+	case Updated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChainRuleSpecOn.
 const (
 	ChainRuleSpecOnAny       ChainRuleSpecOn = "any"
@@ -571,6 +592,47 @@ type AdhocRequest struct {
 	//
 	// Example: 5m
 	Timeout *Duration `json:"timeout,omitempty"`
+}
+
+// ApplyFile defines model for ApplyFile.
+type ApplyFile struct {
+	// Content YAML with one or more documents.
+	Content string `json:"content"`
+
+	// Path Shown in problems; any name works.
+	Path string `json:"path"`
+}
+
+// ApplyItem defines model for ApplyItem.
+type ApplyItem struct {
+	Action ApplyItemAction `json:"action"`
+
+	// After The resource as YAML after.
+	After *string `json:"after,omitempty"`
+
+	// Before The resource as YAML before; absent when created.
+	Before *string `json:"before,omitempty"`
+	Kind   string  `json:"kind"`
+	Name   string  `json:"name"`
+
+	// Secret A webhook's newly generated secret
+	Secret *string `json:"secret,omitempty"`
+}
+
+// ApplyItemAction defines model for ApplyItem.Action.
+type ApplyItemAction string
+
+// ApplyRequest defines model for ApplyRequest.
+type ApplyRequest struct {
+	DryRun *bool       `json:"dry_run,omitempty"`
+	Files  []ApplyFile `json:"files"`
+}
+
+// ApplyResult defines model for ApplyResult.
+type ApplyResult struct {
+	// Applied False for a dry run.
+	Applied bool        `json:"applied"`
+	Items   []ApplyItem `json:"items"`
 }
 
 // ChainRule defines model for ChainRule.
@@ -1820,6 +1882,9 @@ type UpdateProjectJSONRequestBody = UpdateProjectRequest
 // RunAdhocJSONRequestBody defines body for RunAdhoc for application/json ContentType.
 type RunAdhocJSONRequestBody = AdhocRequest
 
+// ApplyResourcesJSONRequestBody defines body for ApplyResources for application/json ContentType.
+type ApplyResourcesJSONRequestBody = ApplyRequest
+
 // CreateChainRuleJSONRequestBody defines body for CreateChainRule for application/json ContentType.
 type CreateChainRuleJSONRequestBody = CreateChainRuleRequest
 
@@ -1930,6 +1995,9 @@ type ServerInterface interface {
 	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
 	// (POST /projects/{project}/adhoc)
 	RunAdhoc(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// ApplyResources Create or update resources from YAML (CLI-3)
+	// (POST /projects/{project}/apply)
+	ApplyResources(w http.ResponseWriter, r *http.Request, project ProjectName)
 	// ListChainRules List chain rules
 	// (GET /projects/{project}/chain-rules)
 	ListChainRules(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -2437,6 +2505,32 @@ func (siw *ServerInterfaceWrapper) RunAdhoc(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunAdhoc(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyResources operation middleware
+func (siw *ServerInterfaceWrapper) ApplyResources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyResources(w, r, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5218,6 +5312,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.GetChainRule)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.UpdateChainRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}/detach", wrapper.DetachChainRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/apply", wrapper.ApplyResources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/run", wrapper.RunJob)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/adhoc", wrapper.RunAdhoc)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions", wrapper.ListExecutions)
@@ -5718,6 +5813,46 @@ type RunAdhocdefaultJSONResponse struct {
 }
 
 func (response RunAdhocdefaultJSONResponse) VisitRunAdhocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyResourcesRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *ApplyResourcesJSONRequestBody
+}
+
+type ApplyResourcesResponseObject interface {
+	VisitApplyResourcesResponse(w http.ResponseWriter) error
+}
+
+type ApplyResources200JSONResponse ApplyResult
+
+func (response ApplyResources200JSONResponse) VisitApplyResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyResourcesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ApplyResourcesdefaultJSONResponse) VisitApplyResourcesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8775,6 +8910,9 @@ type StrictServerInterface interface {
 	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
 	// (POST /projects/{project}/adhoc)
 	RunAdhoc(ctx context.Context, request RunAdhocRequestObject) (RunAdhocResponseObject, error)
+	// ApplyResources Create or update resources from YAML (CLI-3)
+	// (POST /projects/{project}/apply)
+	ApplyResources(ctx context.Context, request ApplyResourcesRequestObject) (ApplyResourcesResponseObject, error)
 	// ListChainRules List chain rules
 	// (GET /projects/{project}/chain-rules)
 	ListChainRules(ctx context.Context, request ListChainRulesRequestObject) (ListChainRulesResponseObject, error)
@@ -9402,6 +9540,39 @@ func (sh *strictHandler) RunAdhoc(w http.ResponseWriter, r *http.Request, projec
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RunAdhocResponseObject); ok {
 		if err := validResponse.VisitRunAdhocResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyResources operation middleware
+func (sh *strictHandler) ApplyResources(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ApplyResourcesRequestObject
+
+	request.Project = project
+
+	var body ApplyResourcesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApplyResources(ctx, request.(ApplyResourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyResources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyResourcesResponseObject); ok {
+		if err := validResponse.VisitApplyResourcesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

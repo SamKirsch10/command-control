@@ -86,6 +86,7 @@ func (u *UI) Handler() http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	}))
+	mux.HandleFunc("GET /api/docs", u.apiDocs)
 	mux.HandleFunc("GET /login", u.loginPage)
 	mux.HandleFunc("POST /login", u.login)
 	mux.HandleFunc("POST /logout", u.logout)

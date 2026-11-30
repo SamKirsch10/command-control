@@ -163,6 +163,10 @@ func kindNoun(kind string) string {
 		return "schedule"
 	case resources.KindWebhook:
 		return "webhook"
+	case resources.KindJob:
+		return "job"
+	case resources.KindInventory:
+		return "inventory"
 	}
 	return kind
 }

@@ -43,7 +43,7 @@ another job, and follow every run live, node by node.
 ## Reference
 
 - [Configuration](reference/configuration.md)
-- [Command line](reference/cli.md)
+- [Command line](reference/cli.md): the client CLI, run modes and admin commands.
 - [REST API](reference/api.md)
 - [Resource YAML](reference/resources.md): `Job`, `Inventory`, `Schedule`, `Webhook`, `ChainRule`.
 - [Templating](reference/templating.md): `${option.x}` and friends.
@@ -51,5 +51,5 @@ another job, and follow every run live, node by node.
 ## Status
 
 command-control is in early development. Everything described here works today; features
-that are planned but not built yet are called out where they matter, such as the client
-CLI, single sign-on (OIDC), groups and the audit log. See the [roadmap](../sdd/roadmap.md).
+that are planned but not built yet are called out where they matter, such as single sign-on
+(OIDC), groups and the audit log. See the [roadmap](../sdd/roadmap.md).

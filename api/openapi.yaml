@@ -1207,6 +1207,31 @@ paths:
               schema: { $ref: "#/components/schemas/ChainRule" }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/apply:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    post:
+      operationId: applyResources
+      tags: [projects]
+      summary: Create or update resources from YAML (CLI-3)
+      description: |
+        Applies Job, Inventory, Schedule, Webhook and ChainRule documents (D-045) as local resources.
+        It never deletes, and refuses resources defined in a repository. Everything is validated
+        first (problems name the file and line) and written in one transaction. With dry_run nothing
+        is written. Needs job:edit for jobs and triggers, inventory:edit for inventories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplyRequest" }
+      responses:
+        "200":
+          description: What was done, or would be done with dry_run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApplyResult" }
+        default: { $ref: "#/components/responses/Error" }
+
   /projects/{project}/jobs/{job}/run:
     parameters:
       - $ref: "#/components/parameters/ProjectName"
@@ -2387,6 +2412,38 @@ components:
       required: [spec]
       properties:
         spec: { $ref: "#/components/schemas/ChainRuleSpec" }
+
+    ApplyRequest:
+      type: object
+      required: [files]
+      properties:
+        files: { type: array, items: { $ref: "#/components/schemas/ApplyFile" } }
+        dry_run: { type: boolean, default: false }
+
+    ApplyFile:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, description: Shown in problems; any name works. }
+        content: { type: string, description: YAML with one or more documents. }
+
+    ApplyResult:
+      type: object
+      required: [items, applied]
+      properties:
+        applied: { type: boolean, description: False for a dry run. }
+        items: { type: array, items: { $ref: "#/components/schemas/ApplyItem" } }
+
+    ApplyItem:
+      type: object
+      required: [kind, name, action]
+      properties:
+        kind: { type: string }
+        name: { type: string }
+        action: { type: string, enum: [created, updated, unchanged] }
+        before: { type: string, description: The resource as YAML before; absent when created. }
+        after: { type: string, description: The resource as YAML after. }
+        secret: { type: string, description: A webhook's newly generated secret, shown once. }
 
     Worker:
       type: object
