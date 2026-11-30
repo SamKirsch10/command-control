@@ -22,6 +22,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
 	"github.com/samkirsch10/command-control/internal/worker"
+	"github.com/samkirsch10/command-control/internal/workerapi"
 )
 
 func init() { auth.UseFastHashingForTests() }
@@ -59,7 +60,7 @@ func newEnv(t *testing.T) *env {
 	hub := logstore.NewHub()
 	eng := engine.New(st, ring, logs, hub, nil, nil)
 	svc.UseExecution(eng, logs, hub)
-	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway("test"))
+	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -149,7 +149,7 @@ func VerifyCanary(ctx context.Context, st store.SettingQueries, k *Keyring) erro
 }
 
 // Settings sealed with the master key. RewrapAll re-seals them.
-var sealedSettings = []string{CanarySetting, "auth.session_key"}
+var sealedSettings = []string{CanarySetting, "auth.session_key", "worker_ca.key"}
 
 // SettingAAD is the associated data for a sealed setting.
 func SettingAAD(key string) string { return "setting:" + key }

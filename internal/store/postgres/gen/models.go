@@ -54,6 +54,8 @@ type Execution struct {
 	QueuedAt        time.Time
 	StartedAt       sql.NullTime
 	FinishedAt      sql.NullTime
+	DispatchedAt    sql.NullTime
+	AvoidWorker     string
 }
 
 type ExecutionNode struct {
@@ -164,4 +166,34 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	LastLoginAt  sql.NullTime
+}
+
+type Worker struct {
+	ID            string
+	Name          string
+	Labels        json.RawMessage
+	PinnedLabels  json.RawMessage
+	Capabilities  json.RawMessage
+	Capacity      int32
+	Version       string
+	CertSerial    string
+	CertExpiresAt sql.NullTime
+	JoinTokenID   sql.NullString
+	CreatedAt     time.Time
+	LastSeenAt    sql.NullTime
+	RevokedAt     sql.NullTime
+}
+
+type WorkerJoinToken struct {
+	ID            string
+	Description   string
+	SecretHash    string
+	Labels        json.RawMessage
+	MaxUses       int32
+	Uses          int32
+	ExpiresAt     time.Time
+	CreatedBy     sql.NullString
+	CreatedByName string
+	CreatedAt     time.Time
+	RevokedAt     sql.NullTime
 }

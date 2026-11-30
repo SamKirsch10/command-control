@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -64,7 +65,68 @@ type Spec struct {
 	// Become and BecomeUser are defaults for every step (D-048).
 	Become     bool   `json:"become,omitempty" yaml:"become,omitempty"`
 	BecomeUser string `json:"become_user,omitempty" yaml:"become_user,omitempty"`
-	Steps      []Step `json:"steps" yaml:"steps"`
+	// WorkerSelector labels must all be on the worker that runs the job.
+	WorkerSelector map[string]string `json:"worker_selector,omitempty" yaml:"worker_selector,omitempty"`
+	// Idempotent acknowledges that re-running the job is safe; RetryLost
+	// requires it (D-037, RTY-2).
+	Idempotent bool       `json:"idempotent,omitempty" yaml:"idempotent,omitempty"`
+	RetryLost  *RetryLost `json:"retry_lost,omitempty" yaml:"retry_lost,omitempty"`
+	Steps      []Step     `json:"steps" yaml:"steps"`
+}
+
+// RetryLost re-queues an execution whose worker was lost mid-run (D-037).
+type RetryLost struct {
+	Attempts int `json:"attempts" yaml:"attempts"`
+}
+
+// Worker capabilities (sdd/execution.md#dispatch).
+const (
+	CapabilitySSH              = "ssh"
+	CapabilityAnsibleHost      = "ansible-host"
+	CapabilityAnsibleContainer = "ansible-container"
+)
+
+// Requirements lists what a worker must support to run the spec: each
+// entry is a set of alternatives, one of which the worker must have.
+func (s Spec) Requirements() [][]string {
+	var out [][]string
+	add := func(alts ...string) {
+		for _, r := range out {
+			if slices.Equal(r, alts) {
+				return
+			}
+		}
+		out = append(out, alts)
+	}
+	for _, st := range s.Steps {
+		switch {
+		case st.Ansible == nil:
+			add(CapabilitySSH)
+		case st.Ansible.Runtime == RuntimeHost:
+			add(CapabilityAnsibleHost)
+		case st.Ansible.Runtime == RuntimeContainer:
+			add(CapabilityAnsibleContainer)
+		default:
+			add(CapabilityAnsibleHost, CapabilityAnsibleContainer)
+		}
+	}
+	return out
+}
+
+var (
+	labelKeyRe   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._/-]{0,62})$`)
+	labelValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,63}$`)
+)
+
+// ValidLabel checks a worker label or selector entry.
+func ValidLabel(k, v string) error {
+	if !labelKeyRe.MatchString(k) {
+		return fmt.Errorf("label %q: keys are up to 63 letters, digits and . _ / -, starting with a letter or digit", k)
+	}
+	if !labelValueRe.MatchString(v) {
+		return fmt.Errorf("label %s=%q: values are up to 63 letters, digits and . _ : / -", k, v)
+	}
+	return nil
 }
 
 // Option is a typed job input.
@@ -386,6 +448,19 @@ func Validate(sp Spec) []Problem {
 	checkTimeout(&p, "spec.timeout", sp.Timeout)
 	if sp.BecomeUser != "" && !userRe.MatchString(sp.BecomeUser) {
 		p.add("spec.become_user", "is not a valid user name")
+	}
+	for _, k := range slices.Sorted(maps.Keys(sp.WorkerSelector)) {
+		if err := ValidLabel(k, sp.WorkerSelector[k]); err != nil {
+			p.add("spec.worker_selector", "%v", err)
+		}
+	}
+	if r := sp.RetryLost; r != nil {
+		switch {
+		case !sp.Idempotent:
+			p.add("spec.retry_lost", "requires idempotent: true, to acknowledge that running the job twice is safe")
+		case r.Attempts < 1 || r.Attempts > 5:
+			p.add("spec.retry_lost.attempts", "must be between 1 and 5")
+		}
 	}
 
 	if len(sp.Steps) == 0 {

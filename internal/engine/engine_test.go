@@ -17,6 +17,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/store/sqlite"
 	"github.com/samkirsch10/command-control/internal/worker"
+	"github.com/samkirsch10/command-control/internal/workerapi"
 )
 
 type env struct {
@@ -73,7 +74,7 @@ func newEnv(t *testing.T, capacity int) *env {
 		}
 	}
 
-	w, err := worker.New(config.Worker{Name: "test-worker", Capacity: capacity}, slog.New(slog.DiscardHandler), e.eng.Gateway("test-worker"))
+	w, err := worker.New(config.Worker{Name: "test-worker", Capacity: capacity}, slog.New(slog.DiscardHandler), e.eng.Gateway(workerapi.WorkerInfo{Name: "test-worker", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,8 +271,8 @@ func TestRecoverMarksLost(t *testing.T) {
 	e.wait(ex.ID)
 	// Simulate an execution left running by a crashed worker.
 	orphan, _ := e.st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, Spec: json.RawMessage(`{}`), Trigger: "manual"})
-	e.st.MarkExecutionDispatched(ctx, orphan.ID, "crashed-worker")
-	e.st.MarkExecutionRunning(ctx, orphan.ID, store.Now())
+	e.st.MarkExecutionDispatched(ctx, orphan.ID, "crashed-worker", store.Now())
+	e.st.MarkExecutionRunning(ctx, orphan.ID, "crashed-worker", store.Now())
 	if err := e.eng.Recover(ctx, "crashed-worker"); err != nil {
 		t.Fatal(err)
 	}

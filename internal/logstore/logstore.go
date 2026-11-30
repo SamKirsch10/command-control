@@ -38,6 +38,9 @@ type Chunk struct {
 	Data   string    `json:"data"`
 }
 
+// ErrFinalized is returned when appending to output that was finalized.
+var ErrFinalized = errors.New("output is finalized")
+
 // Store persists execution output.
 type Store interface {
 	Append(ctx context.Context, executionID string, chunks []Chunk) error
@@ -92,7 +95,7 @@ func (s *FS) Append(_ context.Context, id string, chunks []Chunk) error {
 	a := s.open[id]
 	if a == nil {
 		if _, err := os.Stat(gz); err == nil {
-			return fmt.Errorf("output of %s is finalized", id)
+			return fmt.Errorf("output of %s: %w", id, ErrFinalized)
 		}
 		last, err := lastSeq(plain)
 		if err != nil {

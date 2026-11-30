@@ -1,0 +1,170 @@
+// The worker protocol (sdd/execution.md#worker-protocol-grpc-d-013).
+//
+// Workers always dial the server. Enroll runs over TLS, with the worker
+// verifying the server against the CA fingerprint in its join token; every
+// other call uses mTLS with the certificate Enroll issued (D-040).
+syntax = "proto3";
+
+package commandcontrol.worker.v1;
+
+option go_package = "github.com/samkirsch10/command-control/internal/workerproto/workerv1;workerv1";
+
+service WorkerService {
+  // Enroll exchanges a join token and a certificate signing request for a
+  // client certificate. The private key never leaves the worker.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  // RenewCertificate issues a fresh certificate for the calling worker.
+  rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
+  // Register announces the worker's labels, capabilities and capacity, and
+  // what it is still running (anything else assigned to it is lost).
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  // Session carries heartbeats and work requests from the worker, and
+  // leases and cancel signals from the server. It lasts as long as the
+  // connection.
+  rpc Session(stream SessionRequest) returns (stream SessionResponse);
+  // Report delivers one progress event of a leased execution. Events are
+  // sent in order and at least once; the server de-duplicates.
+  rpc Report(ReportRequest) returns (ReportResponse);
+}
+
+message EnrollRequest {
+  string join_token = 1;
+  // DER-encoded PKCS #10 certificate request.
+  bytes csr_der = 2;
+  // Worker name (unique); defaults to the hostname on the worker side.
+  string name = 3;
+}
+
+message EnrollResponse {
+  string worker_id = 1;
+  bytes certificate_pem = 2;
+  bytes ca_pem = 3;
+}
+
+message RenewCertificateRequest {
+  bytes csr_der = 1;
+}
+
+message RenewCertificateResponse {
+  bytes certificate_pem = 1;
+}
+
+message RegisterRequest {
+  map<string, string> labels = 1;
+  // ssh, ansible-host, ansible-container.
+  repeated string capabilities = 2;
+  int32 capacity = 3;
+  string version = 4;
+  // Executions the worker is still running (after a reconnect).
+  repeated string running = 5;
+}
+
+message RegisterResponse {
+  string worker_id = 1;
+  string name = 2;
+  // Effective labels: the worker's own, overridden by labels pinned in its
+  // join token.
+  map<string, string> labels = 3;
+  int64 heartbeat_interval_seconds = 4;
+}
+
+message SessionRequest {
+  oneof msg {
+    Heartbeat heartbeat = 1;
+    WorkRequest work_request = 2;
+  }
+}
+
+message Heartbeat {
+  repeated string running = 1;
+}
+
+// WorkRequest asks for one execution; the server answers with a Lease
+// carrying the same request_id when one is available.
+message WorkRequest {
+  string request_id = 1;
+}
+
+message SessionResponse {
+  oneof msg {
+    Lease lease = 1;
+    Cancel cancel = 2;
+  }
+}
+
+message Lease {
+  string request_id = 1;
+  string execution_id = 2;
+  // The execution plan (internal/workerapi.Plan) as JSON. It contains
+  // decrypted secrets; the worker keeps it in memory only.
+  bytes plan_json = 3;
+}
+
+message Cancel {
+  string execution_id = 1;
+}
+
+message ReportRequest {
+  string execution_id = 1;
+  oneof event {
+    Started started = 2;
+    NodeStatus node_status = 3;
+    StepResult step_result = 4;
+    Output output = 5;
+    HostKey host_key = 6;
+    Finished finished = 7;
+  }
+}
+
+message ReportResponse {}
+
+// Started confirms the lease; the server answers FAILED_PRECONDITION if the
+// execution is no longer leased to this worker, and the worker must not run it.
+message Started {
+  int64 at_unix_nano = 1;
+}
+
+message NodeStatus {
+  string node = 1;
+  string status = 2;
+  string error = 3;
+}
+
+message StepResult {
+  int32 step_index = 1;
+  string step_id = 2;
+  string node = 3;
+  string status = 4;
+  optional int32 exit_code = 5;
+  int32 attempts = 6;
+  map<string, string> outputs = 7;
+  string error = 8;
+  int64 started_at_unix_nano = 9;
+  int64 finished_at_unix_nano = 10;
+}
+
+message Output {
+  repeated Chunk chunks = 1;
+}
+
+message Chunk {
+  int64 seq = 1;
+  int64 at_unix_nano = 2;
+  // Step index, -1 for execution-level messages.
+  int32 step = 3;
+  string node = 4;
+  // stdout, stderr or system.
+  string stream = 5;
+  string data = 6;
+}
+
+message HostKey {
+  string host = 1;
+  int32 port = 2;
+  string public_key = 3;
+}
+
+message Finished {
+  string status = 1;
+  string error = 2;
+}

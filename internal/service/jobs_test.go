@@ -224,7 +224,7 @@ func TestRetryAdhoc(t *testing.T) {
 	wantKind(t, err, KindConflict) // still queued
 
 	// Simulate a finished run where web-02 failed.
-	f.store.MarkExecutionDispatched(ctx, ex.ID, "w")
+	f.store.MarkExecutionDispatched(ctx, ex.ID, "w", store.Now())
 	for i, n := range []string{"web-01", "web-02"} {
 		f.store.CreateExecutionNode(ctx, store.ExecutionNode{ExecutionID: ex.ID, Name: n, Position: i, Hostname: "h", Status: store.ResultPending})
 	}
@@ -252,7 +252,7 @@ func TestRetryAdhoc(t *testing.T) {
 	}
 
 	// Nothing failed: nothing to retry.
-	f.store.MarkExecutionDispatched(ctx, all.ID, "w")
+	f.store.MarkExecutionDispatched(ctx, all.ID, "w", store.Now())
 	f.store.FinishExecution(ctx, all.ID, store.ExecSucceeded, "", store.Now())
 	_, err = f.svc.RetryAdhoc(editor, "web", all.ID, true)
 	wantKind(t, err, KindConflict)

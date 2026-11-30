@@ -86,9 +86,12 @@ type Execution struct {
 	CancelRequested bool
 	Error           string
 	RetryOf         *string
-	QueuedAt        time.Time
-	StartedAt       *time.Time
-	FinishedAt      *time.Time
+	// AvoidWorker is a worker to prefer not to run on (a lost run's retry).
+	AvoidWorker  string
+	QueuedAt     time.Time
+	DispatchedAt *time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
 }
 
 // NewExecution holds the fields for queuing an execution. The caller picks
@@ -107,6 +110,7 @@ type NewExecution struct {
 	TriggeredBy     *string
 	TriggeredByName string
 	RetryOf         *string
+	AvoidWorker     string
 }
 
 // ExecutionFilter selects executions, newest first.
@@ -192,13 +196,22 @@ type ExecutionQueries interface {
 	ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execution, error)
 	ListQueuedExecutions(ctx context.Context, limit int) ([]Execution, error)
 	CountJobExecutions(ctx context.Context, jobID string) (JobExecutionCounts, error)
-	MarkExecutionDispatched(ctx context.Context, id, worker string) (bool, error)
-	MarkExecutionRunning(ctx context.Context, id string, at time.Time) (bool, error)
+	MarkExecutionDispatched(ctx context.Context, id, worker string, at time.Time) (bool, error)
+	// RequeueExecution puts a dispatched execution back in the queue (its
+	// lease expired or the worker turned it down).
+	RequeueExecution(ctx context.Context, id, worker string) (bool, error)
+	// ListStaleDispatchedExecutions lists executions dispatched before
+	// before that their worker never started.
+	ListStaleDispatchedExecutions(ctx context.Context, before time.Time) ([]Execution, error)
+	// MarkExecutionRunning succeeds only for the worker it was dispatched to.
+	MarkExecutionRunning(ctx context.Context, id, worker string, at time.Time) (bool, error)
 	// FinishExecution sets a terminal status and discards sealed secret options.
 	FinishExecution(ctx context.Context, id, status, errMsg string, at time.Time) (bool, error)
 	RequestExecutionCancel(ctx context.Context, id string) (bool, error)
 	ListActiveExecutionsForWorker(ctx context.Context, worker string) ([]Execution, error)
 
+	// DeleteExecutionNodes removes resolved targets, before re-dispatching.
+	DeleteExecutionNodes(ctx context.Context, executionID string) error
 	CreateExecutionNode(ctx context.Context, n ExecutionNode) error
 	// UpdateExecutionNode saves Status, Error, StartedAt (if not yet set) and FinishedAt.
 	UpdateExecutionNode(ctx context.Context, n ExecutionNode) error

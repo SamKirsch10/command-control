@@ -33,11 +33,12 @@ func (q *Queries) CountJobExecutions(ctx context.Context, jobID sql.NullString) 
 
 const createExecution = `-- name: CreateExecution :one
 INSERT INTO executions (id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options,
-                        trigger, triggered_by, triggered_by_name, status, retry_of, queued_at)
+                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, queued_at)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9, $10,
-        $11, $12, 'queued', $13, $14)
-RETURNING id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at
+        $11, $12, 'queued', $13, $14,
+        $15)
+RETURNING id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker
 `
 
 type CreateExecutionParams struct {
@@ -54,6 +55,7 @@ type CreateExecutionParams struct {
 	TriggeredBy     sql.NullString
 	TriggeredByName string
 	RetryOf         sql.NullString
+	AvoidWorker     string
 	QueuedAt        time.Time
 }
 
@@ -72,6 +74,7 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 		arg.TriggeredBy,
 		arg.TriggeredByName,
 		arg.RetryOf,
+		arg.AvoidWorker,
 		arg.QueuedAt,
 	)
 	var i Execution
@@ -96,6 +99,8 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 		&i.QueuedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.DispatchedAt,
+		&i.AvoidWorker,
 	)
 	return i, err
 }
@@ -121,6 +126,15 @@ func (q *Queries) CreateExecutionNode(ctx context.Context, arg CreateExecutionNo
 		arg.Hostname,
 		arg.Status,
 	)
+	return err
+}
+
+const deleteExecutionNodes = `-- name: DeleteExecutionNodes :exec
+DELETE FROM execution_nodes WHERE execution_id = $1
+`
+
+func (q *Queries) DeleteExecutionNodes(ctx context.Context, executionID string) error {
+	_, err := q.db.ExecContext(ctx, deleteExecutionNodes, executionID)
 	return err
 }
 
@@ -151,7 +165,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at FROM executions WHERE id = $1
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id string) (Execution, error) {
@@ -178,12 +192,14 @@ func (q *Queries) GetExecution(ctx context.Context, id string) (Execution, error
 		&i.QueuedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.DispatchedAt,
+		&i.AvoidWorker,
 	)
 	return i, err
 }
 
 const listActiveExecutionsForWorker = `-- name: ListActiveExecutionsForWorker :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at FROM executions WHERE worker = $1 AND status IN ('dispatched', 'running') ORDER BY id
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker FROM executions WHERE worker = $1 AND status IN ('dispatched', 'running') ORDER BY id
 `
 
 func (q *Queries) ListActiveExecutionsForWorker(ctx context.Context, worker string) ([]Execution, error) {
@@ -216,6 +232,8 @@ func (q *Queries) ListActiveExecutionsForWorker(ctx context.Context, worker stri
 			&i.QueuedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +285,7 @@ func (q *Queries) ListExecutionNodes(ctx context.Context, executionID string) ([
 }
 
 const listExecutions = `-- name: ListExecutions :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at FROM executions
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker FROM executions
 WHERE project_id = $1
   AND (CAST($2 AS TEXT) IS NULL OR job_id = $2)
   AND (CAST($3 AS TEXT) IS NULL OR status = $3)
@@ -320,6 +338,8 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 			&i.QueuedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
 		); err != nil {
 			return nil, err
 		}
@@ -335,7 +355,7 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 }
 
 const listQueuedExecutions = `-- name: ListQueuedExecutions :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at FROM executions WHERE status = 'queued' ORDER BY id LIMIT $1
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker FROM executions WHERE status = 'queued' ORDER BY id LIMIT $1
 `
 
 func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Execution, error) {
@@ -368,6 +388,58 @@ func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Ex
 			&i.QueuedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStaleDispatchedExecutions = `-- name: ListStaleDispatchedExecutions :many
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker FROM executions WHERE status = 'dispatched' AND dispatched_at < $1 ORDER BY id
+`
+
+func (q *Queries) ListStaleDispatchedExecutions(ctx context.Context, before sql.NullTime) ([]Execution, error) {
+	rows, err := q.db.QueryContext(ctx, listStaleDispatchedExecutions, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Execution
+	for rows.Next() {
+		var i Execution
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.JobID,
+			&i.Kind,
+			&i.JobName,
+			&i.JobVersion,
+			&i.Spec,
+			&i.Options,
+			&i.SecretOptions,
+			&i.Trigger,
+			&i.TriggeredBy,
+			&i.TriggeredByName,
+			&i.Status,
+			&i.Worker,
+			&i.CancelRequested,
+			&i.Error,
+			&i.RetryOf,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
 		); err != nil {
 			return nil, err
 		}
@@ -422,17 +494,18 @@ func (q *Queries) ListStepResults(ctx context.Context, executionID string) ([]St
 }
 
 const markExecutionDispatched = `-- name: MarkExecutionDispatched :execrows
-UPDATE executions SET status = 'dispatched', worker = $1
-WHERE id = $2 AND status = 'queued'
+UPDATE executions SET status = 'dispatched', worker = $1, dispatched_at = $2
+WHERE id = $3 AND status = 'queued'
 `
 
 type MarkExecutionDispatchedParams struct {
-	Worker string
-	ID     string
+	Worker       string
+	DispatchedAt sql.NullTime
+	ID           string
 }
 
 func (q *Queries) MarkExecutionDispatched(ctx context.Context, arg MarkExecutionDispatchedParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markExecutionDispatched, arg.Worker, arg.ID)
+	result, err := q.db.ExecContext(ctx, markExecutionDispatched, arg.Worker, arg.DispatchedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -441,16 +514,17 @@ func (q *Queries) MarkExecutionDispatched(ctx context.Context, arg MarkExecution
 
 const markExecutionRunning = `-- name: MarkExecutionRunning :execrows
 UPDATE executions SET status = 'running', started_at = $1
-WHERE id = $2 AND status = 'dispatched'
+WHERE id = $2 AND status = 'dispatched' AND worker = $3
 `
 
 type MarkExecutionRunningParams struct {
 	StartedAt sql.NullTime
 	ID        string
+	Worker    string
 }
 
 func (q *Queries) MarkExecutionRunning(ctx context.Context, arg MarkExecutionRunningParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markExecutionRunning, arg.StartedAt, arg.ID)
+	result, err := q.db.ExecContext(ctx, markExecutionRunning, arg.StartedAt, arg.ID, arg.Worker)
 	if err != nil {
 		return 0, err
 	}
@@ -464,6 +538,24 @@ WHERE id = $1 AND status IN ('queued', 'dispatched', 'running')
 
 func (q *Queries) RequestExecutionCancel(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, requestExecutionCancel, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const requeueExecution = `-- name: RequeueExecution :execrows
+UPDATE executions SET status = 'queued', worker = '', dispatched_at = NULL
+WHERE id = $1 AND status = 'dispatched' AND worker = $2
+`
+
+type RequeueExecutionParams struct {
+	ID     string
+	Worker string
+}
+
+func (q *Queries) RequeueExecution(ctx context.Context, arg RequeueExecutionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, requeueExecution, arg.ID, arg.Worker)
 	if err != nil {
 		return 0, err
 	}

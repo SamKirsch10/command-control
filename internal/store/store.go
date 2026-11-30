@@ -52,6 +52,7 @@ type Queries interface {
 	JobQueries
 	ExecutionQueries
 	HostKeyQueries
+	WorkerQueries
 }
 
 // SettingQueries manages runtime settings.

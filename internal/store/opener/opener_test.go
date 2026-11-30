@@ -58,7 +58,7 @@ func TestMigrationsInLockstep(t *testing.T) {
 // TestSharedAdaptersInSync checks that the adapter files shared between the
 // dialects are identical apart from the package clause and gen import.
 func TestSharedAdaptersInSync(t *testing.T) {
-	for _, name := range []string{"executions.go"} {
+	for _, name := range []string{"executions.go", "workers.go"} {
 		read := func(dialect string) string {
 			b, err := os.ReadFile(filepath.Join("..", dialect, name))
 			if err != nil {

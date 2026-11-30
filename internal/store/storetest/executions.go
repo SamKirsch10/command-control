@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -73,20 +74,45 @@ func testExecutions(t *testing.T, s store.Store) {
 	}
 
 	// Transitions are conditional on the current status.
-	if ok, err := s.MarkExecutionDispatched(ctx, e1.ID, "w1"); !ok || err != nil {
+	dispatchAt := store.Now()
+	if ok, err := s.MarkExecutionDispatched(ctx, e1.ID, "w1", dispatchAt); !ok || err != nil {
 		t.Fatalf("dispatch: %v %v", ok, err)
 	}
-	if ok, _ := s.MarkExecutionDispatched(ctx, e1.ID, "w2"); ok {
+	if ok, _ := s.MarkExecutionDispatched(ctx, e1.ID, "w2", dispatchAt); ok {
 		t.Fatal("dispatched twice")
+	}
+	if got, _ := s.GetExecution(ctx, e1.ID); got.DispatchedAt == nil || !got.DispatchedAt.Equal(dispatchAt) {
+		t.Fatalf("dispatched_at = %v", got.DispatchedAt)
+	}
+
+	// Leases: a stale dispatch can be requeued, only by its worker's name.
+	if ok, _ := s.MarkExecutionDispatched(ctx, e3.ID, "w2", dispatchAt.Add(-time.Hour)); !ok {
+		t.Fatal("dispatch e3")
+	}
+	stale, err := s.ListStaleDispatchedExecutions(ctx, dispatchAt.Add(-time.Minute))
+	if err != nil || len(stale) != 1 || stale[0].ID != e3.ID {
+		t.Fatalf("ListStaleDispatchedExecutions = %+v, %v", stale, err)
+	}
+	if ok, _ := s.RequeueExecution(ctx, e3.ID, "w1"); ok {
+		t.Fatal("requeued by the wrong worker")
+	}
+	if ok, _ := s.RequeueExecution(ctx, e3.ID, "w2"); !ok {
+		t.Fatal("requeue failed")
+	}
+	if got, _ := s.GetExecution(ctx, e3.ID); got.Status != store.ExecQueued || got.Worker != "" || got.DispatchedAt != nil {
+		t.Fatalf("requeued = %+v", got)
 	}
 	if c, _ := s.CountJobExecutions(ctx, j.ID); c.Active != 1 || c.Pending != 2 {
 		t.Fatalf("counts = %+v", c)
 	}
 	at := store.Now()
-	if ok, _ := s.MarkExecutionRunning(ctx, e1.ID, at); !ok {
+	if ok, _ := s.MarkExecutionRunning(ctx, e1.ID, "w2", at); ok {
+		t.Fatal("started by a worker it wasn't dispatched to")
+	}
+	if ok, _ := s.MarkExecutionRunning(ctx, e1.ID, "w1", at); !ok {
 		t.Fatal("start failed")
 	}
-	if ok, _ := s.MarkExecutionRunning(ctx, e2.ID, at); ok {
+	if ok, _ := s.MarkExecutionRunning(ctx, e2.ID, "w1", at); ok {
 		t.Fatal("started a queued (not dispatched) execution")
 	}
 	if active, _ := s.ListActiveExecutionsForWorker(ctx, "w1"); len(active) != 1 || active[0].ID != e1.ID {
@@ -135,6 +161,15 @@ func testExecutions(t *testing.T, s store.Store) {
 	nodes, _ := s.ListExecutionNodes(ctx, e1.ID)
 	if len(nodes) != 2 || nodes[0].Name != "web-01" || nodes[1].Status != store.ResultFailed || nodes[1].StartedAt == nil {
 		t.Fatalf("ListExecutionNodes = %+v", nodes)
+	}
+	if err := s.CreateExecutionNode(ctx, store.ExecutionNode{ExecutionID: e3.ID, Name: "x", Hostname: "x", Status: store.ResultPending}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteExecutionNodes(ctx, e3.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.ListExecutionNodes(ctx, e3.ID); len(n) != 0 {
+		t.Fatalf("nodes after delete = %+v", n)
 	}
 
 	code := 0

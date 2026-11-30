@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,37 @@ func TestValidate(t *testing.T) {
 	}
 	if got["spec.steps[0].command"] != 3 { // option.nope, node.color, steps.later (attr.env is fine)
 		t.Errorf("step 0 reference problems = %d, want 3: %+v", got["spec.steps[0].command"], probs)
+	}
+}
+
+func TestWorkerSelectorRetryLostAndRequirements(t *testing.T) {
+	sp := Spec{
+		Targets:        Targets{Inventory: "prod"},
+		WorkerSelector: map[string]string{"zone": "dmz", "bad key": "x"},
+		RetryLost:      &RetryLost{Attempts: 2},
+		Steps: []Step{
+			{Command: "uptime"},
+			{Ansible: &Ansible{Playbook: "/srv/a.yml"}},
+			{Script: &Script{Inline: "true"}},
+			{Ansible: &Ansible{Playbook: "/srv/b.yml", Runtime: RuntimeContainer}},
+		},
+	}
+	sp.Normalize()
+	paths := map[string]bool{}
+	for _, p := range Validate(sp) {
+		paths[p.Path] = true
+	}
+	if !paths["spec.worker_selector"] || !paths["spec.retry_lost"] {
+		t.Fatalf("problems: %v", paths)
+	}
+	delete(sp.WorkerSelector, "bad key")
+	sp.Idempotent = true
+	if probs := Validate(sp); len(probs) != 0 {
+		t.Fatalf("problems: %+v", probs)
+	}
+	want := [][]string{{CapabilitySSH}, {CapabilityAnsibleHost, CapabilityAnsibleContainer}, {CapabilityAnsibleContainer}}
+	if got := sp.Requirements(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Requirements = %v, want %v", got, want)
 	}
 }
 

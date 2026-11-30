@@ -90,8 +90,8 @@ func toExecution(r gen.Execution) (store.Execution, error) {
 		JobVersion: int(r.JobVersion), Spec: c.raw(r.Spec), Options: decodeCol[map[string]string](&c, r.Options, "options"),
 		SecretOptions: r.SecretOptions, Trigger: r.Trigger, TriggeredBy: fromNullString(r.TriggeredBy),
 		TriggeredByName: r.TriggeredByName, Status: r.Status, Worker: r.Worker, CancelRequested: r.CancelRequested,
-		Error: r.Error, RetryOf: fromNullString(r.RetryOf), QueuedAt: c.time(r.QueuedAt),
-		StartedAt: c.nullTime(r.StartedAt), FinishedAt: c.nullTime(r.FinishedAt),
+		Error: r.Error, RetryOf: fromNullString(r.RetryOf), AvoidWorker: r.AvoidWorker, QueuedAt: c.time(r.QueuedAt),
+		DispatchedAt: c.nullTime(r.DispatchedAt), StartedAt: c.nullTime(r.StartedAt), FinishedAt: c.nullTime(r.FinishedAt),
 	}
 	return e, c.err
 }
@@ -113,7 +113,7 @@ func (q queries) CreateExecution(ctx context.Context, e store.NewExecution) (sto
 		ID: e.ID, ProjectID: e.ProjectID, JobID: nullString(e.JobID), Kind: e.Kind, JobName: e.JobName,
 		JobVersion: intCol(e.JobVersion), Spec: rawCol(e.Spec), Options: jsonCol(e.Options, "{}"),
 		SecretOptions: e.SecretOptions, Trigger: e.Trigger, TriggeredBy: nullString(e.TriggeredBy),
-		TriggeredByName: e.TriggeredByName, RetryOf: nullString(e.RetryOf), QueuedAt: timeCol(store.Now()),
+		TriggeredByName: e.TriggeredByName, RetryOf: nullString(e.RetryOf), AvoidWorker: e.AvoidWorker, QueuedAt: timeCol(store.Now()),
 	})
 	if err != nil {
 		return store.Execution{}, mapErr(err, "create execution")
@@ -176,13 +176,26 @@ func transitioned(n int64, err error, what string) (bool, error) {
 	return n > 0, nil
 }
 
-func (q queries) MarkExecutionDispatched(ctx context.Context, id, worker string) (bool, error) {
-	n, err := q.q.MarkExecutionDispatched(ctx, gen.MarkExecutionDispatchedParams{ID: id, Worker: worker})
+func (q queries) MarkExecutionDispatched(ctx context.Context, id, worker string, at time.Time) (bool, error) {
+	n, err := q.q.MarkExecutionDispatched(ctx, gen.MarkExecutionDispatchedParams{ID: id, Worker: worker, DispatchedAt: nullTimeCol(&at)})
 	return transitioned(n, err, "dispatch execution "+id)
 }
 
-func (q queries) MarkExecutionRunning(ctx context.Context, id string, at time.Time) (bool, error) {
-	n, err := q.q.MarkExecutionRunning(ctx, gen.MarkExecutionRunningParams{ID: id, StartedAt: nullTimeCol(&at)})
+func (q queries) RequeueExecution(ctx context.Context, id, worker string) (bool, error) {
+	n, err := q.q.RequeueExecution(ctx, gen.RequeueExecutionParams{ID: id, Worker: worker})
+	return transitioned(n, err, "requeue execution "+id)
+}
+
+func (q queries) ListStaleDispatchedExecutions(ctx context.Context, before time.Time) ([]store.Execution, error) {
+	rows, err := q.q.ListStaleDispatchedExecutions(ctx, nullTimeCol(&before))
+	if err != nil {
+		return nil, mapErr(err, "list stale dispatched executions")
+	}
+	return toExecutions(rows)
+}
+
+func (q queries) MarkExecutionRunning(ctx context.Context, id, worker string, at time.Time) (bool, error) {
+	n, err := q.q.MarkExecutionRunning(ctx, gen.MarkExecutionRunningParams{ID: id, Worker: worker, StartedAt: nullTimeCol(&at)})
 	return transitioned(n, err, "start execution "+id)
 }
 
@@ -202,6 +215,10 @@ func (q queries) ListActiveExecutionsForWorker(ctx context.Context, worker strin
 		return nil, mapErr(err, "list worker executions")
 	}
 	return toExecutions(rows)
+}
+
+func (q queries) DeleteExecutionNodes(ctx context.Context, executionID string) error {
+	return mapErr(q.q.DeleteExecutionNodes(ctx, executionID), "delete execution nodes")
 }
 
 func (q queries) CreateExecutionNode(ctx context.Context, n store.ExecutionNode) error {

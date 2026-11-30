@@ -15,6 +15,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/server"
 	"github.com/samkirsch10/command-control/internal/worker"
+	"github.com/samkirsch10/command-control/internal/workerapi"
 )
 
 func newServerCmd() *cobra.Command {
@@ -75,7 +76,9 @@ func newStandaloneCmd() *cobra.Command {
 				DataDir:  filepath.Join(res.Config.DataDir, "worker"),
 				Capacity: config.DefaultWorker().Capacity, DrainTimeout: config.DefaultWorker().DrainTimeout,
 				Ansible: res.Config.Ansible,
-			}, logger.With("component", "worker"), srv.Engine().Gateway(workerName))
+			}, logger.With("component", "worker"), srv.Engine().Gateway(workerapi.WorkerInfo{
+				Name: workerName, Capabilities: worker.DetectCapabilities(res.Config.Ansible), Capacity: config.DefaultWorker().Capacity,
+			}))
 			if err != nil {
 				return err
 			}

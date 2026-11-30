@@ -65,6 +65,9 @@ check-generated: ## Fail if generated code is stale
 		cmp -s "$$tmp/gen.go" "$$out" || stale="$$stale $$out"; \
 	done; \
 	if [ -n "$$stale" ]; then echo "stale OpenAPI code:$$stale (run make generate)"; exit 1; fi
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	go tool buf generate -o "$$tmp" || exit 1; \
+	if ! diff -r -q "$$tmp/internal/workerproto" internal/workerproto; then echo "stale protobuf code (run make generate)"; exit 1; fi
 
 vendor-assets: ## Download vendored browser assets and verify their recorded checksums
 	go run ./tools/vendorassets

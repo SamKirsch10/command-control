@@ -841,3 +841,18 @@ func (x *execution) runAnsibleStep(ctx context.Context, si int, nodes []workerap
 	}
 	return failed
 }
+
+// DetectCapabilities reports what this machine's worker can run: SSH
+// always, Ansible on the host when ansible-playbook is installed, and in
+// containers when a container CLI is found.
+func DetectCapabilities(a config.Ansible) []string {
+	caps := []string{jobs.CapabilitySSH}
+	set := ansibleSettings{Ansible: a}
+	if _, _, _, err := set.runtime(&jobs.Ansible{Runtime: jobs.RuntimeHost}); err == nil {
+		caps = append(caps, jobs.CapabilityAnsibleHost)
+	}
+	if _, _, _, err := set.runtime(&jobs.Ansible{Runtime: jobs.RuntimeContainer}); err == nil {
+		caps = append(caps, jobs.CapabilityAnsibleContainer)
+	}
+	return caps
+}

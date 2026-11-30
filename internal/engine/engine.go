@@ -4,8 +4,8 @@
 //
 // Workers claim work with a conditional status update (queued ->
 // dispatched), so an execution can't be dispatched twice. The embedded
-// worker calls the engine in-process through Gateway; remote workers will
-// reach the same code over gRPC (milestone 6).
+// worker calls the engine in-process through Gateway; remote workers reach
+// the same code over gRPC (internal/workergw).
 package engine
 
 import (
@@ -47,6 +47,15 @@ type Engine struct {
 
 	cancelMu sync.Mutex
 	cancels  map[string]chan struct{}
+
+	workersMu sync.Mutex
+	workers   map[string]*liveWorker
+
+	// LeaseTimeout requeues dispatched executions their worker never
+	// started (EXE-2); LostAfter marks a disconnected worker's executions
+	// lost (D-052). Set them before Run.
+	LeaseTimeout time.Duration
+	LostAfter    time.Duration
 }
 
 // pollInterval bounds how long a waiting worker goes without re-checking the queue.
@@ -59,7 +68,8 @@ func New(st store.Store, keyring *secrets.Keyring, logs logstore.Store, hub *log
 	}
 	return &Engine{
 		store: st, keyring: keyring, logs: logs, hub: hub, logger: logger, metrics: newMetrics(reg),
-		wake: make(chan struct{}), cancels: map[string]chan struct{}{},
+		wake: make(chan struct{}), cancels: map[string]chan struct{}{}, workers: map[string]*liveWorker{},
+		LeaseTimeout: time.Minute, LostAfter: 5 * time.Minute,
 	}
 }
 
@@ -77,20 +87,28 @@ func (e *Engine) waitChan() <-chan struct{} {
 	return e.wake
 }
 
-// Gateway returns the in-process gateway for a worker.
-func (e *Engine) Gateway(worker string) workerapi.Gateway {
-	return &localGateway{e: e, worker: worker}
+// Gateway returns the in-process gateway for the embedded worker, which
+// counts as connected from now on.
+func (e *Engine) Gateway(info workerapi.WorkerInfo) workerapi.Gateway {
+	info.Embedded = true
+	e.Connect(info)
+	return &localGateway{e: e, info: info}
 }
 
 type localGateway struct {
-	e      *Engine
-	worker string
+	e    *Engine
+	info workerapi.WorkerInfo
 }
 
 func (g *localGateway) Next(ctx context.Context) (workerapi.Assignment, workerapi.Reporter, error) {
+	return g.e.Next(ctx, g.info)
+}
+
+// Next blocks until an execution is dispatched to the worker or ctx ends.
+func (e *Engine) Next(ctx context.Context, info workerapi.WorkerInfo) (workerapi.Assignment, workerapi.Reporter, error) {
 	for {
-		wake := g.e.waitChan()
-		a, rep, err := g.e.claim(ctx, g.worker)
+		wake := e.waitChan()
+		a, rep, err := e.claim(ctx, info)
 		if err != nil || rep != nil {
 			return a, rep, err
 		}
@@ -103,8 +121,13 @@ func (g *localGateway) Next(ctx context.Context) (workerapi.Assignment, workerap
 	}
 }
 
-// claim dispatches the oldest dispatchable execution to worker, if any.
-func (e *Engine) claim(ctx context.Context, worker string) (workerapi.Assignment, workerapi.Reporter, error) {
+// avoidFor is how long a lost execution's retry waits for a worker other
+// than the one that lost it (RTY-3).
+const avoidFor = 30 * time.Second
+
+// claim dispatches the oldest execution the worker can run, if any.
+func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerapi.Assignment, workerapi.Reporter, error) {
+	worker := info.Name
 	e.claimMu.Lock()
 	defer e.claimMu.Unlock()
 	queued, err := e.store.ListQueuedExecutions(ctx, 100)
@@ -122,13 +145,19 @@ func (e *Engine) claim(ctx context.Context, worker string) (workerapi.Assignment
 			e.failEarly(ctx, ex, fmt.Errorf("stored job spec is invalid: %w", err))
 			continue
 		}
+		if info.Ineligible(spec) != "" {
+			continue
+		}
+		if ex.AvoidWorker == worker && time.Since(ex.QueuedAt) < avoidFor && e.othersCanRun(worker, spec) {
+			continue
+		}
 		if ok, err := e.withinLimits(ctx, ex, spec); err != nil {
 			return workerapi.Assignment{}, nil, err
 		} else if !ok {
 			held[*ex.JobID] = true
 			continue
 		}
-		ok, err := e.store.MarkExecutionDispatched(ctx, ex.ID, worker)
+		ok, err := e.store.MarkExecutionDispatched(ctx, ex.ID, worker, store.Now())
 		if err != nil {
 			return workerapi.Assignment{}, nil, err
 		}
@@ -140,13 +169,14 @@ func (e *Engine) claim(ctx context.Context, worker string) (workerapi.Assignment
 			e.failEarly(ctx, ex, err)
 			continue
 		}
-		cancel := e.registerCancel(ex.ID)
+		cancel := e.CancelSignal(ex.ID)
 		if cur, err := e.store.GetExecution(ctx, ex.ID); err == nil && cur.CancelRequested {
 			e.closeCancel(ex.ID) // cancelled between queueing and now
 		}
 		e.metrics.started.Inc()
 		e.publish(ex.ID, logstore.Event{Status: store.ExecDispatched})
-		return workerapi.Assignment{Plan: plan, Cancel: cancel}, &reporter{e: e, ex: ex, start: time.Now()}, nil
+		ex.Worker = worker
+		return workerapi.Assignment{Plan: plan, Cancel: cancel}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
 	}
 	return workerapi.Assignment{}, nil, nil
 }
@@ -306,6 +336,10 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 			stepCreds[name] = wc
 		}
 	}
+	// A requeued execution resolves its targets again.
+	if err := e.store.DeleteExecutionNodes(ctx, ex.ID); err != nil {
+		return workerapi.Plan{}, err
+	}
 	for i, n := range nodes {
 		if err := e.store.CreateExecutionNode(ctx, store.ExecutionNode{
 			ExecutionID: ex.ID, Name: n.Name, Position: i, Hostname: n.Hostname, Status: store.ResultPending,
@@ -338,14 +372,18 @@ func (e *Engine) failEarly(ctx context.Context, ex store.Execution, cause error)
 	e.finish(ctx, ex.ID, store.ExecFailed, cause.Error())
 }
 
-// finish marks an execution done, closes its output and tells viewers.
+// finish marks an execution done, closes its output and tells viewers. The
+// output of a lost execution stays open: its worker may still deliver
+// buffered output when it reconnects (D-052).
 func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 	ok, err := e.store.FinishExecution(ctx, id, status, msg, store.Now())
 	if err != nil {
 		e.logger.Error("finishing execution", "execution", id, "error", err)
 	}
-	if err := e.logs.Finalize(ctx, id); err != nil {
-		e.logger.Error("finalizing output", "execution", id, "error", err)
+	if status != store.ExecLost {
+		if err := e.logs.Finalize(ctx, id); err != nil {
+			e.logger.Error("finalizing output", "execution", id, "error", err)
+		}
 	}
 	e.closeCancel(id)
 	e.unregisterCancel(id)
@@ -406,19 +444,21 @@ func (e *Engine) Recover(ctx context.Context, worker string) error {
 		return err
 	}
 	for _, ex := range active {
-		const msg = "lost: the worker stopped while this execution was running"
-		e.systemMessage(ctx, ex.ID, msg)
-		e.finish(ctx, ex.ID, store.ExecLost, msg)
-		e.logger.Warn("marked execution lost", "execution", ex.ID, "worker", worker)
+		e.MarkLost(ctx, ex, "lost: the worker stopped while this execution was running")
 	}
 	return nil
 }
 
-func (e *Engine) registerCancel(id string) chan struct{} {
+// CancelSignal returns a channel that is closed when the execution is
+// cancelled.
+func (e *Engine) CancelSignal(id string) <-chan struct{} {
 	e.cancelMu.Lock()
 	defer e.cancelMu.Unlock()
-	ch := make(chan struct{})
-	e.cancels[id] = ch
+	ch, ok := e.cancels[id]
+	if !ok {
+		ch = make(chan struct{})
+		e.cancels[id] = ch
+	}
 	return ch
 }
 
@@ -444,17 +484,48 @@ func (e *Engine) unregisterCancel(id string) {
 
 // reporter records one execution's progress.
 type reporter struct {
-	e     *Engine
-	ex    store.Execution
-	start time.Time
+	e      *Engine
+	ex     store.Execution
+	worker string
+	start  time.Time
+}
+
+// ReporterFor returns the reporter of an execution dispatched to worker,
+// for progress reported over the network.
+func (e *Engine) ReporterFor(ctx context.Context, id, worker string) (workerapi.Reporter, error) {
+	ex, err := e.store.GetExecution(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if ex.Worker != worker {
+		return nil, workerapi.ErrLeaseLost
+	}
+	start := time.Now()
+	if ex.StartedAt != nil {
+		start = *ex.StartedAt
+	}
+	return &reporter{e: e, ex: ex, worker: worker, start: start}, nil
 }
 
 func (r *reporter) Started(ctx context.Context) error {
-	ok, err := r.e.store.MarkExecutionRunning(ctx, r.ex.ID, store.Now())
+	ok, err := r.e.store.MarkExecutionRunning(ctx, r.ex.ID, r.worker, store.Now())
+	if err != nil {
+		return err
+	}
 	if ok {
 		r.e.publish(r.ex.ID, logstore.Event{Status: store.ExecRunning})
+		return nil
 	}
-	return err
+	// Already running on this worker (a repeated report) is fine; anything
+	// else means the lease is gone.
+	cur, err := r.e.store.GetExecution(ctx, r.ex.ID)
+	if err != nil {
+		return err
+	}
+	if cur.Status == store.ExecRunning && cur.Worker == r.worker {
+		return nil
+	}
+	return workerapi.ErrLeaseLost
 }
 
 func (r *reporter) NodeStatus(ctx context.Context, node, status, errMsg string) error {
@@ -482,6 +553,9 @@ func (r *reporter) StepResult(ctx context.Context, s workerapi.StepResult) error
 
 func (r *reporter) Output(ctx context.Context, chunks []logstore.Chunk) error {
 	if err := r.e.logs.Append(ctx, r.ex.ID, chunks); err != nil {
+		if errors.Is(err, logstore.ErrFinalized) {
+			return nil // late output of an execution that already finished elsewhere
+		}
 		return err
 	}
 	r.e.publish(r.ex.ID, logstore.Event{Chunks: chunks})
@@ -500,7 +574,25 @@ func (r *reporter) HostKeyLearned(ctx context.Context, host string, port int, ke
 
 func (r *reporter) Finished(ctx context.Context, status, msg string) error {
 	r.e.metrics.duration.Observe(time.Since(r.start).Seconds())
-	r.e.finish(ctx, r.ex.ID, status, msg)
+	if r.e.finish(ctx, r.ex.ID, status, msg) {
+		return nil
+	}
+	// The execution already ended, e.g. it was marked lost while its worker
+	// was disconnected. Record the late result; the status stays (D-052).
+	cur, err := r.e.store.GetExecution(ctx, r.ex.ID)
+	if err != nil {
+		return err
+	}
+	if cur.Status == store.ExecLost {
+		note := "the worker reconnected and reported that the execution " + status
+		if msg != "" {
+			note += ": " + msg
+		}
+		r.e.systemMessage(ctx, r.ex.ID, note+" (the status stays lost)")
+		if err := r.e.logs.Finalize(ctx, r.ex.ID); err != nil {
+			r.e.logger.Error("finalizing output", "execution", r.ex.ID, "error", err)
+		}
+	}
 	return nil
 }
 

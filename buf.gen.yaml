@@ -1,0 +1,10 @@
+# Generates Go code for the worker protocol into internal/workerproto with
+# the pinned go tool plugins (no protoc install needed).
+version: v2
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: .
+    opt: module=github.com/samkirsch10/command-control
+  - local: [go, tool, protoc-gen-go-grpc]
+    out: .
+    opt: module=github.com/samkirsch10/command-control

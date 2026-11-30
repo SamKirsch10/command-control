@@ -1,9 +1,10 @@
 -- name: CreateExecution :one
 INSERT INTO executions (id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options,
-                        trigger, triggered_by, triggered_by_name, status, retry_of, queued_at)
+                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, queued_at)
 VALUES (sqlc.arg(id), sqlc.arg(project_id), sqlc.narg(job_id), sqlc.arg(kind), sqlc.arg(job_name),
         sqlc.arg(job_version), sqlc.arg(spec), sqlc.arg(options), sqlc.arg(secret_options), sqlc.arg(trigger),
-        sqlc.narg(triggered_by), sqlc.arg(triggered_by_name), 'queued', sqlc.narg(retry_of), sqlc.arg(queued_at))
+        sqlc.narg(triggered_by), sqlc.arg(triggered_by_name), 'queued', sqlc.narg(retry_of), sqlc.arg(avoid_worker),
+        sqlc.arg(queued_at))
 RETURNING *;
 
 -- name: GetExecution :one
@@ -28,12 +29,19 @@ SELECT
 FROM executions WHERE job_id = sqlc.arg(job_id);
 
 -- name: MarkExecutionDispatched :execrows
-UPDATE executions SET status = 'dispatched', worker = sqlc.arg(worker)
+UPDATE executions SET status = 'dispatched', worker = sqlc.arg(worker), dispatched_at = sqlc.arg(dispatched_at)
 WHERE id = sqlc.arg(id) AND status = 'queued';
+
+-- name: RequeueExecution :execrows
+UPDATE executions SET status = 'queued', worker = '', dispatched_at = NULL
+WHERE id = sqlc.arg(id) AND status = 'dispatched' AND worker = sqlc.arg(worker);
+
+-- name: ListStaleDispatchedExecutions :many
+SELECT * FROM executions WHERE status = 'dispatched' AND dispatched_at < sqlc.arg(before) ORDER BY id;
 
 -- name: MarkExecutionRunning :execrows
 UPDATE executions SET status = 'running', started_at = sqlc.arg(started_at)
-WHERE id = sqlc.arg(id) AND status = 'dispatched';
+WHERE id = sqlc.arg(id) AND status = 'dispatched' AND worker = sqlc.arg(worker);
 
 -- name: FinishExecution :execrows
 UPDATE executions
@@ -46,6 +54,9 @@ WHERE id = sqlc.arg(id) AND status IN ('queued', 'dispatched', 'running');
 
 -- name: ListActiveExecutionsForWorker :many
 SELECT * FROM executions WHERE worker = sqlc.arg(worker) AND status IN ('dispatched', 'running') ORDER BY id;
+
+-- name: DeleteExecutionNodes :exec
+DELETE FROM execution_nodes WHERE execution_id = sqlc.arg(execution_id);
 
 -- name: CreateExecutionNode :exec
 INSERT INTO execution_nodes (execution_id, name, position, hostname, status)

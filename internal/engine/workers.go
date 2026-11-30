@@ -1,0 +1,115 @@
+package engine
+
+import (
+	"context"
+	"time"
+
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/secrets"
+	"github.com/samkirsch10/command-control/internal/store"
+	"github.com/samkirsch10/command-control/internal/workerapi"
+)
+
+// liveWorker is a worker the engine has heard from.
+type liveWorker struct {
+	info      workerapi.WorkerInfo
+	connected bool
+	since     time.Time
+}
+
+// Connect records a worker as connected and returns a func that records
+// its disconnection.
+func (e *Engine) Connect(info workerapi.WorkerInfo) (disconnect func()) {
+	e.workersMu.Lock()
+	lw := &liveWorker{info: info, connected: true, since: time.Now()}
+	e.workers[info.Name] = lw
+	e.workersMu.Unlock()
+	e.Notify()
+	return func() {
+		e.workersMu.Lock()
+		defer e.workersMu.Unlock()
+		if e.workers[info.Name] == lw {
+			lw.connected, lw.since = false, time.Now()
+		}
+	}
+}
+
+// Connected reports whether a worker is connected.
+func (e *Engine) Connected(name string) bool {
+	e.workersMu.Lock()
+	defer e.workersMu.Unlock()
+	lw := e.workers[name]
+	return lw != nil && lw.connected
+}
+
+// othersCanRun reports whether a connected worker other than name could run spec.
+func (e *Engine) othersCanRun(name string, spec jobs.Spec) bool {
+	e.workersMu.Lock()
+	defer e.workersMu.Unlock()
+	for n, lw := range e.workers {
+		if n != name && lw.connected && lw.info.Ineligible(spec) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// MarkLost marks an execution lost (EXE-3) and, if its job opts in with
+// idempotent and retry_lost, queues a retry that prefers another worker
+// (D-037).
+func (e *Engine) MarkLost(ctx context.Context, ex store.Execution, msg string) {
+	// Read the sealed secret options before finishing discards them.
+	cur, err := e.store.GetExecution(ctx, ex.ID)
+	if err == nil {
+		ex = cur
+	}
+	e.systemMessage(ctx, ex.ID, msg)
+	if !e.finish(ctx, ex.ID, store.ExecLost, msg) {
+		return
+	}
+	e.logger.Warn("marked execution lost", "execution", ex.ID, "worker", ex.Worker)
+	e.retryLost(ctx, ex)
+}
+
+func (e *Engine) retryLost(ctx context.Context, ex store.Execution) {
+	spec, err := jobs.DecodeJSON(ex.Spec)
+	if err != nil || !spec.Idempotent || spec.RetryLost == nil {
+		return
+	}
+	attempt := 1
+	for c := ex; c.Trigger == TriggerRetryLost && c.RetryOf != nil; attempt++ {
+		if c, err = e.store.GetExecution(ctx, *c.RetryOf); err != nil {
+			break
+		}
+	}
+	if attempt > spec.RetryLost.Attempts {
+		e.systemMessage(ctx, ex.ID, "not retrying: retry_lost attempts used up")
+		return
+	}
+	id := store.NewID()
+	sealed := ""
+	if ex.SecretOptions != "" {
+		pt, err := e.keyring.Open(ex.SecretOptions, secrets.ExecutionAAD(ex.ID))
+		if err == nil {
+			sealed, err = e.keyring.Seal(pt, secrets.ExecutionAAD(id))
+		}
+		if err != nil {
+			e.systemMessage(ctx, ex.ID, "not retrying: "+err.Error())
+			return
+		}
+	}
+	retry, err := e.store.CreateExecution(ctx, store.NewExecution{
+		ID: id, ProjectID: ex.ProjectID, JobID: ex.JobID, Kind: ex.Kind, JobName: ex.JobName, JobVersion: ex.JobVersion,
+		Spec: ex.Spec, Options: ex.Options, SecretOptions: sealed, Trigger: TriggerRetryLost,
+		TriggeredBy: ex.TriggeredBy, TriggeredByName: ex.TriggeredByName, RetryOf: &ex.ID, AvoidWorker: ex.Worker,
+	})
+	if err != nil {
+		e.logger.Error("queuing lost retry", "execution", ex.ID, "error", err)
+		return
+	}
+	e.systemMessage(ctx, ex.ID, "retrying as "+retry.ID+" (retry_lost)")
+	e.Notify()
+}
+
+// TriggerRetryLost is the trigger of automatic retries of lost executions.
+const TriggerRetryLost = "retry_lost"
