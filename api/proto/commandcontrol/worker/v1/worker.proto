@@ -25,6 +25,20 @@ service WorkerService {
   // Report delivers one progress event of a leased execution. Events are
   // sent in order and at least once; the server de-duplicates.
   rpc Report(ReportRequest) returns (ReportResponse);
+  // FetchSnapshot streams a gzipped tar of a repository commit that one of
+  // the worker's executions pinned (GIT-3).
+  rpc FetchSnapshot(FetchSnapshotRequest) returns (stream FetchSnapshotResponse);
+}
+
+message FetchSnapshotRequest {
+  string execution_id = 1;
+  string repository_id = 2;
+  string commit = 3;
+}
+
+// FetchSnapshotResponse is one chunk of the snapshot.
+message FetchSnapshotResponse {
+  bytes data = 1;
 }
 
 message EnrollRequest {
@@ -113,7 +127,13 @@ message ReportRequest {
     Output output = 5;
     HostKey host_key = 6;
     Finished finished = 7;
+    InventoryResult inventory_result = 8;
   }
+}
+
+// InventoryResult is an inventory sync's ansible-inventory --list output.
+message InventoryResult {
+  bytes json = 1;
 }
 
 message ReportResponse {}

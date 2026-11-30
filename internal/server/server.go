@@ -6,8 +6,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -22,6 +24,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/engine"
+	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/pki"
@@ -50,6 +53,7 @@ type Server struct {
 
 	workers *workergw.Server
 	grpcLn  net.Listener
+	svc     *service.Service
 }
 
 // New opens the store, applies or verifies migrations, and binds listeners.
@@ -160,6 +164,13 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	}
 	s.workers = workergw.New(s.store, s.engine, ca, s.cfg.GRPC.WorkerCertTTL, s.logger.With("component", "workers"))
 	svc.UseWorkers(s.workers, s.engine)
+	mirrors, err := gitsync.New(filepath.Join(s.cfg.DataDir, "git"))
+	if err != nil {
+		return nil, fmt.Errorf("git mirrors: %w", err)
+	}
+	svc.UseGit(mirrors, service.GitOptions{})
+	s.engine.UseSystem(svc, mirrors.Snapshot)
+	s.svc = svc
 	apiHandler, err := api.Handler(svc, authn, s.logger)
 	if err != nil {
 		return nil, err
@@ -170,6 +181,8 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	}
 	app := http.NewServeMux()
 	app.Handle("/api/", apiHandler)
+	// Push webhooks authenticate with the repository's secret, not a user.
+	app.HandleFunc("POST "+api.BasePath+"/repositories/{repository}/sync-hook", s.repositoryWebhook)
 	app.Handle("/", web.Handler())
 
 	// Reject cross-origin state-changing browser requests (CSRF, SEC-A4).
@@ -274,6 +287,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return nil
 	})
 	g.Go(func() error { s.engine.Run(gctx); return nil })
+	g.Go(func() error { s.syncLoop(gctx); return nil })
 	if s.grpcLn != nil {
 		g.Go(func() error { return s.workers.Serve(gctx, s.grpcLn) })
 	}
@@ -318,4 +332,40 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// syncInterval is how often the server looks for repositories and plugin
+// inventories that are due a sync.
+const syncInterval = 15 * time.Second
+
+// syncLoop syncs repositories on their interval and refreshes plugin
+// inventories (GIT-2, INV-P2).
+func (s *Server) syncLoop(ctx context.Context) {
+	repos, invs := map[string]time.Time{}, map[string]time.Time{}
+	t := time.NewTicker(syncInterval)
+	defer t.Stop()
+	for {
+		s.svc.SyncDueRepositories(ctx, repos)
+		s.svc.RefreshDueInventories(ctx, invs)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// maxWebhookBody bounds push webhook payloads.
+const maxWebhookBody = 5 << 20
+
+func (s *Server) repositoryWebhook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBody))
+	if err != nil {
+		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	res := s.svc.RepositoryWebhook(r.Context(), r.PathValue("repository"), r.Header, body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(res.Status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"message": res.Message})
 }

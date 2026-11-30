@@ -30,6 +30,7 @@ const (
 	WorkerService_Register_FullMethodName         = "/commandcontrol.worker.v1.WorkerService/Register"
 	WorkerService_Session_FullMethodName          = "/commandcontrol.worker.v1.WorkerService/Session"
 	WorkerService_Report_FullMethodName           = "/commandcontrol.worker.v1.WorkerService/Report"
+	WorkerService_FetchSnapshot_FullMethodName    = "/commandcontrol.worker.v1.WorkerService/FetchSnapshot"
 )
 
 // WorkerServiceClient is the client API for WorkerService service.
@@ -51,6 +52,9 @@ type WorkerServiceClient interface {
 	// Report delivers one progress event of a leased execution. Events are
 	// sent in order and at least once; the server de-duplicates.
 	Report(ctx context.Context, in *ReportRequest, opts ...grpc.CallOption) (*ReportResponse, error)
+	// FetchSnapshot streams a gzipped tar of a repository commit that one of
+	// the worker's executions pinned (GIT-3).
+	FetchSnapshot(ctx context.Context, in *FetchSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSnapshotResponse], error)
 }
 
 type workerServiceClient struct {
@@ -114,6 +118,25 @@ func (c *workerServiceClient) Report(ctx context.Context, in *ReportRequest, opt
 	return out, nil
 }
 
+func (c *workerServiceClient) FetchSnapshot(ctx context.Context, in *FetchSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSnapshotResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &WorkerService_ServiceDesc.Streams[1], WorkerService_FetchSnapshot_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[FetchSnapshotRequest, FetchSnapshotResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type WorkerService_FetchSnapshotClient = grpc.ServerStreamingClient[FetchSnapshotResponse]
+
 // WorkerServiceServer is the server API for WorkerService service.
 // All implementations must embed UnimplementedWorkerServiceServer
 // for forward compatibility.
@@ -133,6 +156,9 @@ type WorkerServiceServer interface {
 	// Report delivers one progress event of a leased execution. Events are
 	// sent in order and at least once; the server de-duplicates.
 	Report(context.Context, *ReportRequest) (*ReportResponse, error)
+	// FetchSnapshot streams a gzipped tar of a repository commit that one of
+	// the worker's executions pinned (GIT-3).
+	FetchSnapshot(*FetchSnapshotRequest, grpc.ServerStreamingServer[FetchSnapshotResponse]) error
 	mustEmbedUnimplementedWorkerServiceServer()
 }
 
@@ -157,6 +183,9 @@ func (UnimplementedWorkerServiceServer) Session(grpc.BidiStreamingServer[Session
 }
 func (UnimplementedWorkerServiceServer) Report(context.Context, *ReportRequest) (*ReportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Report not implemented")
+}
+func (UnimplementedWorkerServiceServer) FetchSnapshot(*FetchSnapshotRequest, grpc.ServerStreamingServer[FetchSnapshotResponse]) error {
+	return status.Error(codes.Unimplemented, "method FetchSnapshot not implemented")
 }
 func (UnimplementedWorkerServiceServer) mustEmbedUnimplementedWorkerServiceServer() {}
 func (UnimplementedWorkerServiceServer) testEmbeddedByValue()                       {}
@@ -258,6 +287,17 @@ func _WorkerService_Report_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _WorkerService_FetchSnapshot_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(FetchSnapshotRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(WorkerServiceServer).FetchSnapshot(m, &grpc.GenericServerStream[FetchSnapshotRequest, FetchSnapshotResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type WorkerService_FetchSnapshotServer = grpc.ServerStreamingServer[FetchSnapshotResponse]
+
 // WorkerService_ServiceDesc is the grpc.ServiceDesc for WorkerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -288,6 +328,11 @@ var WorkerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _WorkerService_Session_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "FetchSnapshot",
+			Handler:       _WorkerService_FetchSnapshot_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "commandcontrol/worker/v1/worker.proto",

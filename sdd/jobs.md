@@ -25,7 +25,7 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 
 Implemented: the spec format, validation with path-style errors (`spec.steps[1].command`), `command` and inline `script` steps, options (all D-047 types), step outputs (D-022), templating (D-017, D-071), become (D-048: `sudo`, plus passwordless `doas`; `su` needs a PTY and is rejected at run time), both strategies and failure policies (D-042, D-043), retries and timeouts, the `allow`/`skip`/`queue` concurrency policies and job-level `max_concurrent` (D-033), job versioning (the version increments on every change; the history of old versions isn't kept yet), ad-hoc commands (D-078), and the forms + YAML editor (D-038, D-069).
 
-Not yet: job `outputs` and chaining (D-026, milestone 8), `script.path` and `ansible.repository` (need Git sync), and project-level `max_concurrent`. Ansible steps take a playbook path on the worker for now (D-081).
+Not yet: job `outputs` and chaining (D-026, milestone 8), and project-level `max_concurrent`. Playbooks and scripts can come from a repository (`ansible.repository` with a relative `playbook`, `script.path` with `script.repository`); in a job defined in a repository, the repository may be omitted to mean that one. Absolute playbook paths on the worker still work (D-081).
 
 ## Step types (D-046)
 
@@ -237,7 +237,8 @@ spec:
     - id: deploy
       name: Deploy config
       ansible:
-        playbook: /srv/ansible/nginx.yml # on the worker (D-081); `repository:` + a repo path with Git sync
+        repository: infra-playbooks      # omit in a job defined in that repository
+        playbook: playbooks/nginx.yml    # in the repository, pinned to the synced commit (or /abs/path on the worker, D-081)
         runtime: container               # auto (default) | host | container
         image: ghcr.io/example/ee-base:1.2
         pull: missing                    # always | missing | never

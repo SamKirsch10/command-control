@@ -80,6 +80,34 @@ The worker uses `ansible-playbook` from its PATH, or else runs the playbook in a
 image locally from [`ee/`](ee/Dockerfile). Node attributes become host variables and tags
 become groups. `set_stats` data becomes step outputs.
 
+## Git repositories
+
+Add a repository to a project (project admins, **Add repository** on the project page) and
+command-control syncs it on an interval, on **Sync now**, or on a push webhook. Jobs and
+inventories in `*.yaml` files under `.command-control/` are created, updated and deleted to
+match, all or nothing, and are read-only in the UI (detach one to edit it there):
+
+```yaml
+apiVersion: command-control/v1
+kind: Job
+metadata: {name: deploy}
+spec:
+  targets: {inventory: prod}
+  steps:
+    - ansible: {playbook: playbooks/site.yml}   # from this repository
+---
+apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: prod}
+spec:
+  kind: ansible-file              # nodes read by ansible-inventory on a worker
+  repository: infra
+  path: inventory/hosts.ini
+```
+
+Runs pin the synced commit, and workers fetch exactly that commit from the server, so they
+need no access to the Git host.
+
 ## Configuration
 
 Built-in defaults < YAML file < `COMMAND_CONTROL_*` env vars < flags. Every setting has all

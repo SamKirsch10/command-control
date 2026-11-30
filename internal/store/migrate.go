@@ -36,9 +36,13 @@ type Migrator struct {
 	provider *goose.Provider
 }
 
-// NewMigrator creates a migrator over migrations (a directory of goose .sql files).
-func NewMigrator(dialect Dialect, db *sql.DB, migrations fs.FS, logger *slog.Logger) (*Migrator, error) {
+// NewMigrator creates a migrator over migrations (a directory of goose .sql
+// files) plus any Go migrations.
+func NewMigrator(dialect Dialect, db *sql.DB, migrations fs.FS, logger *slog.Logger, goMigrations ...*goose.Migration) (*Migrator, error) {
 	opts := []goose.ProviderOption{goose.WithDisableGlobalRegistry(true)}
+	if len(goMigrations) > 0 {
+		opts = append(opts, goose.WithGoMigrations(goMigrations...))
+	}
 	if logger != nil {
 		opts = append(opts, goose.WithSlog(logger.With("component", "migrate")))
 	}

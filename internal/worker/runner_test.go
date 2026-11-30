@@ -30,6 +30,7 @@ type recorder struct {
 	steps     map[string]workerapi.StepResult // "index/node" -> final result
 	chunks    []logstore.Chunk
 	hostKeys  []string
+	inventory []byte
 	finishedC chan struct{}
 }
 
@@ -65,6 +66,12 @@ func (r *recorder) HostKeyLearned(_ context.Context, _ string, _ int, k string) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.hostKeys = append(r.hostKeys, k)
+	return nil
+}
+func (r *recorder) InventoryResult(_ context.Context, data []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.inventory = data
 	return nil
 }
 func (r *recorder) Finished(_ context.Context, status, msg string) error {

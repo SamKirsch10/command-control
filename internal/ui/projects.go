@@ -2,11 +2,15 @@ package ui
 
 import (
 	"fmt"
+	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"gopkg.in/yaml.v3"
 	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/service"
@@ -59,6 +63,8 @@ type projectData struct {
 	Credentials          []store.Credential
 	HostKeys             []store.HostKey
 	Members              []store.RoleBinding
+	Repositories         []service.RepositoryView
+	CanManageRepos       bool
 	CanEditInventory     bool
 	CanManageCredentials bool
 	CanEditJobs          bool
@@ -82,6 +88,7 @@ func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
 		CanEditInventory: access.Can(auth.PermInventoryEdit), CanManageCredentials: access.Can(auth.PermCredentialManage),
 		CanEditJobs: access.Can(auth.PermJobEdit), CanRun: access.Can(auth.PermExecutionRun),
 		CanAdhoc: access.Can(auth.PermAdhocRun), CanForgetKeys: access.Can(auth.PermHostKeyAccept),
+		CanManageRepos: access.Can(auth.PermRepositoryManage),
 	}
 	steps := []func() error{
 		func() (err error) { d.Jobs, err = u.svc.ListJobs(ctx, name); return },
@@ -93,6 +100,7 @@ func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
 		func() (err error) { d.Credentials, err = u.svc.ListCredentials(ctx, name); return },
 		func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return },
 		func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
+		func() (err error) { d.Repositories, err = u.svc.ListRepositories(ctx, name); return },
 	}
 	for _, step := range steps {
 		if err = step(); err != nil {
@@ -122,8 +130,11 @@ type inventoryData struct {
 	Inventory service.InventoryView
 	Crumbs    []crumb
 	BaseURL   string
-	CanEdit   bool
-	Results   nodeResults
+	CanEdit   bool // settings (not for inventories from a repository)
+	CanDetach bool
+	// CanRefresh runs an Ansible inventory's sync.
+	CanRefresh bool
+	Results    nodeResults
 }
 
 func (u *UI) nodeResults(r *http.Request, project, inventory string, canEdit bool) (nodeResults, error) {
@@ -157,13 +168,18 @@ func (u *UI) inventoryPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := access.Can(auth.PermInventoryEdit)
-	res, err := u.nodeResults(r, pname, iname, canEdit)
+	fromGit := inv.Origin.FromGit()
+	// Nodes are edited only in static inventories defined here.
+	res, err := u.nodeResults(r, pname, iname, canEdit && !fromGit && inv.Kind == store.InventoryStatic)
 	if err != nil {
 		u.fail(w, r, err)
 		return
 	}
+	canRefresh := canEdit && inv.Kind != store.InventoryStatic &&
+		(inv.Kind != store.InventoryAnsiblePlugin || access.Can(auth.PermPluginInventoryEdit))
 	u.render(w, r, http.StatusOK, "inventory", inventoryData{
-		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canEdit, Results: res,
+		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canEdit && !fromGit, CanDetach: canEdit && fromGit,
+		CanRefresh: canRefresh, Results: res,
 		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: iname}},
 	})
 }
@@ -198,15 +214,61 @@ func (u *UI) nodesPartial(w http.ResponseWriter, r *http.Request) {
 
 type inventoryForm struct {
 	Name, Description, HostKeyPolicy, DefaultUsername, DefaultPort, DefaultCredential string
+	// Ansible inventories (kind ansible-file or ansible-plugin).
+	Kind, Repository, Path, Plugin, Config, RefreshInterval, Credentials, VaultCredentials, Runtime, Image, WorkerSelector string
+}
+
+// source reads the Ansible source fields.
+func (f inventoryForm) source() (inventory.Source, []service.FieldError) {
+	var errs []service.FieldError
+	src := inventory.Source{
+		Repository: f.Repository, Path: f.Path, Plugin: f.Plugin, Runtime: f.Runtime, Image: f.Image,
+		Credentials: splitList(f.Credentials), VaultCredentials: splitList(f.VaultCredentials),
+	}
+	if strings.TrimSpace(f.Config) != "" {
+		if err := yaml.Unmarshal([]byte(f.Config), &src.Config); err != nil {
+			errs = append(errs, service.FieldError{Field: "source.config", Message: "must be YAML settings for the plugin: " + err.Error()})
+		}
+		delete(src.Config, "plugin") // the plugin field names it
+	}
+	if f.RefreshInterval != "" {
+		d, err := time.ParseDuration(f.RefreshInterval)
+		if err != nil {
+			errs = append(errs, service.FieldError{Field: "source.refresh_interval", Message: "must be a duration such as 15m"})
+		}
+		src.RefreshInterval = jobs.Duration(d)
+	}
+	sel, selErrs := parseKeyValues(f.WorkerSelector, "source.worker_selector")
+	errs = append(errs, selErrs...)
+	if len(sel) > 0 {
+		src.WorkerSelector = sel
+	}
+	return src, errs
+}
+
+// sourceForm fills the Ansible source fields of a form.
+func sourceForm(f *inventoryForm, s inventory.Source) {
+	f.Repository, f.Path, f.Plugin, f.Runtime, f.Image = s.Repository, s.Path, s.Plugin, s.Runtime, s.Image
+	f.Credentials, f.VaultCredentials = strings.Join(s.Credentials, ", "), strings.Join(s.VaultCredentials, ", ")
+	f.WorkerSelector = formatKeyValues(s.WorkerSelector)
+	if s.RefreshInterval != 0 {
+		f.RefreshInterval = time.Duration(s.RefreshInterval).String()
+	}
+	if len(s.Config) > 0 {
+		if b, err := yaml.Marshal(s.Config); err == nil {
+			f.Config = string(b)
+		}
+	}
 }
 
 type inventoryFormData struct {
-	Crumbs      []crumb
-	Form        inventoryForm
-	Errors      []service.FieldError
-	Credentials []string
-	Editing     bool
-	CancelURL   string
+	Crumbs       []crumb
+	Form         inventoryForm
+	Errors       []service.FieldError
+	Credentials  []string
+	Repositories []string
+	Editing      bool
+	CancelURL    string
 }
 
 func (u *UI) credentialNames(r *http.Request, project string) ([]string, error) {
@@ -229,6 +291,17 @@ func (u *UI) inventoryFormPage(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	d.Credentials = creds
+	repos, err := u.svc.ListRepositories(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	for _, repo := range repos {
+		d.Repositories = append(d.Repositories, repo.Name)
+	}
+	if d.Form.Kind == "" {
+		d.Form.Kind = store.InventoryStatic
+	}
 	if d.Editing {
 		d.CancelURL = inventoryURL(pname, d.Form.Name)
 		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: d.Form.Name, URL: d.CancelURL}, {Label: "Settings"}}
@@ -251,10 +324,14 @@ func (u *UI) newInventory(w http.ResponseWriter, r *http.Request) {
 }
 
 func readInventoryForm(r *http.Request) (inventoryForm, *int, []service.FieldError) {
+	get := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
 	f := inventoryForm{
 		Name: r.PostForm.Get("name"), Description: r.PostForm.Get("description"), HostKeyPolicy: r.PostForm.Get("host_key_policy"),
 		DefaultUsername: r.PostForm.Get("default_username"), DefaultPort: r.PostForm.Get("default_port"),
 		DefaultCredential: r.PostForm.Get("default_credential"),
+		Kind:              get("kind"), Repository: get("repository"), Path: get("path"), Plugin: get("plugin"), Config: r.PostForm.Get("config"),
+		RefreshInterval: get("refresh_interval"), Credentials: get("credentials"), VaultCredentials: get("vault_credentials"),
+		Runtime: get("runtime"), Image: get("image"), WorkerSelector: r.PostForm.Get("worker_selector"),
 	}
 	port, err := parsePort(f.DefaultPort)
 	if err != nil {
@@ -272,7 +349,14 @@ func (u *UI) createInventory(w http.ResponseWriter, r *http.Request) {
 	if errs == nil {
 		in := service.InventoryInput{
 			Name: f.Name, Description: f.Description, HostKeyPolicy: f.HostKeyPolicy,
-			DefaultUsername: f.DefaultUsername, DefaultCredential: f.DefaultCredential,
+			DefaultUsername: f.DefaultUsername, DefaultCredential: f.DefaultCredential, Kind: f.Kind,
+		}
+		if f.Kind != "" && f.Kind != store.InventoryStatic {
+			var srcErrs []service.FieldError
+			if in.Source, srcErrs = f.source(); srcErrs != nil {
+				u.inventoryFormPage(w, r, http.StatusBadRequest, inventoryFormData{Form: f, Errors: srcErrs})
+				return
+			}
 		}
 		if port != nil {
 			in.DefaultPort = *port
@@ -303,10 +387,12 @@ func (u *UI) editInventory(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	u.inventoryFormPage(w, r, http.StatusOK, inventoryFormData{Editing: true, Form: inventoryForm{
+	form := inventoryForm{
 		Name: inv.Name, Description: inv.Description, HostKeyPolicy: inv.HostKeyPolicy, DefaultUsername: inv.DefaultUsername,
-		DefaultPort: strconv.Itoa(inv.DefaultPort), DefaultCredential: inv.DefaultCredential,
-	}})
+		DefaultPort: strconv.Itoa(inv.DefaultPort), DefaultCredential: inv.DefaultCredential, Kind: inv.Kind,
+	}
+	sourceForm(&form, inv.Source)
+	u.inventoryFormPage(w, r, http.StatusOK, inventoryFormData{Editing: true, Form: form})
 }
 
 func (u *UI) updateInventory(w http.ResponseWriter, r *http.Request) {
@@ -316,6 +402,17 @@ func (u *UI) updateInventory(w http.ResponseWriter, r *http.Request) {
 	pname, iname := r.PathValue("project"), r.PathValue("inventory")
 	f, port, errs := readInventoryForm(r)
 	f.Name = iname
+	cur, err := u.svc.GetInventory(r.Context(), pname, iname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	f.Kind = cur.Kind
+	var src *inventory.Source
+	if errs == nil && cur.Kind != store.InventoryStatic {
+		s, srcErrs := f.source()
+		errs, src = srcErrs, &s
+	}
 	if errs == nil {
 		if port == nil {
 			p := 22
@@ -323,7 +420,7 @@ func (u *UI) updateInventory(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err := u.svc.UpdateInventory(r.Context(), pname, iname, service.InventoryUpdate{
 			Description: &f.Description, HostKeyPolicy: &f.HostKeyPolicy, DefaultUsername: &f.DefaultUsername,
-			DefaultPort: port, DefaultCredential: &f.DefaultCredential,
+			DefaultPort: port, DefaultCredential: &f.DefaultCredential, Source: src,
 		})
 		if err == nil {
 			http.Redirect(w, r, inventoryURL(pname, iname), http.StatusSeeOther)

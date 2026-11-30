@@ -1,10 +1,10 @@
 -- name: CreateExecution :one
 INSERT INTO executions (id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options,
-                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, queued_at)
+                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, repositories, queued_at)
 VALUES (sqlc.arg(id), sqlc.arg(project_id), sqlc.narg(job_id), sqlc.arg(kind), sqlc.arg(job_name),
         sqlc.arg(job_version), sqlc.arg(spec), sqlc.arg(options), sqlc.arg(secret_options), sqlc.arg(trigger),
         sqlc.narg(triggered_by), sqlc.arg(triggered_by_name), 'queued', sqlc.narg(retry_of), sqlc.arg(avoid_worker),
-        sqlc.arg(queued_at))
+        sqlc.arg(repositories), sqlc.arg(queued_at))
 RETURNING *;
 
 -- name: GetExecution :one

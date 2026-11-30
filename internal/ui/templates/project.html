@@ -73,6 +73,30 @@
 
 <section class="section">
   <div class="section-head">
+    <h2>Repositories</h2>
+    {{if .Data.CanManageRepos}}<a class="button" href="/projects/{{.Data.Project.Name}}/repositories/new">Add repository</a>{{end}}
+  </div>
+  {{if .Data.Repositories}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>URL</th><th>Branch</th><th>Last sync</th></tr></thead>
+    <tbody>
+    {{range .Data.Repositories}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$.Data.Project.Name}}/repositories/{{.Name}}">{{.Name}}</a></td>
+        <td class="mono small">{{.URL}}</td>
+        <td class="mono">{{.Ref}}</td>
+        <td class="small">{{if .LastSyncStatus}}<span class="status status-{{.LastSyncStatus}}">{{.LastSyncStatus}}</span> {{ts .LastSyncAt}}{{with .LastCommit}} · <span class="mono">{{sha .}}</span>{{end}}{{else}}<span class="muted">not yet</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No repositories. Add one to define jobs and inventories in Git and to run playbooks and scripts from it.</p>
+  {{end}}
+</section>
+
+<section class="section">
+  <div class="section-head">
     <h2>Credentials</h2>
     {{if .Data.CanManageCredentials}}<a class="button" href="/projects/{{.Data.Project.Name}}/credentials/new">New credential</a>{{end}}
   </div>

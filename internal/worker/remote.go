@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -74,6 +75,7 @@ func newRemote(ctx context.Context, cfg config.Worker, name string, caps []strin
 	conn, err := grpc.NewClient(cfg.Server,
 		grpc.WithTransportCredentials(credentials.NewTLS(id.tlsConfig())),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 20 * time.Second, Timeout: 10 * time.Second, PermitWithoutStream: true}),
+		grpc.WithDefaultCallOptions(grpc.MaxCallSendMsgSize(64<<20)), // inventory results can be large
 	)
 	if err != nil {
 		return nil, err
@@ -336,7 +338,7 @@ func (r *remote) Next(ctx context.Context) (workerapi.Assignment, workerapi.Repo
 			r.mu.Unlock()
 		},
 	}
-	return workerapi.Assignment{Plan: plan, Cancel: cancel}, rep, nil
+	return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: r}, rep, nil
 }
 
 // confirm tells the server the execution starts. Without a confirmation
@@ -408,4 +410,30 @@ func (r *remote) renewLoop(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// Snapshot downloads a repository snapshot from the server.
+func (r *remote) Snapshot(ctx context.Context, executionID, repositoryID, commit string) (io.ReadCloser, error) {
+	stream, err := r.client.FetchSnapshot(ctx, &pb.FetchSnapshotRequest{ExecutionId: executionID, RepositoryId: repositoryID, Commit: commit}, grpc.WaitForReady(true))
+	if err != nil {
+		return nil, err
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		for {
+			chunk, err := stream.Recv()
+			if err == io.EOF {
+				pw.Close()
+				return
+			}
+			if err != nil {
+				pw.CloseWithError(err)
+				return
+			}
+			if _, err := pw.Write(chunk.Data); err != nil {
+				return
+			}
+		}
+	}()
+	return pr, nil
 }

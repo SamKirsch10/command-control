@@ -23,8 +23,20 @@ const (
 	HostKeyInsecure = "insecure"
 )
 
-// InventoryStatic is the only inventory kind so far.
-const InventoryStatic = "static"
+// Inventory kinds: nodes managed here, or read by Ansible from a file in a
+// repository or from an inventory plugin (sdd/inventory.md).
+const (
+	InventoryStatic        = "static"
+	InventoryAnsibleFile   = "ansible-file"
+	InventoryAnsiblePlugin = "ansible-plugin"
+)
+
+// Inventory sync statuses.
+const (
+	InventorySyncQueued    = "queued"
+	InventorySyncSucceeded = "succeeded"
+	InventorySyncFailed    = "failed"
+)
 
 // Credential is a typed secret. SecretData is sealed by internal/secrets
 // with associated data bound to ID; the store never sees plaintext.
@@ -73,8 +85,17 @@ type Inventory struct {
 	DefaultUsername     string
 	DefaultPort         int
 	DefaultCredentialID *string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	Origin              Origin
+	// Source configures an Ansible inventory (internal/inventory.Source).
+	Source json.RawMessage
+	// The last inventory sync of an Ansible inventory.
+	SyncStatus      string
+	SyncError       string
+	SyncedAt        *time.Time
+	SyncedCommit    string
+	SyncExecutionID string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // NewInventory holds the fields for creating an inventory.
@@ -87,6 +108,17 @@ type NewInventory struct {
 	DefaultUsername     string
 	DefaultPort         int
 	DefaultCredentialID *string
+	Origin              Origin
+	Source              json.RawMessage
+}
+
+// InventorySync records an inventory sync's outcome.
+type InventorySync struct {
+	Status      string
+	Error       string
+	At          time.Time
+	Commit      string
+	ExecutionID string
 }
 
 // Node is a target host. A nil Port or empty Username falls back to the
@@ -143,9 +175,19 @@ type InventoryQueries interface {
 	GetInventory(ctx context.Context, id string) (Inventory, error)
 	GetInventoryByName(ctx context.Context, projectID, name string) (Inventory, error)
 	ListInventories(ctx context.Context, projectID string) ([]Inventory, error)
-	// UpdateInventory saves everything except ID, ProjectID, Name and Kind.
+	// UpdateInventory saves the settings, Origin and Source (not ID,
+	// ProjectID, Name, Kind or the sync state).
 	UpdateInventory(ctx context.Context, i Inventory) (Inventory, error)
 	DeleteInventory(ctx context.Context, id string) error
+	// ListAllInventories lists every project's inventories of a kind.
+	ListAllInventories(ctx context.Context, kind string) ([]Inventory, error)
+	ListInventoriesByOrigin(ctx context.Context, repositoryID string) ([]Inventory, error)
+	// UpdateInventorySync records a sync; Commit and ExecutionID are kept
+	// when empty.
+	UpdateInventorySync(ctx context.Context, id string, s InventorySync) error
+	// DeleteInventoryNodes removes all of an inventory's nodes (before an
+	// Ansible inventory's sync replaces them).
+	DeleteInventoryNodes(ctx context.Context, inventoryID string) error
 }
 
 // NodeQueries manages nodes.

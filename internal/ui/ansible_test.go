@@ -39,7 +39,7 @@ func TestAnsibleStepInEditorAndRun(t *testing.T) {
 		"tab": {"form"}, "op": {"save"},
 	}
 	resp, body = e.do(pa, "POST", "/projects/web/jobs/new", form)
-	for _, want := range []string{"must be a clean absolute path", "is not a valid variable name", "must be between 0 and 4",
+	for _, want := range []string{"required: name the repository the file is in", "is not a valid variable name", "must be between 0 and 4",
 		"credential key is a ssh-key credential, not ansible-vault", "no credential named nope"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("save with problems: %d, lacks %q", resp.StatusCode, want)

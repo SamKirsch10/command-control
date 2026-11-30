@@ -1,0 +1,557 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/gitsync"
+	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/resources"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+// Sync triggers.
+const (
+	SyncManual   = "manual"
+	SyncInterval = "interval"
+	SyncWebhook  = "webhook"
+	SyncCreated  = "created"
+)
+
+// syncTimeout bounds one repository sync.
+const syncTimeout = 2 * time.Minute
+
+// SyncRepository syncs a repository now (job:edit) and returns the result.
+func (s *Service) SyncRepository(ctx context.Context, project, name string) (store.RepositorySync, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	if err != nil {
+		return store.RepositorySync{}, err
+	}
+	r, err := s.repositoryByName(ctx, p.ID, name)
+	if err != nil {
+		return store.RepositorySync{}, err
+	}
+	return s.syncRepository(ctx, p, r, SyncManual)
+}
+
+// SyncDueRepositories syncs every repository whose interval has passed since
+// lastAttempt, which the caller keeps. It runs without a user.
+func (s *Service) SyncDueRepositories(ctx context.Context, lastAttempt map[string]time.Time) {
+	if s.mirrors == nil {
+		return
+	}
+	repos, err := s.store.ListAllRepositories(ctx)
+	if err != nil {
+		s.logger.Error("listing repositories", "error", err)
+		return
+	}
+	for _, r := range repos {
+		if r.SyncInterval <= 0 || time.Since(lastAttempt[r.ID]) < r.SyncInterval || ctx.Err() != nil {
+			continue
+		}
+		lastAttempt[r.ID] = time.Now()
+		p, err := s.store.GetProject(ctx, r.ProjectID)
+		if err != nil {
+			continue
+		}
+		if _, err := s.syncRepository(ctx, p, r, SyncInterval); err != nil && ctx.Err() == nil {
+			s.logger.Warn("repository sync failed", "project", p.Name, "repository", r.Name, "error", err)
+		}
+	}
+}
+
+// syncRepository fetches a repository and applies its resources, all or
+// nothing (GIT-5, GIT-6). A failed sync is recorded, not returned as an
+// error; the error return is for problems recording it.
+func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.Repository, trigger string) (store.RepositorySync, error) {
+	if s.mirrors == nil {
+		return store.RepositorySync{}, conflict("git_unavailable", "Git sync is not available on this server")
+	}
+	defer s.syncLocks.lock(r.ID)()
+	// Re-read: a sync may have finished while this one waited.
+	if cur, err := s.store.GetRepository(ctx, r.ID); err == nil {
+		r = cur
+	}
+	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
+	defer cancel()
+	rec := store.RepositorySync{RepositoryID: r.ID, Trigger: trigger, PreviousCommit: r.LastCommit, StartedAt: store.Now()}
+	finish := func(err error) (store.RepositorySync, error) {
+		rec.FinishedAt = store.Now()
+		rec.Status = store.SyncSucceeded
+		if err != nil {
+			rec.Status, rec.Error = store.SyncFailed, err.Error()
+		}
+		if rerr := s.store.RecordRepositorySync(context.WithoutCancel(ctx), rec); rerr != nil {
+			return rec, rerr
+		}
+		return rec, nil
+	}
+
+	auth, err := s.gitAuth(ctx, r)
+	if err != nil {
+		return finish(err)
+	}
+	c, err := s.mirrors.Fetch(ctx, r.ID, r.URL, r.Ref, auth)
+	if err != nil {
+		return finish(err)
+	}
+	rec.Commit, rec.Author, rec.Message = c.SHA, c.Author, firstLine(c.Message)
+	// Routine syncs that find nothing new aren't recorded (GIT-7 is about
+	// changes); a failed previous sync is retried in full.
+	if trigger == SyncInterval && c.SHA == r.LastCommit && r.LastSyncStatus == store.SyncSucceeded {
+		return rec, nil
+	}
+	files, err := s.mirrors.ResourceFiles(r.ID, c.SHA, r.ResourceDir)
+	if err != nil {
+		return finish(err)
+	}
+	summary, changedInventories, err := s.reconcile(ctx, p, r, c.SHA, files)
+	rec.Summary = summary
+	if err != nil {
+		return finish(err)
+	}
+	out, err := finish(nil)
+	if err != nil {
+		return out, err
+	}
+	// After a new commit, re-read the Ansible inventories that come from it
+	// (and those whose definition changed).
+	s.queueInventorySyncsAfter(ctx, p, r, c.SHA != r.LastCommit, changedInventories)
+	return out, nil
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	if len(line) > 200 {
+		line = line[:200]
+	}
+	return line
+}
+
+// maxProblems bounds the problems a failed sync reports.
+const maxProblems = 25
+
+// reconcile validates every resource, then creates, updates and deletes
+// what the repository defines in one transaction. It returns the inventories
+// it created or changed.
+func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Repository, sha string, files []gitsync.File) (store.SyncSummary, []string, error) {
+	var parsed []resources.Resource
+	var probs []string
+	addProb := func(pr resources.Problem) {
+		probs = append(probs, pr.Error())
+	}
+	seen := map[string]resources.Resource{}
+	for _, f := range files {
+		rs, ps := resources.ParseFile(f.Path, f.Data)
+		for _, pr := range ps {
+			addProb(pr)
+		}
+		for _, res := range rs {
+			at := resources.Problem{File: res.File, Line: res.Line}
+			switch {
+			case res.Project != "" && res.Project != p.Name:
+				at.Message = fmt.Sprintf("metadata.project is %q, but repository %s belongs to project %s", res.Project, r.Name, p.Name)
+				addProb(at)
+				continue
+			case !resourceNameRe.MatchString(res.Name):
+				at.Message = fmt.Sprintf("metadata.name %q %s", res.Name, resourceNameRule)
+				addProb(at)
+				continue
+			}
+			if prev, dup := seen[res.Key()]; dup {
+				at.Message = fmt.Sprintf("%s is also defined at %s:%d", res.Key(), prev.File, prev.Line)
+				addProb(at)
+				continue
+			}
+			seen[res.Key()] = res
+			parsed = append(parsed, res)
+		}
+	}
+
+	// Existing resources: ours to update or delete; anyone else's is a
+	// conflict (GIT-12).
+	jobsHere, err := s.store.ListJobs(ctx, p.ID)
+	if err != nil {
+		return store.SyncSummary{}, nil, err
+	}
+	invsHere, err := s.store.ListInventories(ctx, p.ID)
+	if err != nil {
+		return store.SyncSummary{}, nil, err
+	}
+	ours := func(o store.Origin) bool { return o.RepositoryID != nil && *o.RepositoryID == r.ID }
+	owner := func(o store.Origin) string {
+		if !o.FromGit() {
+			return "locally (detached or created in the UI or API)"
+		}
+		if other, err := s.store.GetRepository(ctx, *o.RepositoryID); err == nil {
+			return "in repository " + other.Name
+		}
+		return "in another repository"
+	}
+	existingJob := map[string]store.Job{}
+	for _, j := range jobsHere {
+		existingJob[j.Name] = j
+	}
+	existingInv := map[string]store.Inventory{}
+	for _, inv := range invsHere {
+		existingInv[inv.Name] = inv
+	}
+	// Inventories the repository defines can be targets of its jobs.
+	definedInv := map[string]bool{}
+	for _, res := range parsed {
+		if res.Kind == resources.KindInventory {
+			definedInv[res.Name] = true
+		}
+	}
+
+	type planned struct {
+		res  resources.Resource
+		job  *store.Job       // existing, for updates
+		inv  *store.Inventory // existing, for updates
+		spec json.RawMessage
+		src  json.RawMessage
+		cred *string
+		node []store.NewNode
+	}
+	var plan []planned
+	for _, res := range parsed {
+		at := resources.Problem{File: res.File, Line: res.Line}
+		pl := planned{res: res}
+		switch res.Kind {
+		case resources.KindJob:
+			if j, ok := existingJob[res.Name]; ok {
+				if !ours(j.Origin) {
+					at.Message = fmt.Sprintf("job %s already exists %s", res.Name, owner(j.Origin))
+					addProb(at)
+					continue
+				}
+				pl.job = &j
+			}
+			for _, fe := range s.validateGitJob(ctx, p, r, sha, res, definedInv) {
+				at.Message = fe
+				addProb(at)
+			}
+			pl.spec, _ = json.Marshal(res.Job)
+		case resources.KindInventory:
+			if inv, ok := existingInv[res.Name]; ok {
+				if !ours(inv.Origin) {
+					at.Message = fmt.Sprintf("inventory %s already exists %s", res.Name, owner(inv.Origin))
+					addProb(at)
+					continue
+				}
+				pl.inv = &inv
+			}
+			fes, cred, nodes := s.validateGitInventory(ctx, p, r, sha, res)
+			for _, fe := range fes {
+				at.Message = fe
+				addProb(at)
+			}
+			pl.cred, pl.node = cred, nodes
+			if res.Inventory.Kind != store.InventoryStatic {
+				pl.src, _ = json.Marshal(res.Inventory.Source)
+			}
+		}
+		plan = append(plan, pl)
+	}
+	if len(probs) > 0 {
+		if len(probs) > maxProblems {
+			probs = append(probs[:maxProblems], fmt.Sprintf("… and %d more problems", len(probs)-maxProblems))
+		}
+		return store.SyncSummary{}, nil, errors.New(strings.Join(probs, "\n"))
+	}
+
+	var sum store.SyncSummary
+	var changedInv []string
+	origin := func(res resources.Resource) store.Origin {
+		return store.Origin{RepositoryID: &r.ID, Path: res.File, Commit: sha}
+	}
+	err = s.store.WithTx(ctx, func(q store.Queries) error {
+		for _, pl := range plan {
+			res := pl.res
+			switch {
+			case res.Kind == resources.KindJob && pl.job == nil:
+				if _, err := q.CreateJob(ctx, store.NewJob{ProjectID: p.ID, Name: res.Name, Description: res.Description, Spec: pl.spec, Origin: origin(res)}); err != nil {
+					return fmt.Errorf("creating job %s: %w", res.Name, err)
+				}
+				sum.Created = append(sum.Created, res.Key())
+			case res.Kind == resources.KindJob:
+				j := *pl.job
+				if j.Description == res.Description && j.Origin.Path == res.File && jsonEqual(j.Spec, pl.spec) {
+					continue
+				}
+				j.Description, j.Spec, j.Origin = res.Description, pl.spec, origin(res)
+				if _, err := q.UpdateJob(ctx, j); err != nil {
+					return fmt.Errorf("updating job %s: %w", res.Name, err)
+				}
+				sum.Updated = append(sum.Updated, res.Key())
+			default:
+				changed, err := s.applyInventory(ctx, q, p, res, pl.inv, pl.cred, pl.src, pl.node, origin(res))
+				if err != nil {
+					return fmt.Errorf("inventory %s: %w", res.Name, err)
+				}
+				switch {
+				case pl.inv == nil:
+					sum.Created = append(sum.Created, res.Key())
+					changedInv = append(changedInv, res.Name)
+				case changed:
+					sum.Updated = append(sum.Updated, res.Key())
+					changedInv = append(changedInv, res.Name)
+				}
+			}
+		}
+		for _, j := range jobsHere {
+			if ours(j.Origin) && seen[resources.KindJob+"/"+j.Name].Name == "" {
+				if err := q.DeleteJob(ctx, j.ID); err != nil {
+					return err
+				}
+				sum.Deleted = append(sum.Deleted, resources.KindJob+"/"+j.Name)
+			}
+		}
+		for _, inv := range invsHere {
+			if ours(inv.Origin) && seen[resources.KindInventory+"/"+inv.Name].Name == "" {
+				if err := q.DeleteInventory(ctx, inv.ID); err != nil {
+					return err
+				}
+				sum.Deleted = append(sum.Deleted, resources.KindInventory+"/"+inv.Name)
+			}
+		}
+		return nil
+	})
+	return sum, changedInv, err
+}
+
+func jsonEqual(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return bytes.Equal(a, b)
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+// validateGitJob checks a job from a repository like one created in the UI,
+// plus the repository paths its steps use.
+func (s *Service) validateGitJob(ctx context.Context, p store.Project, r store.Repository, sha string, res resources.Resource, definedInv map[string]bool) []string {
+	var out []string
+	sp := *res.Job
+	if err := s.validateSpec(ctx, p, &sp, definedInv); err != nil {
+		e := AsError(err)
+		if e.Kind != KindValidation {
+			return []string{e.Message}
+		}
+		for _, d := range e.Details {
+			out = append(out, d.Field+": "+d.Message)
+		}
+	}
+	for i, st := range sp.Steps {
+		repo, path, field := "", "", ""
+		switch {
+		case st.Ansible != nil && !strings.HasPrefix(st.Ansible.Playbook, "/"):
+			repo, path, field = st.Ansible.Repository, st.Ansible.Playbook, fmt.Sprintf("spec.steps[%d].ansible.playbook", i)
+		case st.Script != nil && st.Script.Path != "":
+			repo, path, field = st.Script.Repository, st.Script.Path, fmt.Sprintf("spec.steps[%d].script.path", i)
+		default:
+			continue
+		}
+		// Paths in this repository are checked at this commit; paths in
+		// others when the job runs.
+		if repo != "" && repo != r.Name {
+			if _, err := s.repositoryByName(ctx, p.ID, repo); err != nil {
+				out = append(out, fmt.Sprintf("%s: no repository named %s in project %s", field, repo, p.Name))
+			}
+			continue
+		}
+		if ok, isDir, err := s.mirrors.Stat(r.ID, sha, path); err != nil || !ok || isDir {
+			out = append(out, fmt.Sprintf("%s: no file %s in the repository", field, path))
+		}
+	}
+	return out
+}
+
+// validateGitInventory checks an inventory from a repository and returns
+// its default credential and (for static inventories) its nodes.
+func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r store.Repository, sha string, res resources.Resource) ([]string, *string, []store.NewNode) {
+	spec := res.Inventory
+	var v validator
+	if spec.HostKeyPolicy == "" {
+		spec.HostKeyPolicy = store.HostKeyTOFU
+	}
+	if spec.DefaultPort == 0 {
+		spec.DefaultPort = 22
+	}
+	v.check(slices.Contains([]string{store.InventoryStatic, store.InventoryAnsibleFile, store.InventoryAnsiblePlugin}, spec.Kind),
+		"spec.kind", "must be static, ansible-file or ansible-plugin")
+	validateInventorySettings(&v, res.Description, spec.HostKeyPolicy, spec.DefaultUsername, spec.DefaultPort)
+	cred, err := s.credentialRef(ctx, &v, p, "spec.default_credential", spec.DefaultCredential)
+	if err != nil {
+		v.add("spec.default_credential", "%v", err)
+	}
+	for _, pr := range spec.Source.Validate(spec.Kind, "spec") {
+		v.add(pr.Path, "%s", pr.Message)
+	}
+	var nodes []store.NewNode
+	if spec.Kind == store.InventoryStatic {
+		names := map[string]bool{}
+		for i, n := range spec.Nodes {
+			var nv validator
+			nn := store.NewNode{Name: strings.TrimSpace(n.Name), Hostname: strings.TrimSpace(n.Hostname), Username: n.Username}
+			if n.Port != 0 {
+				port := n.Port
+				nn.Port = &port
+			}
+			validResourceName(&nv, "name", nn.Name, nodeNameRe, "must be 1-128 letters, digits, '.', '_' or '-'")
+			validateNodeConnection(&nv, nn.Hostname, nn.Port, nn.Username)
+			nn.Tags = normalizeTags(&nv, n.Tags)
+			nn.Attributes = normalizeAttributes(&nv, n.Attributes)
+			nn.HostKey = normalizeHostKey(&nv, n.HostKey)
+			if nn.CredentialID, err = s.credentialRef(ctx, &nv, p, "credential", n.Credential); err != nil {
+				nv.add("credential", "%v", err)
+			}
+			if names[nn.Name] {
+				nv.add("name", "duplicate node %s", nn.Name)
+			}
+			names[nn.Name] = true
+			for _, fe := range nv.errs {
+				v.add(fmt.Sprintf("spec.nodes[%d].%s", i, fe.Field), "%s", fe.Message)
+			}
+			nodes = append(nodes, nn)
+		}
+	} else {
+		if len(spec.Nodes) > 0 {
+			v.add("spec.nodes", "only static inventories list nodes; %s inventories read them with Ansible", spec.Kind)
+		}
+		src := spec.Source
+		if src.Repository != "" && src.Repository != r.Name {
+			if _, err := s.repositoryByName(ctx, p.ID, src.Repository); err != nil {
+				v.add("spec.repository", "no repository named %s in project %s", src.Repository, p.Name)
+			}
+		} else if src.Path != "" {
+			if ok, _, err := s.mirrors.Stat(r.ID, sha, src.Path); err != nil || !ok {
+				v.add("spec.path", "no file or directory %s in the repository", src.Path)
+			}
+		}
+		for _, name := range src.Credentials {
+			s.checkCredentialType(ctx, &v, p, "spec.credentials", name, store.CredentialGeneric)
+		}
+		for _, name := range src.VaultCredentials {
+			s.checkCredentialType(ctx, &v, p, "spec.vault_credentials", name, store.CredentialAnsibleVault)
+		}
+	}
+	out := make([]string, len(v.errs))
+	for i, fe := range v.errs {
+		out[i] = fe.Field + ": " + fe.Message
+	}
+	return out, cred, nodes
+}
+
+func (s *Service) checkCredentialType(ctx context.Context, v *validator, p store.Project, field, name, want string) {
+	c, err := s.store.GetCredentialByName(ctx, p.ID, name)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		v.add(field, "no credential named %s in project %s", name, p.Name)
+	case err != nil:
+		v.add(field, "%v", err)
+	case c.Type != want:
+		v.add(field, "credential %s is a %s credential, not %s", name, c.Type, want)
+	}
+}
+
+// applyInventory creates or updates an inventory from a repository, and
+// replaces a static inventory's nodes. It reports whether anything changed.
+func (s *Service) applyInventory(ctx context.Context, q store.Queries, p store.Project, res resources.Resource, cur *store.Inventory,
+	cred *string, src json.RawMessage, nodes []store.NewNode, origin store.Origin) (bool, error) {
+	spec := res.Inventory
+	if spec.HostKeyPolicy == "" {
+		spec.HostKeyPolicy = store.HostKeyTOFU
+	}
+	if spec.DefaultPort == 0 {
+		spec.DefaultPort = 22
+	}
+	var inv store.Inventory
+	var err error
+	changed := false
+	if cur == nil {
+		inv, err = q.CreateInventory(ctx, store.NewInventory{
+			ProjectID: p.ID, Name: res.Name, Kind: spec.Kind, Description: res.Description, HostKeyPolicy: spec.HostKeyPolicy,
+			DefaultUsername: spec.DefaultUsername, DefaultPort: spec.DefaultPort, DefaultCredentialID: cred, Origin: origin, Source: src,
+		})
+		if err != nil {
+			return false, err
+		}
+		changed = true
+	} else {
+		inv = *cur
+		if inv.Kind != spec.Kind {
+			return false, fmt.Errorf("its kind changed from %s to %s; rename it or delete and re-add it", inv.Kind, spec.Kind)
+		}
+		same := inv.Description == res.Description && inv.HostKeyPolicy == spec.HostKeyPolicy && inv.DefaultUsername == spec.DefaultUsername &&
+			inv.DefaultPort == spec.DefaultPort && reflect.DeepEqual(inv.DefaultCredentialID, cred) && inv.Origin.Path == origin.Path &&
+			(spec.Kind == store.InventoryStatic || jsonEqual(inv.Source, src))
+		if !same {
+			inv.Description, inv.HostKeyPolicy, inv.DefaultUsername, inv.DefaultPort = res.Description, spec.HostKeyPolicy, spec.DefaultUsername, spec.DefaultPort
+			inv.DefaultCredentialID, inv.Origin, inv.Source = cred, origin, src
+			if inv, err = q.UpdateInventory(ctx, inv); err != nil {
+				return false, err
+			}
+			changed = true
+		}
+	}
+	if spec.Kind != store.InventoryStatic {
+		return changed, nil
+	}
+	existing, err := q.ListNodes(ctx, inv.ID)
+	if err != nil {
+		return false, err
+	}
+	if cur != nil && sameNodes(existing, nodes) {
+		return changed, nil
+	}
+	if err := q.DeleteInventoryNodes(ctx, inv.ID); err != nil {
+		return false, err
+	}
+	for _, n := range nodes {
+		n.InventoryID = inv.ID
+		if _, err := q.CreateNode(ctx, n); err != nil {
+			return false, fmt.Errorf("node %s: %w", n.Name, err)
+		}
+	}
+	return true, nil
+}
+
+func sameNodes(have []store.Node, want []store.NewNode) bool {
+	if len(have) != len(want) {
+		return false
+	}
+	byName := map[string]store.Node{}
+	for _, n := range have {
+		byName[n.Name] = n
+	}
+	for _, w := range want {
+		h, ok := byName[w.Name]
+		if !ok || h.Hostname != w.Hostname || !reflect.DeepEqual(h.Port, w.Port) || h.Username != w.Username ||
+			!slices.Equal(h.Tags, w.Tags) || !reflect.DeepEqual(nonNilMap(h.Attributes), nonNilMap(w.Attributes)) ||
+			!reflect.DeepEqual(h.CredentialID, w.CredentialID) || h.HostKey != w.HostKey {
+			return false
+		}
+	}
+	return true
+}
+
+func nonNilMap(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
+}
+
+// parseSource reads an inventory's Ansible source.
+func parseSource(inv store.Inventory) (inventory.Source, error) {
+	return inventory.ParseSource(inv.Source)
+}

@@ -77,7 +77,7 @@ func Open(ctx context.Context, path string, logger *slog.Logger) (*Store, error)
 		db.Close()
 		return nil, fmt.Errorf("open sqlite %s: %w", path, err)
 	}
-	m, err := store.NewMigrator(store.DialectSQLite, db, Migrations(), logger)
+	m, err := store.NewMigrator(store.DialectSQLite, db, Migrations(), logger, goMigrations()...)
 	if err != nil {
 		db.Close()
 		return nil, err

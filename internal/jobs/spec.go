@@ -72,6 +72,29 @@ type Spec struct {
 	Idempotent bool       `json:"idempotent,omitempty" yaml:"idempotent,omitempty"`
 	RetryLost  *RetryLost `json:"retry_lost,omitempty" yaml:"retry_lost,omitempty"`
 	Steps      []Step     `json:"steps" yaml:"steps"`
+	// InventorySync is the task of an inventory sync (an execution of kind
+	// system, D-024). It is internal: job definitions can't set it.
+	InventorySync *InventorySync `json:"inventory_sync,omitempty" yaml:"-"`
+}
+
+// InventorySync runs ansible-inventory --list for an Ansible inventory.
+type InventorySync struct {
+	InventoryID string `json:"inventory_id"`
+	// Kind is ansible-file or ansible-plugin.
+	Kind string `json:"kind"`
+	// Repository and Path locate the inventory file or directory, or a
+	// plugin config file. Config is an inline plugin config (YAML).
+	Repository string `json:"repository,omitempty"`
+	Path       string `json:"path,omitempty"`
+	Plugin     string `json:"plugin,omitempty"`
+	Config     string `json:"config,omitempty"`
+	// EnvCredentials are generic credentials exported as environment
+	// variables for plugins (INV-P3).
+	EnvCredentials   []string `json:"env_credentials,omitempty"`
+	VaultCredentials []string `json:"vault_credentials,omitempty"`
+	Runtime          string   `json:"runtime"`
+	Image            string   `json:"image,omitempty"`
+	Pull             string   `json:"pull,omitempty"`
 }
 
 // RetryLost re-queues an execution whose worker was lost mid-run (D-037).
@@ -98,6 +121,16 @@ func (s Spec) Requirements() [][]string {
 		}
 		out = append(out, alts)
 	}
+	if t := s.InventorySync; t != nil {
+		switch t.Runtime {
+		case RuntimeHost:
+			add(CapabilityAnsibleHost)
+		case RuntimeContainer:
+			add(CapabilityAnsibleContainer)
+		default:
+			add(CapabilityAnsibleHost, CapabilityAnsibleContainer)
+		}
+	}
 	for _, st := range s.Steps {
 		switch {
 		case st.Ansible == nil:
@@ -121,6 +154,43 @@ var (
 	labelKeyRe   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._/-]{0,62})$`)
 	labelValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,63}$`)
 )
+
+var repoNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$`) // as resource names
+
+func checkRepositoryName(p *problems, path, name string) {
+	if name != "" && !repoNameRe.MatchString(name) {
+		p.add(path, "%q is not a repository name", name)
+	}
+}
+
+// RepoPath reports whether p is a clean relative path inside a repository.
+func RepoPath(p string) bool {
+	return p != "" && !strings.HasPrefix(p, "/") && filepath.Clean(p) == p && p != "." &&
+		!strings.HasPrefix(p, "../") && p != ".." && !strings.ContainsAny(p, "\x00\n\\")
+}
+
+// Repositories lists the repositories the spec's steps use; "" means the
+// repository the job is defined in.
+func (s Spec) Repositories() []string {
+	var out []string
+	add := func(name string) {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	for _, st := range s.Steps {
+		switch {
+		case st.Ansible != nil && !strings.HasPrefix(st.Ansible.Playbook, "/"):
+			add(st.Ansible.Repository)
+		case st.Script != nil && st.Script.Path != "":
+			add(st.Script.Repository)
+		}
+	}
+	if t := s.InventorySync; t != nil && t.Repository != "" {
+		add(t.Repository)
+	}
+	return out
+}
 
 // ValidLabel checks a worker label or selector entry.
 func ValidLabel(k, v string) error {
@@ -186,11 +256,15 @@ const (
 // Unlike command and script steps it runs once for all nodes (or once per
 // node in node-first order).
 type Ansible struct {
-	// Playbook is an absolute path on the worker, until playbooks can come
-	// from Git repositories (milestone 7). Its directory is the project
-	// directory: ansible.cfg, roles/ and group_vars/ there are used.
+	// Playbook is a path in Repository, or an absolute path on the worker
+	// (D-081). The repository's root, or for a worker path the playbook's
+	// directory, is the Ansible project directory: its ansible.cfg, roles/
+	// and group_vars/ are used.
 	Playbook string `json:"playbook" yaml:"playbook"`
-	Runtime  string `json:"runtime,omitempty" yaml:"runtime,omitempty"`
+	// Repository names a repository of the project. In a job defined in a
+	// repository, a relative playbook without it is in that repository.
+	Repository string `json:"repository,omitempty" yaml:"repository,omitempty"`
+	Runtime    string `json:"runtime,omitempty" yaml:"runtime,omitempty"`
 	// Image is the execution environment for the container runtime
 	// (default: the worker's ansible.default_image).
 	Image string `json:"image,omitempty" yaml:"image,omitempty"`
@@ -211,8 +285,11 @@ type Ansible struct {
 
 // Script is an inline script uploaded to each node.
 type Script struct {
-	Inline      string   `json:"inline,omitempty" yaml:"inline,omitempty"`
+	Inline string `json:"inline,omitempty" yaml:"inline,omitempty"`
+	// Path is a script file in Repository (or, in a job defined in a
+	// repository, in that repository).
 	Path        string   `json:"path,omitempty" yaml:"path,omitempty"`
+	Repository  string   `json:"repository,omitempty" yaml:"repository,omitempty"`
 	Interpreter string   `json:"interpreter,omitempty" yaml:"interpreter,omitempty"`
 	Args        []string `json:"args,omitempty" yaml:"args,omitempty"`
 }
@@ -426,6 +503,9 @@ func Validate(sp Spec) []Problem {
 		p.add("spec.options", "at most one node-list option")
 	}
 
+	if sp.InventorySync != nil {
+		p.add("spec", "inventory_sync is internal to inventory syncs")
+	}
 	if strings.TrimSpace(sp.Targets.Inventory) == "" {
 		p.add("spec.targets.inventory", "required")
 	}
@@ -495,8 +575,15 @@ func Validate(sp Spec) []Problem {
 			p.add(path, "set only one of command, script and ansible")
 		case s.Ansible != nil:
 			validateAnsible(&p, path+".ansible", *s.Ansible, sp.Strategy.Order, names, seen)
+		case s.Script != nil && s.Script.Path != "" && s.Script.Inline != "":
+			p.add(path+".script", "set only one of inline and path")
 		case s.Script != nil && s.Script.Path != "":
-			p.add(path+".script.path", "scripts from repositories need Git sync, which isn't available yet; use inline")
+			if !RepoPath(s.Script.Path) {
+				p.add(path+".script.path", "must be a relative path in the repository, such as scripts/check.sh")
+			}
+			checkRepositoryName(&p, path+".script.repository", s.Script.Repository)
+		case s.Script != nil && s.Script.Repository != "":
+			p.add(path+".script.repository", "only used with path")
 		case s.Script != nil && strings.TrimSpace(s.Script.Inline) == "":
 			p.add(path+".script.inline", "required")
 		}
@@ -547,9 +634,17 @@ func validateAnsible(p *problems, path string, a Ansible, order string, options,
 	switch {
 	case a.Playbook == "":
 		p.add(path+".playbook", "required")
-	case !strings.HasPrefix(a.Playbook, "/") || filepath.Clean(a.Playbook) != a.Playbook || strings.ContainsAny(a.Playbook, "\x00\n"):
-		p.add(path+".playbook", "must be a clean absolute path on the worker, such as /srv/ansible/site.yml")
+	case strings.HasPrefix(a.Playbook, "/"):
+		if filepath.Clean(a.Playbook) != a.Playbook || strings.ContainsAny(a.Playbook, "\x00\n") {
+			p.add(path+".playbook", "must be a clean absolute path on the worker, such as /srv/ansible/site.yml")
+		}
+		if a.Repository != "" {
+			p.add(path+".playbook", "a playbook in a repository is a relative path, such as playbooks/site.yml")
+		}
+	case !RepoPath(a.Playbook):
+		p.add(path+".playbook", "must be a path in the repository, such as playbooks/site.yml, or an absolute path on the worker")
 	}
+	checkRepositoryName(p, path+".repository", a.Repository)
 	if !slices.Contains([]string{RuntimeAuto, RuntimeHost, RuntimeContainer}, a.Runtime) {
 		p.add(path+".runtime", "must be auto, host or container")
 	}

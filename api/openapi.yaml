@@ -23,6 +23,8 @@ tags:
     description: The authenticated user
   - name: users
     description: User administration (admin only)
+  - name: repositories
+    description: Git repositories and sync (sdd/git-sync.md)
   - name: workers
     description: Remote workers and join tokens (admin only)
   - name: projects
@@ -718,6 +720,178 @@ paths:
         "204": { description: Job deleted }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/repositories:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listRepositories
+      tags: [repositories]
+      summary: List repositories
+      responses:
+        "200":
+          description: Repositories
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepositoryList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createRepository
+      tags: [repositories]
+      summary: Add a repository (repository:manage)
+      description: The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRepositoryRequest" }
+      responses:
+        "201":
+          description: Repository added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedRepository" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/repositories/{repository}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: repository, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRepository
+      tags: [repositories]
+      summary: Get a repository
+      responses:
+        "200":
+          description: The repository
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateRepository
+      tags: [repositories]
+      summary: Update a repository (repository:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRepositoryRequest" }
+      responses:
+        "200":
+          description: The updated repository
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteRepository
+      tags: [repositories]
+      summary: Delete a repository and what it defines (repository:manage)
+      responses:
+        "204": { description: Repository deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/repositories/{repository}/sync:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: repository, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: syncRepository
+      tags: [repositories]
+      summary: Sync a repository now (job:edit)
+      description: Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+      responses:
+        "200":
+          description: The sync
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepositorySync" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/repositories/{repository}/syncs:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: repository, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listRepositorySyncs
+      tags: [repositories]
+      summary: List a repository's recent syncs
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Syncs, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepositorySyncList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/repositories/{repository}/webhook-secret:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: repository, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: rotateWebhookSecret
+      tags: [repositories]
+      summary: Replace the webhook secret (repository:manage)
+      responses:
+        "200":
+          description: The new secret
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/jobs/{job}/detach:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/JobName"
+    post:
+      operationId: detachJob
+      tags: [jobs]
+      summary: Make a job from a repository local (GIT-11)
+      description: Delete its file from the repository too, or the next sync fails with a conflict.
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories/{inventory}/detach:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/InventoryName"
+    post:
+      operationId: detachInventory
+      tags: [inventories]
+      summary: Make an inventory from a repository local (GIT-11)
+      responses:
+        "200":
+          description: The inventory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inventory" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/inventories/{inventory}/refresh:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - $ref: "#/components/parameters/InventoryName"
+    post:
+      operationId: refreshInventory
+      tags: [inventories]
+      summary: Sync an Ansible inventory now
+      description: Queues a system execution that runs ansible-inventory on a worker.
+      responses:
+        "202":
+          description: The queued sync
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Execution" }
+        default: { $ref: "#/components/responses/Error" }
+
   /projects/{project}/jobs/{job}/run:
     parameters:
       - $ref: "#/components/parameters/ProjectName"
@@ -1232,13 +1406,25 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [static] }
+        kind: { $ref: "#/components/schemas/InventoryKind" }
         description: { type: string }
         host_key_policy: { $ref: "#/components/schemas/HostKeyPolicy" }
         default_username: { type: string }
         default_port: { type: integer }
         default_credential: { type: string, description: Credential name. }
         node_count: { type: integer, format: int64 }
+        source: { $ref: "#/components/schemas/InventorySource" }
+        origin: { $ref: "#/components/schemas/Origin" }
+        sync:
+          type: object
+          description: The last sync of an Ansible inventory.
+          required: [status]
+          properties:
+            status: { type: string, enum: [queued, succeeded, failed] }
+            error: { type: string }
+            at: { type: string, format: date-time }
+            commit: { type: string }
+            execution: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1250,11 +1436,33 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Inventory" }
 
+    InventoryKind:
+      type: string
+      enum: [static, ansible-file, ansible-plugin]
+
+    InventorySource:
+      type: object
+      description: Where an Ansible inventory's nodes come from (sdd/inventory.md).
+      properties:
+        repository: { type: string }
+        path: { type: string, description: An inventory file or directory (ansible-file), or a plugin config file. }
+        plugin: { type: string, example: amazon.aws.aws_ec2 }
+        config: { type: object, additionalProperties: true, description: Inline plugin config. }
+        refresh_interval: { $ref: "#/components/schemas/Duration" }
+        credentials: { type: array, items: { type: string }, description: Generic credentials exported to the plugin as environment variables. }
+        vault_credentials: { type: array, items: { type: string } }
+        runtime: { type: string, enum: [auto, host, container] }
+        image: { type: string }
+        pull: { type: string, enum: [missing, always, never] }
+        worker_selector: { $ref: "#/components/schemas/StringMap" }
+
     CreateInventoryRequest:
       type: object
       required: [name]
       properties:
         name: { type: string, example: production }
+        kind: { $ref: "#/components/schemas/InventoryKind" }
+        source: { $ref: "#/components/schemas/InventorySource" }
         description: { type: string }
         host_key_policy: { $ref: "#/components/schemas/HostKeyPolicy" }
         default_username: { type: string }
@@ -1269,6 +1477,7 @@ components:
         default_username: { type: string }
         default_port: { type: integer }
         default_credential: { type: string, description: 'Credential name; "" clears it.' }
+        source: { $ref: "#/components/schemas/InventorySource" }
 
     NodeEffective:
       type: object
@@ -1367,8 +1576,11 @@ components:
 
     JobScript:
       type: object
+      description: Set inline, or path (a file in a repository).
       properties:
         inline: { type: string }
+        path: { type: string, description: A file in the repository. }
+        repository: { type: string, description: 'The repository with path; omitted in a job defined in a repository, it is that one.' }
         interpreter: { type: string, default: /bin/sh }
         args: { type: array, items: { type: string } }
 
@@ -1384,7 +1596,8 @@ components:
       required: [playbook]
       description: Runs ansible-playbook once for the step's nodes (D-081).
       properties:
-        playbook: { type: string, description: Absolute path to the playbook on the worker. Its directory is the Ansible project directory. }
+        playbook: { type: string, description: 'A path in the repository, or an absolute path on the worker (D-081).' }
+        repository: { type: string, description: 'The repository with the playbook; omitted in a job defined in a repository, it is that one.' }
         runtime: { type: string, enum: [auto, host, container], default: auto }
         image: { type: string, description: Execution environment image for the container runtime (default the worker's ansible.default_image). }
         pull: { type: string, enum: [missing, always, never], default: missing }
@@ -1424,7 +1637,23 @@ components:
         max_concurrent: { type: integer, minimum: 0 }
         become: { type: boolean }
         become_user: { type: string }
+        worker_selector: { $ref: "#/components/schemas/StringMap" }
+        idempotent: { type: boolean, description: Running the job twice is safe; required for retry_lost. }
+        retry_lost:
+          type: object
+          required: [attempts]
+          properties:
+            attempts: { type: integer, minimum: 1, maximum: 5 }
         steps: { type: array, items: { $ref: "#/components/schemas/JobStep" } }
+
+    Origin:
+      type: object
+      description: Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+      required: [repository, path, commit]
+      properties:
+        repository: { type: string }
+        path: { type: string }
+        commit: { type: string }
 
     Job:
       type: object
@@ -1435,6 +1664,7 @@ components:
         description: { type: string }
         version: { type: integer }
         spec: { $ref: "#/components/schemas/JobSpec" }
+        origin: { $ref: "#/components/schemas/Origin" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1490,7 +1720,7 @@ components:
       required: [id, kind, job_version, status, trigger, triggered_by, worker, error, cancel_requested, options, queued_at]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [job, adhoc] }
+        kind: { type: string, enum: [job, adhoc, system] }
         job: { type: string, description: Job name (absent for ad-hoc commands). }
         job_version: { type: integer }
         status: { $ref: "#/components/schemas/ExecutionStatus" }
@@ -1551,6 +1781,91 @@ components:
             steps: { type: array, items: { $ref: "#/components/schemas/StepResult" } }
             queue_reason: { type: string, description: Why a queued execution waits, when no connected worker can run it. }
             worker_disconnected: { type: boolean, description: The execution's worker is disconnected; it keeps running and reports when it reconnects. }
+
+    Repository:
+      type: object
+      required: [id, name, description, url, ref, resource_dir, sync_interval, last_commit, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        url: { type: string }
+        ref: { type: string, description: A branch or tag. }
+        credential: { type: string, description: Git credential name. }
+        resource_dir: { type: string }
+        sync_interval: { $ref: "#/components/schemas/Duration" }
+        last_commit: { type: string, description: The last successfully synced commit. }
+        last_sync_at: { type: string, format: date-time }
+        last_sync_status: { type: string }
+        last_sync_error: { type: string }
+        webhook_url: { type: string, description: 'Push webhook: POST with a GitHub, Gitea or GitLab signature made with the webhook secret.' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    RepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Repository" } }
+
+    CreateRepositoryRequest:
+      type: object
+      required: [name, url]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        url: { type: string }
+        ref: { type: string, default: main }
+        credential: { type: string }
+        resource_dir: { type: string, default: .command-control }
+        sync_interval: { $ref: "#/components/schemas/Duration" }
+
+    CreatedRepository:
+      type: object
+      required: [repository, webhook_secret]
+      properties:
+        repository: { $ref: "#/components/schemas/Repository" }
+        webhook_secret: { type: string, description: Shown once. }
+
+    UpdateRepositoryRequest:
+      type: object
+      properties:
+        description: { type: string }
+        url: { type: string }
+        ref: { type: string }
+        credential: { type: string, description: '"" clears it.' }
+        resource_dir: { type: string }
+        sync_interval: { $ref: "#/components/schemas/Duration" }
+
+    WebhookSecret:
+      type: object
+      required: [webhook_secret]
+      properties:
+        webhook_secret: { type: string }
+
+    RepositorySync:
+      type: object
+      required: [id, trigger, status, commit, started_at, finished_at]
+      properties:
+        id: { type: string }
+        trigger: { type: string }
+        status: { type: string, enum: [succeeded, failed] }
+        commit: { type: string }
+        previous_commit: { type: string }
+        author: { type: string }
+        message: { type: string }
+        created: { type: array, items: { type: string } }
+        updated: { type: array, items: { type: string } }
+        deleted: { type: array, items: { type: string } }
+        error: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
+    RepositorySyncList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/RepositorySync" } }
 
     Worker:
       type: object

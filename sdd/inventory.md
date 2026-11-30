@@ -43,7 +43,9 @@ spec:
   - host becomes a node (`ansible_host` becomes `hostname`, `ansible_port` becomes `port`, `ansible_user` becomes `username`)
   - group membership becomes `tags` (with parent groups flattened)
   - host vars and group vars become `attributes`
-- INV-A4: Ansible steps targeting this inventory SHOULD receive the original file (plus `--limit` from the node filter), so group vars and structure are preserved exactly.
+- INV-A4: Ansible steps targeting this inventory SHOULD receive the original file (plus `--limit` from the node filter), so group vars and structure are preserved exactly. *Not yet: steps get the generated inventory, where group variables are already merged into each node's attributes and groups are tags.*
+- INV-A5 (as built): hosts whose names or connection settings aren't valid node names or host names are skipped with a note in the sync's output. Vaulted variables (still encrypted in `ansible-inventory` output) are left out, as are values over 1024 characters and attributes beyond 100 per host; non-string values are JSON-encoded.
+- INV-A6 (as built): Ansible inventories can be defined in the UI and API too (`kind`, `source`), and synced with **Refresh now**. Syncs are `kind: system` executions named `inventory/<name>`, shown in the project's history with their output.
 
 ### Ansible inventory plugins (D-029)
 

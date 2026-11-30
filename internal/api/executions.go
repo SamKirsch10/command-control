@@ -42,7 +42,7 @@ func toJob(v service.JobView) (apigen.Job, error) {
 	spec, err := toAPISpec(v.Spec)
 	return apigen.Job{
 		Id: v.ID, Name: v.Name, Description: v.Description, Version: v.Version, Spec: spec,
-		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Origin: toOrigin(v.OriginRepository, v.Origin),
 	}, err
 }
 
@@ -57,7 +57,7 @@ func toExecution(e store.Execution) apigen.Execution {
 		CancelRequested: e.CancelRequested, Options: opts, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt,
 		RetryOf: e.RetryOf,
 	}
-	if e.Kind == store.KindJob {
+	if e.Kind != store.KindAdhoc {
 		out.Job = &e.JobName
 	}
 	return out

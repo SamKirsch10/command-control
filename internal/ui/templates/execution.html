@@ -1,4 +1,4 @@
-{{define "title"}}{{if eq .Data.Exec.Kind "adhoc"}}Ad-hoc command{{else}}{{.Data.Exec.JobName}}{{end}} · {{.Data.Exec.Status}} · command-control{{end}}
+{{define "title"}}{{if eq .Data.Exec.Kind "adhoc"}}Ad-hoc command{{else if eq .Data.Exec.Kind "system"}}Inventory sync{{else}}{{.Data.Exec.JobName}}{{end}} · {{.Data.Exec.Status}} · command-control{{end}}
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
@@ -27,7 +27,7 @@
 <div id="exec-summary" {{if not .Finished}}hx-get="{{.BaseURL}}/summary" hx-trigger="refresh, every 5s" hx-swap="outerHTML"{{end}}>
   <div class="page-head">
     <div>
-      <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else}}<a class="mono" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
+      <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else if eq .Exec.Kind "system"}}Inventory sync: <a class="mono" href="/projects/{{.Project}}/inventories/{{.Exec.Spec.Targets.Inventory}}">{{.Exec.Spec.Targets.Inventory}}</a>{{else}}<a class="mono" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
         <span class="status status-{{.Exec.Status}}" id="exec-status">{{statusLabel .Exec.Status}}</span></h1>
       <p class="muted small">
         {{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}} ·

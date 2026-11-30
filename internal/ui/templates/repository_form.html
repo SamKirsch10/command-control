@@ -1,0 +1,58 @@
+{{define "title"}}{{if .Data.Editing}}Settings · {{.Data.Form.Name}}{{else}}New repository{{end}} · command-control{{end}}
+{{define "content"}}
+{{template "crumbs" .Data.Crumbs}}
+<h1>{{if .Data.Editing}}Repository settings{{else}}New repository{{end}}</h1>
+<p class="muted small">Jobs and inventories are read from <code>*.yaml</code> files under the resource directory. Playbooks, scripts and inventory files can be anywhere in the repository.</p>
+{{template "form-errors" .Data.Errors}}
+<form method="post" class="form">
+  <label for="name">Name</label>
+  {{if .Data.Editing}}
+  <input id="name" value="{{.Data.Form.Name}}" disabled>
+  {{else}}
+  <input id="name" name="name" value="{{.Data.Form.Name}}" required autofocus placeholder="infra" spellcheck="false">
+  {{template "field-error" (fieldError .Data.Errors "name")}}
+  {{end}}
+
+  <label for="url">URL</label>
+  <input id="url" name="url" value="{{.Data.Form.URL}}" required class="mono" placeholder="https://github.com/acme/infra.git or git@github.com:acme/infra.git" spellcheck="false">
+  {{template "field-error" (fieldError .Data.Errors "url")}}
+
+  <div class="grid-2">
+    <div>
+      <label for="ref">Branch or tag</label>
+      <input id="ref" name="ref" value="{{.Data.Form.Ref}}" class="mono" placeholder="main" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "ref")}}
+    </div>
+    <div>
+      <label for="credential">Git credential</label>
+      <select id="credential" name="credential">
+        <option value="">None (public repository)</option>
+        {{range .Data.Credentials}}<option value="{{.}}" {{if eq . $.Data.Form.Credential}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      {{template "field-error" (fieldError .Data.Errors "credential")}}
+    </div>
+  </div>
+  <div class="grid-2">
+    <div>
+      <label for="resource_dir">Resource directory</label>
+      <input id="resource_dir" name="resource_dir" value="{{.Data.Form.ResourceDir}}" class="mono" placeholder=".command-control" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "resource_dir")}}
+    </div>
+    <div>
+      <label for="sync_interval">Sync every <span class="muted">(0: only manually or by webhook)</span></label>
+      <input id="sync_interval" name="sync_interval" value="{{.Data.Form.SyncInterval}}" placeholder="5m">
+      {{template "field-error" (fieldError .Data.Errors "sync_interval")}}
+    </div>
+  </div>
+
+  <label for="description">Description</label>
+  <input id="description" name="description" value="{{.Data.Form.Description}}">
+  {{template "field-error" (fieldError .Data.Errors "description")}}
+
+  <div class="form-actions">
+    <button type="submit" class="primary inline">{{if .Data.Editing}}Save{{else}}Add and sync{{end}}</button>
+    <a href="{{.Data.CancelURL}}">Cancel</a>
+    {{if .Data.Editing}}<a class="danger-link" href="{{.Data.CancelURL}}/delete">Delete repository</a>{{end}}
+  </div>
+</form>
+{{end}}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	apigen "github.com/samkirsch10/command-control/internal/api/gen"
 	"github.com/samkirsch10/command-control/internal/service"
@@ -39,12 +40,25 @@ func toCredential(c store.Credential) apigen.Credential {
 }
 
 func toInventory(v service.InventoryView) apigen.Inventory {
-	return apigen.Inventory{
+	out := apigen.Inventory{
 		Id: v.ID, Name: v.Name, Kind: apigen.InventoryKind(v.Kind), Description: v.Description,
 		HostKeyPolicy: apigen.HostKeyPolicy(v.HostKeyPolicy), DefaultUsername: v.DefaultUsername,
 		DefaultPort: v.DefaultPort, DefaultCredential: optional(v.DefaultCredential), NodeCount: v.NodeCount,
-		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Origin: toOrigin(v.OriginRepository, v.Origin),
 	}
+	if v.Kind != store.InventoryStatic {
+		out.Source = toAPISource(v.Source)
+	}
+	if v.SyncStatus != "" {
+		out.Sync = &struct {
+			At        *time.Time                 `json:"at,omitempty"`
+			Commit    *string                    `json:"commit,omitempty"`
+			Error     *string                    `json:"error,omitempty"`
+			Execution *string                    `json:"execution,omitempty"`
+			Status    apigen.InventorySyncStatus `json:"status"`
+		}{At: v.SyncedAt, Commit: optional(v.SyncedCommit), Error: optional(v.SyncError), Execution: optional(v.SyncExecutionID), Status: apigen.InventorySyncStatus(v.SyncStatus)}
+	}
+	return out
 }
 
 func toNode(v service.NodeView) apigen.Node {
@@ -151,9 +165,14 @@ func (h *handlers) ListInventories(ctx context.Context, req apigen.ListInventori
 
 func (h *handlers) CreateInventory(ctx context.Context, req apigen.CreateInventoryRequestObject) (apigen.CreateInventoryResponseObject, error) {
 	b := req.Body
+	src, err := fromAPISource(b.Source)
+	if err != nil {
+		return nil, err
+	}
 	v, err := h.svc.CreateInventory(ctx, req.Project, service.InventoryInput{
 		Name: b.Name, Description: deref(b.Description), HostKeyPolicy: string(deref(b.HostKeyPolicy)),
 		DefaultUsername: deref(b.DefaultUsername), DefaultPort: deref(b.DefaultPort), DefaultCredential: deref(b.DefaultCredential),
+		Kind: string(deref(b.Kind)), Source: src,
 	})
 	if err != nil {
 		return nil, err
@@ -177,6 +196,13 @@ func (h *handlers) UpdateInventory(ctx context.Context, req apigen.UpdateInvento
 	if b.HostKeyPolicy != nil {
 		p := string(*b.HostKeyPolicy)
 		in.HostKeyPolicy = &p
+	}
+	if b.Source != nil {
+		src, err := fromAPISource(b.Source)
+		if err != nil {
+			return nil, err
+		}
+		in.Source = &src
 	}
 	v, err := h.svc.UpdateInventory(ctx, req.Project, req.Inventory, in)
 	if err != nil {

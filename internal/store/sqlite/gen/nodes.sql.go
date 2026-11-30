@@ -78,6 +78,15 @@ func (q *Queries) CreateNode(ctx context.Context, arg CreateNodeParams) (Node, e
 	return i, err
 }
 
+const deleteInventoryNodes = `-- name: DeleteInventoryNodes :exec
+DELETE FROM nodes WHERE inventory_id = ?1
+`
+
+func (q *Queries) DeleteInventoryNodes(ctx context.Context, inventoryID string) error {
+	_, err := q.db.ExecContext(ctx, deleteInventoryNodes, inventoryID)
+	return err
+}
+
 const deleteNode = `-- name: DeleteNode :execrows
 DELETE FROM nodes WHERE id = ?1
 `

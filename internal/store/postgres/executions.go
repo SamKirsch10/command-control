@@ -20,6 +20,7 @@ func toJob(r gen.Job) (store.Job, error) {
 	j := store.Job{
 		ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Description: r.Description, Spec: c.raw(r.Spec),
 		Version: int(r.Version), CreatedAt: c.time(r.CreatedAt), UpdatedAt: c.time(r.UpdatedAt),
+		Origin: store.Origin{RepositoryID: fromNullString(r.OriginRepositoryID), Path: r.OriginPath, Commit: r.OriginCommit},
 	}
 	return j, c.err
 }
@@ -28,6 +29,7 @@ func (q queries) CreateJob(ctx context.Context, j store.NewJob) (store.Job, erro
 	now := store.Now()
 	r, err := q.q.CreateJob(ctx, gen.CreateJobParams{
 		ID: store.NewID(), ProjectID: j.ProjectID, Name: j.Name, Description: j.Description, Spec: rawCol(j.Spec),
+		OriginRepositoryID: nullString(j.Origin.RepositoryID), OriginPath: j.Origin.Path, OriginCommit: j.Origin.Commit,
 		CreatedAt: timeCol(now), UpdatedAt: timeCol(now),
 	})
 	if err != nil {
@@ -69,11 +71,30 @@ func (q queries) ListJobs(ctx context.Context, projectID string) ([]store.Job, e
 }
 
 func (q queries) UpdateJob(ctx context.Context, j store.Job) (store.Job, error) {
-	r, err := q.q.UpdateJob(ctx, gen.UpdateJobParams{ID: j.ID, Description: j.Description, Spec: rawCol(j.Spec), UpdatedAt: timeCol(store.Now())})
+	r, err := q.q.UpdateJob(ctx, gen.UpdateJobParams{
+		ID: j.ID, Description: j.Description, Spec: rawCol(j.Spec), UpdatedAt: timeCol(store.Now()),
+		OriginRepositoryID: nullString(j.Origin.RepositoryID), OriginPath: j.Origin.Path, OriginCommit: j.Origin.Commit,
+	})
 	if err != nil {
 		return store.Job{}, mapErr(err, "update job "+j.ID)
 	}
 	return toJob(r)
+}
+
+func (q queries) ListJobsByOrigin(ctx context.Context, repositoryID string) ([]store.Job, error) {
+	rows, err := q.q.ListJobsByOrigin(ctx, nullString(&repositoryID))
+	if err != nil {
+		return nil, mapErr(err, "list jobs")
+	}
+	out := make([]store.Job, 0, len(rows))
+	for _, r := range rows {
+		j, err := toJob(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, nil
 }
 
 func (q queries) DeleteJob(ctx context.Context, id string) error {
@@ -91,6 +112,7 @@ func toExecution(r gen.Execution) (store.Execution, error) {
 		SecretOptions: r.SecretOptions, Trigger: r.Trigger, TriggeredBy: fromNullString(r.TriggeredBy),
 		TriggeredByName: r.TriggeredByName, Status: r.Status, Worker: r.Worker, CancelRequested: r.CancelRequested,
 		Error: r.Error, RetryOf: fromNullString(r.RetryOf), AvoidWorker: r.AvoidWorker, QueuedAt: c.time(r.QueuedAt),
+		Repositories: decodeCol[map[string]store.PinnedRepository](&c, r.Repositories, "repositories"),
 		DispatchedAt: c.nullTime(r.DispatchedAt), StartedAt: c.nullTime(r.StartedAt), FinishedAt: c.nullTime(r.FinishedAt),
 	}
 	return e, c.err
@@ -114,6 +136,7 @@ func (q queries) CreateExecution(ctx context.Context, e store.NewExecution) (sto
 		JobVersion: intCol(e.JobVersion), Spec: rawCol(e.Spec), Options: jsonCol(e.Options, "{}"),
 		SecretOptions: e.SecretOptions, Trigger: e.Trigger, TriggeredBy: nullString(e.TriggeredBy),
 		TriggeredByName: e.TriggeredByName, RetryOf: nullString(e.RetryOf), AvoidWorker: e.AvoidWorker, QueuedAt: timeCol(store.Now()),
+		Repositories: jsonCol(e.Repositories, "{}"),
 	})
 	if err != nil {
 		return store.Execution{}, mapErr(err, "create execution")

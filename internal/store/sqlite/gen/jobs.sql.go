@@ -7,23 +7,29 @@ package sqlitegen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createJob = `-- name: CreateJob :one
-INSERT INTO jobs (id, project_id, name, description, spec, version, created_at, updated_at)
+INSERT INTO jobs (id, project_id, name, description, spec, version, origin_repository_id, origin_path, origin_commit,
+                  created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, ?5, 1,
-        ?6, ?7)
-RETURNING id, project_id, name, description, spec, version, created_at, updated_at
+        ?6, ?7, ?8, ?9,
+        ?10)
+RETURNING id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit
 `
 
 type CreateJobParams struct {
-	ID          string
-	ProjectID   string
-	Name        string
-	Description string
-	Spec        string
-	CreatedAt   string
-	UpdatedAt   string
+	ID                 string
+	ProjectID          string
+	Name               string
+	Description        string
+	Spec               string
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
+	CreatedAt          string
+	UpdatedAt          string
 }
 
 func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, error) {
@@ -33,6 +39,9 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		arg.Name,
 		arg.Description,
 		arg.Spec,
+		arg.OriginRepositoryID,
+		arg.OriginPath,
+		arg.OriginCommit,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -46,6 +55,9 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
 	)
 	return i, err
 }
@@ -63,7 +75,7 @@ func (q *Queries) DeleteJob(ctx context.Context, id string) (int64, error) {
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, project_id, name, description, spec, version, created_at, updated_at FROM jobs WHERE id = ?1
+SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE id = ?1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
@@ -78,12 +90,15 @@ func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
 	)
 	return i, err
 }
 
 const getJobByName = `-- name: GetJobByName :one
-SELECT id, project_id, name, description, spec, version, created_at, updated_at FROM jobs WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE project_id = ?1 AND name = ?2
 `
 
 type GetJobByNameParams struct {
@@ -103,12 +118,15 @@ func (q *Queries) GetJobByName(ctx context.Context, arg GetJobByNameParams) (Job
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
 	)
 	return i, err
 }
 
 const listJobs = `-- name: ListJobs :many
-SELECT id, project_id, name, description, spec, version, created_at, updated_at FROM jobs WHERE project_id = ?1 ORDER BY name
+SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE project_id = ?1 ORDER BY name
 `
 
 func (q *Queries) ListJobs(ctx context.Context, projectID string) ([]Job, error) {
@@ -129,6 +147,48 @@ func (q *Queries) ListJobs(ctx context.Context, projectID string) ([]Job, error)
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OriginRepositoryID,
+			&i.OriginPath,
+			&i.OriginCommit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobsByOrigin = `-- name: ListJobsByOrigin :many
+SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE origin_repository_id = ?1 ORDER BY name
+`
+
+func (q *Queries) ListJobsByOrigin(ctx context.Context, originRepositoryID sql.NullString) ([]Job, error) {
+	rows, err := q.db.QueryContext(ctx, listJobsByOrigin, originRepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Job
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Description,
+			&i.Spec,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginRepositoryID,
+			&i.OriginPath,
+			&i.OriginCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -145,22 +205,30 @@ func (q *Queries) ListJobs(ctx context.Context, projectID string) ([]Job, error)
 
 const updateJob = `-- name: UpdateJob :one
 UPDATE jobs
-SET description = ?1, spec = ?2, version = version + 1, updated_at = ?3
-WHERE id = ?4
-RETURNING id, project_id, name, description, spec, version, created_at, updated_at
+SET description = ?1, spec = ?2, version = version + 1,
+    origin_repository_id = ?3, origin_path = ?4,
+    origin_commit = ?5, updated_at = ?6
+WHERE id = ?7
+RETURNING id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit
 `
 
 type UpdateJobParams struct {
-	Description string
-	Spec        string
-	UpdatedAt   string
-	ID          string
+	Description        string
+	Spec               string
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
+	UpdatedAt          string
+	ID                 string
 }
 
 func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error) {
 	row := q.db.QueryRowContext(ctx, updateJob,
 		arg.Description,
 		arg.Spec,
+		arg.OriginRepositoryID,
+		arg.OriginPath,
+		arg.OriginCommit,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -174,6 +242,9 @@ func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, erro
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
 	)
 	return i, err
 }

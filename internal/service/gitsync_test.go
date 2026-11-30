@@ -1,0 +1,337 @@
+package service
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
+
+	"github.com/samkirsch10/command-control/internal/gitsync"
+	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/store"
+)
+
+// gitSource is a working repository to sync from.
+type gitSource struct {
+	t    *testing.T
+	dir  string
+	repo *git.Repository
+}
+
+func newGitSource(t *testing.T) *gitSource {
+	dir := t.TempDir()
+	repo, err := git.PlainInitWithOptions(dir, &git.PlainInitOptions{InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &gitSource{t: t, dir: dir, repo: repo}
+}
+
+func (g *gitSource) write(name, content string) {
+	p := filepath.Join(g.dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		g.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (g *gitSource) remove(name string) {
+	if err := os.Remove(filepath.Join(g.dir, name)); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (g *gitSource) commit(msg string) string {
+	wt, _ := g.repo.Worktree()
+	if err := wt.AddWithOptions(&git.AddOptions{All: true}); err != nil {
+		g.t.Fatal(err)
+	}
+	h, err := wt.Commit(msg, &git.CommitOptions{All: true, Author: &object.Signature{Name: "alice", When: time.Now()}})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return h.String()
+}
+
+const deployJob = `apiVersion: command-control/v1
+kind: Job
+metadata:
+  name: deploy
+  description: Deploy the app
+spec:
+  targets: {inventory: lab}
+  steps:
+    - ansible: {playbook: playbooks/site.yml}
+    - script: {path: scripts/check.sh}
+`
+
+const inventories = `apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: lab}
+spec:
+  nodes:
+    - {name: lab-01, hostname: 10.0.0.1, tags: [lab]}
+---
+apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: prod}
+spec:
+  kind: ansible-file
+  repository: infra
+  path: inventory/hosts.ini
+`
+
+func TestRepositorySync(t *testing.T) {
+	f := newFixture(t)
+	d := f.withExecution(t)
+	_, pa, editor, _, viewer := f.projectWithRoles()
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+
+	src := newGitSource(t)
+	src.write(".command-control/jobs/deploy.yaml", deployJob)
+	src.write(".command-control/inventories.yaml", inventories)
+	src.write("playbooks/site.yml", "- hosts: all\n")
+	src.write("scripts/check.sh", "#!/bin/sh\n")
+	src.write("inventory/hosts.ini", "[web]\nweb-01\n")
+	first := src.commit("first")
+
+	_, _, err = f.svc.CreateRepository(editor, "web", RepositoryInput{Name: "infra", URL: src.dir})
+	wantKind(t, err, KindForbidden)
+	_, _, err = f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: "file:///etc"})
+	if err != nil {
+		t.Fatalf("local URLs are allowed in tests: %v", err)
+	}
+	if err := f.svc.DeleteRepository(pa, "web", "infra"); err != nil {
+		t.Fatal(err)
+	}
+	repo, secret, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: src.dir})
+	if err != nil || secret == "" || repo.Ref != "main" || repo.ResourceDir != ".command-control" || repo.SyncInterval != DefaultSyncInterval {
+		t.Fatalf("CreateRepository = %+v, %q, %v", repo, secret, err)
+	}
+
+	// Jobs that use the repository can't run before it synced.
+	_, err = f.svc.SyncRepository(viewer, "web", "infra")
+	wantKind(t, err, KindForbidden)
+	rec, err := f.svc.SyncRepository(editor, "web", "infra")
+	if err != nil || rec.Status != store.SyncSucceeded || rec.Commit != first || rec.Author != "alice" {
+		t.Fatalf("first sync = %+v, %v", rec, err)
+	}
+	if strings.Join(rec.Summary.Created, ",") != "Inventory/lab,Inventory/prod,Job/deploy" {
+		t.Errorf("created = %v", rec.Summary.Created)
+	}
+	job, err := f.svc.GetJob(viewer, "web", "deploy")
+	if err != nil || !job.Origin.FromGit() || job.Origin.Path != ".command-control/jobs/deploy.yaml" || job.Origin.Commit != first {
+		t.Fatalf("job = %+v, %v", job, err)
+	}
+	if nodes, _ := f.svc.ListNodes(viewer, "web", "lab", ""); len(nodes) != 1 || nodes[0].Tags[0] != "lab" {
+		t.Fatalf("lab nodes = %+v", nodes)
+	}
+
+	// Git resources are read-only (D-018).
+	desc := "x"
+	_, err = f.svc.UpdateJob(editor, "web", "deploy", JobUpdate{Description: &desc})
+	wantKind(t, err, KindConflict)
+	wantKind(t, f.svc.DeleteInventory(editor, "web", "lab"), KindConflict)
+	_, err = f.svc.CreateNode(editor, "web", "lab", NodeInput{Name: "x", Hostname: "x"})
+	wantKind(t, err, KindConflict)
+
+	// The ansible-file inventory was queued for a sync on a worker.
+	prod, _ := f.svc.GetInventory(viewer, "web", "prod")
+	if prod.SyncStatus != store.InventorySyncQueued || prod.SyncExecutionID == "" || d.notified == 0 {
+		t.Fatalf("prod sync = %+v", prod.Inventory)
+	}
+	sysEx, _ := f.store.GetExecution(context.Background(), prod.SyncExecutionID)
+	if sysEx.Kind != store.KindSystem || sysEx.Repositories["infra"].Commit != first {
+		t.Fatalf("system execution = %+v", sysEx)
+	}
+	// Its result becomes nodes.
+	notes := f.svc.InventoryResult(context.Background(), sysEx, []byte(`{
+		"_meta": {"hostvars": {
+			"web-01": {"ansible_host": "10.0.1.1", "ansible_port": 2222, "env": "prod", "ports": [80, 443], "secret": {"__ansible_vault": "$ANSIBLE_VAULT;1.1"}},
+			"bad host!": {}
+		}},
+		"all": {"children": ["ungrouped", "prod"]},
+		"prod": {"children": ["web"]},
+		"web": {"hosts": ["web-01", "bad host!"]}
+	}`))
+	nodes, _ := f.svc.ListNodes(viewer, "web", "prod", "")
+	if len(nodes) != 1 || nodes[0].Hostname != "10.0.1.1" || *nodes[0].Port != 2222 || strings.Join(nodes[0].Tags, ",") != "prod,web" ||
+		nodes[0].Attributes["env"] != "prod" || nodes[0].Attributes["ports"] != "[80,443]" || nodes[0].Attributes["secret"] != "" {
+		t.Fatalf("mapped nodes = %+v", nodes)
+	}
+	if !strings.Contains(strings.Join(notes, "\n"), "skipped 1 hosts") {
+		t.Errorf("notes = %v", notes)
+	}
+	if prod, _ = f.svc.GetInventory(viewer, "web", "prod"); prod.SyncStatus != store.InventorySyncSucceeded || prod.SyncedCommit != first {
+		t.Fatalf("after result = %+v", prod.Inventory)
+	}
+
+	// Running the job pins the repository commit (GIT-3).
+	ex, err := f.svc.RunJob(editor, "web", "deploy", RunInput{})
+	if err != nil || ex.Repositories[""].Commit != first || ex.Repositories["infra"].Commit != first {
+		t.Fatalf("run = %+v, %v", ex.Repositories, err)
+	}
+
+	// A broken file fails the whole sync, and nothing changes (GIT-6).
+	src.write(".command-control/jobs/deploy.yaml", strings.Replace(deployJob, "Deploy the app", "Deploy v2", 1))
+	src.write(".command-control/broken.yaml", "apiVersion: command-control/v1\nkind: Job\nmetadata: {name: broken}\nspec:\n  stepz: []\n")
+	second := src.commit("second")
+	rec, err = f.svc.SyncRepository(editor, "web", "infra")
+	if err != nil || rec.Status != store.SyncFailed || !strings.Contains(rec.Error, ".command-control/broken.yaml:5: field stepz not found") {
+		t.Fatalf("broken sync = %+v, %v", rec, err)
+	}
+	if job, _ = f.svc.GetJob(viewer, "web", "deploy"); job.Description != "Deploy the app" {
+		t.Fatal("a failed sync changed a job")
+	}
+	if r, _ := f.svc.GetRepository(viewer, "web", "infra"); r.LastCommit != first || r.LastSyncStatus != store.SyncFailed {
+		t.Fatalf("after failure = %+v", r.Repository)
+	}
+
+	// Fixed: updated and deleted.
+	src.remove(".command-control/broken.yaml")
+	src.write(".command-control/inventories.yaml", strings.SplitN(inventories, "---", 2)[0])
+	third := src.commit("third")
+	rec, err = f.svc.SyncRepository(editor, "web", "infra")
+	if err != nil || rec.Status != store.SyncSucceeded || rec.Commit != third || strings.Join(rec.Summary.Updated, ",") != "Job/deploy" ||
+		strings.Join(rec.Summary.Deleted, ",") != "Inventory/prod" {
+		t.Fatalf("third sync = %+v, %v", rec, err)
+	}
+	_ = second
+	if job, _ = f.svc.GetJob(viewer, "web", "deploy"); job.Description != "Deploy v2" || job.Version != 2 {
+		t.Fatalf("updated job = %+v", job.Job)
+	}
+
+	// A local resource with the same name is a conflict (GIT-12); so is a
+	// detached one whose file is still there (GIT-11).
+	if _, err := f.svc.DetachJob(editor, "web", "deploy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.UpdateJob(editor, "web", "deploy", JobUpdate{Description: &desc}); err != nil {
+		t.Fatalf("detached job is editable: %v", err)
+	}
+	src.write("README.md", "touch\n")
+	src.commit("fourth")
+	rec, _ = f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncFailed || !strings.Contains(rec.Error, "job deploy already exists locally") {
+		t.Fatalf("conflict sync = %+v", rec)
+	}
+	if syncs, _ := f.svc.ListRepositorySyncs(viewer, "web", "infra", 10); len(syncs) != 4 {
+		t.Fatalf("history = %d syncs", len(syncs))
+	}
+
+	// The repository is in use by its ansible inventories' jobs? Deleting it
+	// removes what it defines.
+	if err := f.svc.DeleteRepository(pa, "web", "infra"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.GetInventory(viewer, "web", "lab"); err == nil {
+		t.Fatal("the repository's inventory survived it")
+	}
+	if _, err := f.svc.GetJob(viewer, "web", "deploy"); err != nil {
+		t.Fatal("the detached job was deleted with the repository")
+	}
+}
+
+func TestRepositoryValidation(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	_, pa, editor, _, _ := f.projectWithRoles()
+	mirrors, _ := gitsync.New(t.TempDir())
+	f.svc.UseGit(mirrors, GitOptions{})
+	_, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "x", URL: "/etc", Ref: "../main", SyncInterval: time.Second})
+	e := AsError(err)
+	if e.Kind != KindValidation || len(e.Details) != 3 {
+		t.Fatalf("err = %+v", e)
+	}
+	// A local job must name the repository of a relative path.
+	_, err = f.svc.CreateJob(editor, "web", JobInput{Name: "j", Spec: jobs.Spec{Targets: jobs.Targets{Inventory: "x"},
+		Steps: []jobs.Step{{Ansible: &jobs.Ansible{Playbook: "site.yml"}}}}})
+	if e := AsError(err); e.Kind != KindValidation || !strings.Contains(e.Error(), "name the repository") && !hasDetail(e, "name the repository") {
+		t.Fatalf("err = %+v", e)
+	}
+}
+
+func hasDetail(e *Error, substr string) bool {
+	for _, d := range e.Details {
+		if strings.Contains(d.Message, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRepositoryWebhook(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	_, pa, _, _, _ := f.projectWithRoles()
+	mirrors, _ := gitsync.New(t.TempDir())
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+	src := newGitSource(t)
+	src.write(".command-control/jobs/deploy.yaml", strings.Replace(deployJob, "inventory: lab", "inventory: lab", 1))
+	src.write(".command-control/inventories.yaml", strings.SplitN(inventories, "---", 2)[0])
+	src.write("playbooks/site.yml", "- hosts: all\n")
+	src.write("scripts/check.sh", "#!/bin/sh\n")
+	src.commit("first")
+	repo, secret, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: src.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := webhookDebounce
+	webhookDebounce = 50 * time.Millisecond
+	t.Cleanup(func() { webhookDebounce = old })
+
+	body := []byte(`{"ref":"refs/heads/main"}`)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	sig := hex.EncodeToString(mac.Sum(nil))
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		h    http.Header
+		body []byte
+		want int
+	}{
+		{"no signature", http.Header{}, body, http.StatusUnauthorized},
+		{"bad signature", http.Header{"X-Hub-Signature-256": {"sha256=00"}}, body, http.StatusUnauthorized},
+		{"gitlab token", http.Header{"X-Gitlab-Token": {secret}}, []byte(`{"ref":"refs/heads/other"}`), http.StatusAccepted},
+		{"gitea", http.Header{"X-Gitea-Signature": {sig}}, body, http.StatusAccepted},
+		{"github", http.Header{"X-Hub-Signature-256": {"sha256=" + sig}}, body, http.StatusAccepted},
+	} {
+		if res := f.svc.RepositoryWebhook(ctx, repo.ID, c.h, c.body); res.Status != c.want {
+			t.Errorf("%s: %d %s", c.name, res.Status, res.Message)
+		}
+	}
+	if res := f.svc.RepositoryWebhook(ctx, "nope", nil, body); res.Status != http.StatusNotFound {
+		t.Errorf("unknown repository: %d", res.Status)
+	}
+	// The two accepted pushes become one sync.
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if syncs, _ := f.store.ListRepositorySyncs(ctx, repo.ID, 10); len(syncs) > 0 {
+			time.Sleep(200 * time.Millisecond)
+			syncs, _ = f.store.ListRepositorySyncs(ctx, repo.ID, 10)
+			if len(syncs) != 1 || syncs[0].Trigger != SyncWebhook || syncs[0].Status != store.SyncSucceeded {
+				t.Fatalf("syncs = %+v", syncs)
+			}
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("the webhook didn't sync")
+}

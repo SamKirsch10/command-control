@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
@@ -28,6 +29,12 @@ type Service struct {
 	// Set by UseWorkers.
 	workerAdmin WorkerAdmin
 	liveWorkers LiveWorkers
+
+	// Set by UseGit.
+	mirrors   *gitsync.Mirrors
+	gitOpts   GitOptions
+	syncLocks repoLocks
+	webhooks  debouncer
 }
 
 // New creates a Service. keyring encrypts credential secrets.

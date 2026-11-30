@@ -152,22 +152,27 @@ func (q queries) SetCredentialSecretData(ctx context.Context, id, secretData str
 // --- inventories
 
 func toInventory(r gen.Inventory) (store.Inventory, error) {
-	var p times
+	var c conv
 	i := store.Inventory{
 		ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Kind: r.Kind, Description: r.Description,
 		HostKeyPolicy: r.HostKeyPolicy, DefaultUsername: r.DefaultUsername, DefaultPort: int(r.DefaultPort),
 		DefaultCredentialID: fromNullString(r.DefaultCredentialID),
-		CreatedAt:           p.parse(r.CreatedAt), UpdatedAt: p.parse(r.UpdatedAt),
+		Origin:              store.Origin{RepositoryID: fromNullString(r.OriginRepositoryID), Path: r.OriginPath, Commit: r.OriginCommit},
+		Source:              c.raw(r.Source), SyncStatus: r.SyncStatus, SyncError: r.SyncError, SyncedAt: c.nullTime(r.SyncedAt),
+		SyncedCommit: r.SyncedCommit, SyncExecutionID: r.SyncExecutionID,
+		CreatedAt: c.time(r.CreatedAt), UpdatedAt: c.time(r.UpdatedAt),
 	}
-	return i, p.err
+	return i, c.err
 }
 
 func (q queries) CreateInventory(ctx context.Context, i store.NewInventory) (store.Inventory, error) {
-	now := ts(store.Now())
+	now := store.Now()
 	r, err := q.q.CreateInventory(ctx, gen.CreateInventoryParams{
 		ID: store.NewID(), ProjectID: i.ProjectID, Name: i.Name, Kind: i.Kind, Description: i.Description,
-		HostKeyPolicy: i.HostKeyPolicy, DefaultUsername: i.DefaultUsername, DefaultPort: int64(i.DefaultPort),
-		DefaultCredentialID: nullString(i.DefaultCredentialID), CreatedAt: now, UpdatedAt: now,
+		HostKeyPolicy: i.HostKeyPolicy, DefaultUsername: i.DefaultUsername, DefaultPort: intCol(i.DefaultPort),
+		DefaultCredentialID: nullString(i.DefaultCredentialID), OriginRepositoryID: nullString(i.Origin.RepositoryID),
+		OriginPath: i.Origin.Path, OriginCommit: i.Origin.Commit, Source: rawCol(i.Source),
+		CreatedAt: timeCol(now), UpdatedAt: timeCol(now),
 	})
 	if err != nil {
 		return store.Inventory{}, mapErr(err, "create inventory "+i.Name)
@@ -210,12 +215,54 @@ func (q queries) ListInventories(ctx context.Context, projectID string) ([]store
 func (q queries) UpdateInventory(ctx context.Context, i store.Inventory) (store.Inventory, error) {
 	r, err := q.q.UpdateInventory(ctx, gen.UpdateInventoryParams{
 		ID: i.ID, Description: i.Description, HostKeyPolicy: i.HostKeyPolicy, DefaultUsername: i.DefaultUsername,
-		DefaultPort: int64(i.DefaultPort), DefaultCredentialID: nullString(i.DefaultCredentialID), UpdatedAt: ts(store.Now()),
+		DefaultPort: intCol(i.DefaultPort), DefaultCredentialID: nullString(i.DefaultCredentialID),
+		OriginRepositoryID: nullString(i.Origin.RepositoryID), OriginPath: i.Origin.Path, OriginCommit: i.Origin.Commit,
+		Source: rawCol(i.Source), UpdatedAt: timeCol(store.Now()),
 	})
 	if err != nil {
 		return store.Inventory{}, mapErr(err, "update inventory "+i.ID)
 	}
 	return toInventory(r)
+}
+
+func toInventories(rows []gen.Inventory) ([]store.Inventory, error) {
+	out := make([]store.Inventory, 0, len(rows))
+	for _, r := range rows {
+		i, err := toInventory(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, nil
+}
+
+func (q queries) ListAllInventories(ctx context.Context, kind string) ([]store.Inventory, error) {
+	rows, err := q.q.ListAllInventories(ctx, kind)
+	if err != nil {
+		return nil, mapErr(err, "list inventories")
+	}
+	return toInventories(rows)
+}
+
+func (q queries) ListInventoriesByOrigin(ctx context.Context, repositoryID string) ([]store.Inventory, error) {
+	rows, err := q.q.ListInventoriesByOrigin(ctx, nullString(&repositoryID))
+	if err != nil {
+		return nil, mapErr(err, "list inventories")
+	}
+	return toInventories(rows)
+}
+
+func (q queries) UpdateInventorySync(ctx context.Context, id string, s store.InventorySync) error {
+	n, err := q.q.UpdateInventorySync(ctx, gen.UpdateInventorySyncParams{
+		ID: id, SyncStatus: s.Status, SyncError: s.Error, SyncedAt: nullTimeCol(&s.At), SyncedCommit: s.Commit,
+		SyncExecutionID: s.ExecutionID,
+	})
+	return rowsOrNotFound(n, err, "inventory "+id)
+}
+
+func (q queries) DeleteInventoryNodes(ctx context.Context, inventoryID string) error {
+	return mapErr(q.q.DeleteInventoryNodes(ctx, inventoryID), "delete nodes")
 }
 
 func (q queries) DeleteInventory(ctx context.Context, id string) error {

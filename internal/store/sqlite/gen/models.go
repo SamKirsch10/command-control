@@ -54,6 +54,7 @@ type Execution struct {
 	FinishedAt      sql.NullString
 	DispatchedAt    sql.NullString
 	AvoidWorker     string
+	Repositories    string
 }
 
 type ExecutionNode struct {
@@ -79,17 +80,29 @@ type Inventory struct {
 	DefaultCredentialID sql.NullString
 	CreatedAt           string
 	UpdatedAt           string
+	OriginRepositoryID  sql.NullString
+	OriginPath          string
+	OriginCommit        string
+	Source              string
+	SyncStatus          string
+	SyncError           string
+	SyncedAt            sql.NullString
+	SyncedCommit        string
+	SyncExecutionID     string
 }
 
 type Job struct {
-	ID          string
-	ProjectID   string
-	Name        string
-	Description string
-	Spec        string
-	Version     int64
-	CreatedAt   string
-	UpdatedAt   string
+	ID                 string
+	ProjectID          string
+	Name               string
+	Description        string
+	Spec               string
+	Version            int64
+	CreatedAt          string
+	UpdatedAt          string
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
 }
 
 type KnownHostKey struct {
@@ -123,6 +136,40 @@ type Project struct {
 	Description string
 	CreatedAt   string
 	UpdatedAt   string
+}
+
+type Repository struct {
+	ID                  string
+	ProjectID           string
+	Name                string
+	Description         string
+	Url                 string
+	Ref                 string
+	CredentialID        sql.NullString
+	ResourceDir         string
+	SyncIntervalSeconds int64
+	WebhookSecret       string
+	LastCommit          string
+	LastSyncAt          sql.NullString
+	LastSyncStatus      string
+	LastSyncError       string
+	CreatedAt           string
+	UpdatedAt           string
+}
+
+type RepositorySync struct {
+	ID             string
+	RepositoryID   string
+	Trigger        string
+	Status         string
+	CommitSha      string
+	PreviousCommit string
+	Author         string
+	Message        string
+	Summary        string
+	Error          string
+	StartedAt      string
+	FinishedAt     string
 }
 
 type RoleBinding struct {

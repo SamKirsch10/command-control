@@ -280,6 +280,13 @@ fieldset.section-box legend { font-weight: 600; padding: 0 0.4rem; }
 details summary { cursor: pointer; color: var(--muted); margin: 0.75rem 0 0.25rem; }
 .danger-text { color: var(--danger); }
 pre.wrap { word-break: break-all; }
+.origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+  padding: 0.6rem 0.8rem; margin: 0 0 1rem; border-radius: 6px; background: var(--badge-bg); color: var(--badge-text); font-size: 0.9rem; }
+.origin p { margin: 0; }
+.origin form { margin: 0; }
+pre.log-error { white-space: pre-wrap; background: var(--danger-bg); color: var(--danger-text); padding: 0.5rem 0.7rem; border-radius: 6px; font-size: 0.8rem; margin: 0.3rem 0 0; }
+.small-heading { font-size: 1rem; margin: 0 0 0.5rem; }
+form.inline { display: inline; margin: 0; }
 .notice { padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--ok-bg); color: var(--ok); }
 .sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 0.75rem 0; border-top: 1px solid var(--border); }
 .checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }

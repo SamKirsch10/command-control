@@ -43,6 +43,7 @@ func New(cfg config.Worker, logger *slog.Logger, gw workerapi.Gateway) (*Worker,
 		runner: &Runner{
 			Executor: &ssh.Executor{}, Logger: logger,
 			Ansible: ansibleSettings{Ansible: cfg.Ansible, WorkDir: filepath.Join(cfg.DataDir, "runs")},
+			repos:   repoCache{dir: filepath.Join(cfg.DataDir, "repos")},
 		},
 	}, nil
 }

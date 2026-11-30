@@ -22,13 +22,17 @@
   }
 
   // Job editor: show only the command or the script fields of each step.
+  // Show the parts of a step or form that belong to the selected kind;
+  // data-kind may list several kinds separated by spaces.
   function initStepKinds() {
-    document.querySelectorAll("[data-step]").forEach(function (step) {
-      var sel = step.querySelector("[data-kind-select]");
+    document.querySelectorAll("[data-step], form").forEach(function (scope) {
+      var sel = scope.querySelector("[data-kind-select]");
       if (!sel) return;
       function apply() {
-        step.querySelectorAll("[data-kind]").forEach(function (el) {
-          el.hidden = el.getAttribute("data-kind") !== sel.value;
+        scope.querySelectorAll("[data-kind]").forEach(function (el) {
+          var owner = el.closest("[data-step], form");
+          if (owner !== scope) return; // a nested step has its own select
+          el.hidden = el.getAttribute("data-kind").split(" ").indexOf(sel.value) < 0;
         });
       }
       sel.addEventListener("change", apply);

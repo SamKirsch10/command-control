@@ -94,7 +94,9 @@ Typed cloud credential types are deferred.
 - HTTPS for the UI and API (built-in TLS, or terminated at a reverse proxy).
 - mTLS for worker gRPC (D-013). Worker identities come from join-token enrollment against the server's built-in CA, with auto-renewal and revocation (D-040, see [execution.md](execution.md#worker-enrollment-d-040)).
   - TLS 1.3 only. Workers verify the server against the pinned or stored CA and the `command-control://server` identity in its certificate (D-084). The server checks the worker's certificate against its CA and looks the worker up on every call, refusing revoked and deleted workers.
-  - Join tokens are shown once and stored as SHA-256 hashes; they carry the CA fingerprint so enrollment can't be intercepted. The CA key is sealed with the master key.
+  - Repository webhook secrets are random, shown once, sealed with the master key, and checked in constant time. Repository URLs must be remote (`https`, `ssh`); the server refuses paths on its own disk.
+- Whoever can push to a synced repository can change what its jobs run and which hosts its inventories contain; the repository page says so. Workers receive only the repository commits their own executions pinned.
+- Join tokens are shown once and stored as SHA-256 hashes; they carry the CA fingerprint so enrollment can't be intercepted. The CA key is sealed with the master key.
 
 ## Audit
 

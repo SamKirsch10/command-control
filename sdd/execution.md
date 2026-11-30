@@ -137,11 +137,11 @@ type Session interface {
 
 ## System executions
 
-Some internal work runs on workers as executions of `kind: system`. They are visible in an admin view but not in the project history *(proposed)*.
+Some internal work runs on workers as executions of `kind: system`. They appear in the project's history (as `inventory/<name>`), with their output, so a failed sync can be read like any run. Their spec carries an internal `inventory_sync` task, so they use the same queue, leases, eligibility (by runtime capability and the inventory's `worker_selector`) and lost handling as jobs (D-088).
 - **Inventory sync** (D-024, D-029): runs `ansible-inventory -i <file> --list` in a workspace with the repo checked out at the synced commit, and returns the JSON to the server. For `ansible-file` inventories, `ANSIBLE_INVENTORY_ENABLED=ini,yaml` is set. For `ansible-plugin` inventories, the configured plugin is enabled and credentials are injected as environment variables. Runtime selection follows the same `auto` rules as Ansible steps. See [inventory.md](inventory.md#ansible-inventory-files).
 
 Execution kinds: `job` | `adhoc` | `system`.
 
 ## Workspace
 
-Each execution gets `<data-dir>/work/<execution-id>/` containing the repo checkout (a shallow clone at the synced commit), the rendered inventory and credential files. The directory is removed afterwards, whatever the outcome.
+Each Ansible step or inventory sync gets a private directory under `<data_dir>/runs/<execution-id>/` with the rendered inventory, credential files and plugin config. It is removed afterwards, whatever the outcome. Repository content is unpacked once per commit into `<data_dir>/repos/<repository-id>-<commit>/` (regular files only; the 20 most recently used commits are kept) and shared read-only by executions.

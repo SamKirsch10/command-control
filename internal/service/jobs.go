@@ -34,6 +34,8 @@ func (s *Service) UseExecution(d Dispatcher, logs logstore.Store, hub *logstore.
 type JobView struct {
 	store.Job
 	Spec jobs.Spec
+	// OriginRepository names the repository the job is defined in, or "".
+	OriginRepository string
 }
 
 // JobInput creates a job.
@@ -73,9 +75,21 @@ func (s *Service) ListJobs(ctx context.Context, project string) ([]JobView, erro
 		if err != nil {
 			return nil, err
 		}
+		v.OriginRepository = s.originName(ctx, j.Origin)
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// originName names the repository a resource comes from, or "".
+func (s *Service) originName(ctx context.Context, o store.Origin) string {
+	if !o.FromGit() {
+		return ""
+	}
+	if r, err := s.store.GetRepository(ctx, *o.RepositoryID); err == nil {
+		return r.Name
+	}
+	return "?"
 }
 
 // GetJob returns a job.
@@ -88,7 +102,9 @@ func (s *Service) GetJob(ctx context.Context, project, name string) (JobView, er
 	if err != nil {
 		return JobView{}, err
 	}
-	return toJobView(j)
+	v, err := toJobView(j)
+	v.OriginRepository = s.originName(ctx, j.Origin)
+	return v, err
 }
 
 func (s *Service) jobByName(ctx context.Context, projectID, name string) (store.Job, error) {
@@ -103,16 +119,44 @@ func (s *Service) jobByName(ctx context.Context, projectID, name string) (store.
 // field errors with paths like "spec.steps[0].command". The UI uses it to
 // validate the editor without saving.
 func (s *Service) ValidateJobSpec(ctx context.Context, p store.Project, sp *jobs.Spec) error {
+	return s.validateSpec(ctx, p, sp, nil)
+}
+
+// validateSpec validates a job spec. gitInventories is set for a job from a
+// repository: the inventories defined in the same sync, which it may target
+// before they exist. Only such a job may use paths in "its own" repository.
+func (s *Service) validateSpec(ctx context.Context, p store.Project, sp *jobs.Spec, gitInventories map[string]bool) error {
 	sp.Normalize()
 	var v validator
 	for _, prob := range jobs.Validate(*sp) {
 		v.add(prob.Path, "%s", prob.Message)
 	}
-	if inv := strings.TrimSpace(sp.Targets.Inventory); inv != "" {
+	if inv := strings.TrimSpace(sp.Targets.Inventory); inv != "" && !gitInventories[inv] {
 		if _, err := s.store.GetInventoryByName(ctx, p.ID, inv); errors.Is(err, store.ErrNotFound) {
 			v.add("spec.targets.inventory", "no inventory named %s in project %s", inv, p.Name)
 		} else if err != nil {
 			return err
+		}
+	}
+	for i, st := range sp.Steps {
+		repo, field := "", ""
+		switch {
+		case st.Ansible != nil && !strings.HasPrefix(st.Ansible.Playbook, "/") && st.Ansible.Playbook != "":
+			repo, field = st.Ansible.Repository, fmt.Sprintf("spec.steps[%d].ansible.repository", i)
+		case st.Script != nil && st.Script.Path != "":
+			repo, field = st.Script.Repository, fmt.Sprintf("spec.steps[%d].script.repository", i)
+		default:
+			continue
+		}
+		switch {
+		case repo == "" && gitInventories == nil:
+			v.add(field, "required: name the repository the file is in")
+		case repo != "" && gitInventories == nil:
+			if _, err := s.store.GetRepositoryByName(ctx, p.ID, repo); errors.Is(err, store.ErrNotFound) {
+				v.add(field, "no repository named %s in project %s", repo, p.Name)
+			} else if err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.checkStepCredentials(ctx, p, *sp, &v); err != nil {
@@ -201,6 +245,9 @@ func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpd
 	if err != nil {
 		return JobView{}, err
 	}
+	if err := s.writable(ctx, "job", j.Name, j.Origin); err != nil {
+		return JobView{}, err
+	}
 	if in.Description != nil {
 		if utf8.RuneCountInString(*in.Description) > maxDescription {
 			return JobView{}, invalid("description", "must be at most %d characters", maxDescription)
@@ -232,7 +279,43 @@ func (s *Service) DeleteJob(ctx context.Context, project, name string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.writable(ctx, "job", j.Name, j.Origin); err != nil {
+		return err
+	}
 	return s.store.DeleteJob(ctx, j.ID)
+}
+
+// DetachJob makes a job defined in a repository local, so it can be edited
+// here (GIT-11). Delete its file from the repository, or the next sync fails.
+func (s *Service) DetachJob(ctx context.Context, project, name string) (JobView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	if err != nil {
+		return JobView{}, err
+	}
+	j, err := s.jobByName(ctx, p.ID, name)
+	if err != nil {
+		return JobView{}, err
+	}
+	if !j.Origin.FromGit() {
+		return JobView{}, conflict("not_from_git", "job "+name+" isn't defined in a repository")
+	}
+	j.Origin = store.Origin{}
+	if j, err = s.store.UpdateJob(ctx, j); err != nil {
+		return JobView{}, err
+	}
+	return toJobView(j)
+}
+
+// writable refuses changes to resources defined in a repository (D-018).
+func (s *Service) writable(ctx context.Context, kind, name string, o store.Origin) error {
+	if !o.FromGit() {
+		return nil
+	}
+	repo := "a repository"
+	if r, err := s.store.GetRepository(ctx, *o.RepositoryID); err == nil {
+		repo = "repository " + r.Name
+	}
+	return conflict("read_only", fmt.Sprintf("%s %s is defined in %s (%s); change it there, or detach it to edit it here", kind, name, repo, o.Path))
 }
 
 // --- running
@@ -278,7 +361,11 @@ func (s *Service) RunJob(ctx context.Context, project, name string, in RunInput)
 	if trigger == "" {
 		trigger = "manual"
 	}
-	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil)
+	pins, err := s.pinRepositories(ctx, p.ID, jv.Spec.Repositories(), j.Origin)
+	if err != nil {
+		return store.Execution{}, err
+	}
+	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil, pins)
 }
 
 // authorizeRun checks perm and that executions can run at all.
@@ -295,7 +382,7 @@ func (s *Service) authorizeRun(ctx context.Context, project string, perm auth.Pe
 }
 
 func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal, jobID *string, kind, jobName string, version int,
-	spec json.RawMessage, trigger string, options, secretValues map[string]string, retryOf *string) (store.Execution, error) {
+	spec json.RawMessage, trigger string, options, secretValues map[string]string, retryOf *string, pins map[string]store.PinnedRepository) (store.Execution, error) {
 	id := store.NewID()
 	sealed := ""
 	if len(secretValues) > 0 {
@@ -311,7 +398,7 @@ func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal
 	ex, err := s.store.CreateExecution(ctx, store.NewExecution{
 		ID: id, ProjectID: p.ID, JobID: jobID, Kind: kind, JobName: jobName, JobVersion: version, Spec: spec,
 		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: &userID, TriggeredByName: pr.User.Username,
-		RetryOf: retryOf,
+		RetryOf: retryOf, Repositories: pins,
 	})
 	if err != nil {
 		return store.Execution{}, err
@@ -449,7 +536,7 @@ func (s *Service) RunAdhoc(ctx context.Context, project string, in AdhocInput) (
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil, nil)
+	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil, nil, nil)
 }
 
 // RetryAdhoc queues a finished ad-hoc command again (adhoc:run), on all of
@@ -497,7 +584,7 @@ func (s *Service) RetryAdhoc(ctx context.Context, project, id string, failedOnly
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "retry", nil, nil, &ex.ID)
+	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "retry", nil, nil, &ex.ID, nil)
 }
 
 // renameFields maps spec paths to the input's own field names.

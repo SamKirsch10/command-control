@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -21,6 +24,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/engine"
 	"github.com/samkirsch10/command-control/internal/executor/ssh/sshtest"
+	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/pki"
@@ -444,5 +448,50 @@ func TestRenewCertificate(t *testing.T) {
 	}
 	if _, err := client.RenewCertificate(ctx, &pb.RenewCertificateRequest{CsrDer: csr}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("revoked worker renewed: %v", err)
+	}
+}
+
+// TestRepositoryContentOverGateway runs a script from a repository on a
+// remote worker: the worker fetches the pinned commit through the gateway.
+func TestRepositoryContentOverGateway(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	src := t.TempDir()
+	repo, err := git.PlainInitWithOptions(src, &git.PlainInitOptions{InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(src, "scripts"), 0o755)
+	os.WriteFile(filepath.Join(src, "scripts/check.sh"), []byte("#!/bin/sh\necho \"repo script on $1\"\n"), 0o755)
+	wt, _ := repo.Worktree()
+	wt.AddWithOptions(&git.AddOptions{All: true})
+	wt.Commit("init", &git.CommitOptions{Author: &object.Signature{Name: "a", When: time.Now()}})
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := mirrors.Fetch(ctx, "r1", src, "main", gitsync.Auth{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.eng.UseSystem(nil, mirrors.Snapshot)
+
+	e.startWorker(config.Worker{Name: "w", JoinToken: e.joinToken(1, nil)})
+	spec := jobs.Spec{Targets: target, Steps: []jobs.Step{{Script: &jobs.Script{Path: "scripts/check.sh", Repository: "infra", Args: []string{"${node.name}"}}}}}
+	spec.Normalize()
+	raw, _ := json.Marshal(spec)
+	ex, err := e.st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, JobName: "t",
+		Spec: raw, Trigger: "manual", Repositories: map[string]store.PinnedRepository{"infra": {ID: "r1", Commit: c.SHA}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.eng.Notify()
+	got := e.wait(ex.ID)
+	if out := e.output(ex.ID); got.Status != store.ExecSucceeded || !strings.Contains(out, "repo script on web-01") {
+		t.Fatalf("%s (%s)\n%s", got.Status, got.Error, out)
+	}
+	// A worker can't fetch commits its executions didn't pin.
+	if _, err := e.eng.Snapshot(ctx, ex.ID, "r1", strings.Repeat("0", 40)); err == nil {
+		t.Fatal("served an unpinned commit")
 	}
 }

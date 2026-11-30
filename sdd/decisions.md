@@ -90,6 +90,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-084 | Worker PKI | Built-in CA in the database; server identity by URI SAN, not host name; `cmdctljoin_` tokens | Decided |
 | D-085 | Disconnect buffering | A per-execution on-disk journal delivered in order; amends D-052 | Decided |
 | D-086 | Target a worker by name | Built-in, reserved label `worker=<name>` | Decided |
+| D-087 | Git sync as built | go-git mirrors on the server; workers fetch pinned commit snapshots from it | Decided |
+| D-088 | Inventory syncs as system executions | An internal task in the job spec; results reported by the worker | Decided |
 
 ---
 
@@ -447,3 +449,13 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Every worker has the label `worker=<its name>`, so `worker_selector: {worker: dmz-1}` sends a job to that worker. The key `worker` is reserved: worker configs, registrations and join tokens can't set it.
 - **Why:** pinning a job to one machine (for testing, or a host only it can reach) shouldn't require re-enrolling or reconfiguring the worker with a label.
 - **Consequences:** a job selected this way waits while that worker is away; labels remain the better choice for groups of workers.
+
+## D-087: Git sync as built
+- **Decision:** The server talks to Git with go-git (no git install), keeping a bare mirror per repository. Executions pin repository commits when queued; workers fetch a gzipped tar of each pinned commit from the server (`FetchSnapshot` over the worker gateway, or in-process for the embedded worker) and cache it unpacked per commit. Snapshots hold regular files only (no symlinks or submodules). SSH Git hosts are trusted on first use like nodes (D-020). Local filesystem URLs are refused outside tests.
+- **Why:** workers in segmented networks (the reason for remote workers) often can't reach the Git host and shouldn't hold Git credentials; serving pinned snapshots keeps runs reproducible and gives each worker only what its executions need. go-git keeps the server a single static binary.
+- **Alternatives:** workers cloning from Git themselves; the git command line.
+- **Consequences:** the server needs disk for mirrors and snapshots; LFS and submodules are not supported; very large repositories are slower than with git.
+
+## D-088: Inventory syncs as system executions
+- **Decision:** An inventory sync is an execution of `kind: system` whose spec carries an internal `inventory_sync` task (rejected in job definitions). It runs through the normal queue and leases; eligibility comes from its runtime (`ansible-host`/`ansible-container`) and the inventory's `worker_selector`. The worker runs `ansible-inventory --list` and reports the JSON as an `InventoryResult`; the server maps it to nodes in one transaction. Mapping problems are recorded on the inventory, never returned to the worker, so a bad inventory can't make it retry forever. Plugin credentials (generic) become environment variables, passed to containers in a 0600 env file rather than on the command line.
+- **Why:** it reuses dispatch, cancellation, lost handling and the output view instead of building a second mechanism, and failed syncs can be read like any run.

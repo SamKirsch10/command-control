@@ -56,6 +56,7 @@ type Execution struct {
 	FinishedAt      sql.NullTime
 	DispatchedAt    sql.NullTime
 	AvoidWorker     string
+	Repositories    json.RawMessage
 }
 
 type ExecutionNode struct {
@@ -81,17 +82,29 @@ type Inventory struct {
 	DefaultCredentialID sql.NullString
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+	OriginRepositoryID  sql.NullString
+	OriginPath          string
+	OriginCommit        string
+	Source              json.RawMessage
+	SyncStatus          string
+	SyncError           string
+	SyncedAt            sql.NullTime
+	SyncedCommit        string
+	SyncExecutionID     string
 }
 
 type Job struct {
-	ID          string
-	ProjectID   string
-	Name        string
-	Description string
-	Spec        json.RawMessage
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                 string
+	ProjectID          string
+	Name               string
+	Description        string
+	Spec               json.RawMessage
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
 }
 
 type KnownHostKey struct {
@@ -125,6 +138,40 @@ type Project struct {
 	Description string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type Repository struct {
+	ID                  string
+	ProjectID           string
+	Name                string
+	Description         string
+	Url                 string
+	Ref                 string
+	CredentialID        sql.NullString
+	ResourceDir         string
+	SyncIntervalSeconds int32
+	WebhookSecret       string
+	LastCommit          string
+	LastSyncAt          sql.NullTime
+	LastSyncStatus      string
+	LastSyncError       string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type RepositorySync struct {
+	ID             string
+	RepositoryID   string
+	Trigger        string
+	Status         string
+	CommitSha      string
+	PreviousCommit string
+	Author         string
+	Message        string
+	Summary        json.RawMessage
+	Error          string
+	StartedAt      time.Time
+	FinishedAt     time.Time
 }
 
 type RoleBinding struct {

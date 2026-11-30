@@ -48,7 +48,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{
-		"login", "home", "error", "workers", "project", "inventory", "inventory_form", "node_form",
+		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
 	} {
@@ -115,6 +115,19 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+node+"/edit", u.updateNode)
 	mux.HandleFunc("GET "+node+"/delete", u.deletePage(delNode))
 	mux.HandleFunc("POST "+node+"/delete", u.deleteAction(delNode))
+	const repo = proj + "/repositories/{repository}"
+	delRepo := u.repositoryDeletion()
+	mux.HandleFunc("GET "+proj+"/repositories/new", u.newRepository)
+	mux.HandleFunc("POST "+proj+"/repositories/new", u.createRepository)
+	mux.HandleFunc("GET "+repo, u.repositoryPage)
+	mux.HandleFunc("POST "+repo+"/sync", u.syncRepository)
+	mux.HandleFunc("POST "+repo+"/webhook-secret", u.rotateWebhookSecret)
+	mux.HandleFunc("GET "+repo+"/edit", u.editRepository)
+	mux.HandleFunc("POST "+repo+"/edit", u.updateRepository)
+	mux.HandleFunc("GET "+repo+"/delete", u.deletePage(delRepo))
+	mux.HandleFunc("POST "+repo+"/delete", u.deleteAction(delRepo))
+	mux.HandleFunc("POST "+inv+"/detach", u.detach("inventory"))
+	mux.HandleFunc("POST "+inv+"/refresh", u.refreshInventory)
 	mux.HandleFunc("GET "+proj+"/credentials/new", u.newCredential)
 	mux.HandleFunc("POST "+proj+"/credentials/new", u.createCredential)
 	mux.HandleFunc("GET "+cred, u.showCredential)
@@ -128,6 +141,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("GET "+proj+"/jobs/new", u.newJob)
 	mux.HandleFunc("POST "+proj+"/jobs/new", u.saveJob)
 	mux.HandleFunc("GET "+job, u.jobPage)
+	mux.HandleFunc("POST "+job+"/detach", u.detach("job"))
 	mux.HandleFunc("GET "+job+"/edit", u.editJob)
 	mux.HandleFunc("POST "+job+"/edit", u.saveJob)
 	mux.HandleFunc("GET "+job+"/run", u.runJobPage)
@@ -229,6 +243,13 @@ var funcs = template.FuncMap{
 	"add":     func(a, b int) int { return a + b },
 	"list":    func(v ...string) []string { return v },
 	"short":   shortID,
+	// sha shortens a commit hash to its first 10 characters.
+	"sha": func(c string) string {
+		if len(c) > 10 {
+			return c[:10]
+		}
+		return c
+	},
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

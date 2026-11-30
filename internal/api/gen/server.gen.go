@@ -19,8 +19,9 @@ import (
 
 // Defines values for ExecutionKind.
 const (
-	ExecutionKindAdhoc ExecutionKind = "adhoc"
-	ExecutionKindJob   ExecutionKind = "job"
+	ExecutionKindAdhoc  ExecutionKind = "adhoc"
+	ExecutionKindJob    ExecutionKind = "job"
+	ExecutionKindSystem ExecutionKind = "system"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionKind enum.
@@ -30,6 +31,8 @@ func (e ExecutionKind) Valid() bool {
 		return true
 	case ExecutionKindJob:
 		return true
+	case ExecutionKindSystem:
+		return true
 	default:
 		return false
 	}
@@ -37,8 +40,9 @@ func (e ExecutionKind) Valid() bool {
 
 // Defines values for ExecutionDetailKind.
 const (
-	ExecutionDetailKindAdhoc ExecutionDetailKind = "adhoc"
-	ExecutionDetailKindJob   ExecutionDetailKind = "job"
+	ExecutionDetailKindAdhoc  ExecutionDetailKind = "adhoc"
+	ExecutionDetailKindJob    ExecutionDetailKind = "job"
+	ExecutionDetailKindSystem ExecutionDetailKind = "system"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionDetailKind enum.
@@ -48,6 +52,8 @@ func (e ExecutionDetailKind) Valid() bool {
 		return true
 	case ExecutionDetailKindJob:
 		return true
+	case ExecutionDetailKindSystem:
+		return true
 	default:
 		return false
 	}
@@ -55,34 +61,34 @@ func (e ExecutionDetailKind) Valid() bool {
 
 // Defines values for ExecutionStatus.
 const (
-	Canceled   ExecutionStatus = "canceled"
-	Dispatched ExecutionStatus = "dispatched"
-	Failed     ExecutionStatus = "failed"
-	Lost       ExecutionStatus = "lost"
-	Queued     ExecutionStatus = "queued"
-	Running    ExecutionStatus = "running"
-	Succeeded  ExecutionStatus = "succeeded"
-	TimedOut   ExecutionStatus = "timed_out"
+	ExecutionStatusCanceled   ExecutionStatus = "canceled"
+	ExecutionStatusDispatched ExecutionStatus = "dispatched"
+	ExecutionStatusFailed     ExecutionStatus = "failed"
+	ExecutionStatusLost       ExecutionStatus = "lost"
+	ExecutionStatusQueued     ExecutionStatus = "queued"
+	ExecutionStatusRunning    ExecutionStatus = "running"
+	ExecutionStatusSucceeded  ExecutionStatus = "succeeded"
+	ExecutionStatusTimedOut   ExecutionStatus = "timed_out"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionStatus enum.
 func (e ExecutionStatus) Valid() bool {
 	switch e {
-	case Canceled:
+	case ExecutionStatusCanceled:
 		return true
-	case Dispatched:
+	case ExecutionStatusDispatched:
 		return true
-	case Failed:
+	case ExecutionStatusFailed:
 		return true
-	case Lost:
+	case ExecutionStatusLost:
 		return true
-	case Queued:
+	case ExecutionStatusQueued:
 		return true
-	case Running:
+	case ExecutionStatusRunning:
 		return true
-	case Succeeded:
+	case ExecutionStatusSucceeded:
 		return true
-	case TimedOut:
+	case ExecutionStatusTimedOut:
 		return true
 	default:
 		return false
@@ -110,15 +116,84 @@ func (e HostKeyPolicy) Valid() bool {
 	}
 }
 
+// Defines values for InventorySyncStatus.
+const (
+	InventorySyncStatusFailed    InventorySyncStatus = "failed"
+	InventorySyncStatusQueued    InventorySyncStatus = "queued"
+	InventorySyncStatusSucceeded InventorySyncStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the InventorySyncStatus enum.
+func (e InventorySyncStatus) Valid() bool {
+	switch e {
+	case InventorySyncStatusFailed:
+		return true
+	case InventorySyncStatusQueued:
+		return true
+	case InventorySyncStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InventoryKind.
 const (
-	Static InventoryKind = "static"
+	AnsibleFile   InventoryKind = "ansible-file"
+	AnsiblePlugin InventoryKind = "ansible-plugin"
+	Static        InventoryKind = "static"
 )
 
 // Valid indicates whether the value is a known member of the InventoryKind enum.
 func (e InventoryKind) Valid() bool {
 	switch e {
+	case AnsibleFile:
+		return true
+	case AnsiblePlugin:
+		return true
 	case Static:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InventorySourcePull.
+const (
+	InventorySourcePullAlways  InventorySourcePull = "always"
+	InventorySourcePullMissing InventorySourcePull = "missing"
+	InventorySourcePullNever   InventorySourcePull = "never"
+)
+
+// Valid indicates whether the value is a known member of the InventorySourcePull enum.
+func (e InventorySourcePull) Valid() bool {
+	switch e {
+	case InventorySourcePullAlways:
+		return true
+	case InventorySourcePullMissing:
+		return true
+	case InventorySourcePullNever:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InventorySourceRuntime.
+const (
+	InventorySourceRuntimeAuto      InventorySourceRuntime = "auto"
+	InventorySourceRuntimeContainer InventorySourceRuntime = "container"
+	InventorySourceRuntimeHost      InventorySourceRuntime = "host"
+)
+
+// Valid indicates whether the value is a known member of the InventorySourceRuntime enum.
+func (e InventorySourceRuntime) Valid() bool {
+	switch e {
+	case InventorySourceRuntimeAuto:
+		return true
+	case InventorySourceRuntimeContainer:
+		return true
+	case InventorySourceRuntimeHost:
 		return true
 	default:
 		return false
@@ -127,19 +202,19 @@ func (e InventoryKind) Valid() bool {
 
 // Defines values for JobAnsiblePull.
 const (
-	Always  JobAnsiblePull = "always"
-	Missing JobAnsiblePull = "missing"
-	Never   JobAnsiblePull = "never"
+	JobAnsiblePullAlways  JobAnsiblePull = "always"
+	JobAnsiblePullMissing JobAnsiblePull = "missing"
+	JobAnsiblePullNever   JobAnsiblePull = "never"
 )
 
 // Valid indicates whether the value is a known member of the JobAnsiblePull enum.
 func (e JobAnsiblePull) Valid() bool {
 	switch e {
-	case Always:
+	case JobAnsiblePullAlways:
 		return true
-	case Missing:
+	case JobAnsiblePullMissing:
 		return true
-	case Never:
+	case JobAnsiblePullNever:
 		return true
 	default:
 		return false
@@ -148,19 +223,19 @@ func (e JobAnsiblePull) Valid() bool {
 
 // Defines values for JobAnsibleRuntime.
 const (
-	Auto      JobAnsibleRuntime = "auto"
-	Container JobAnsibleRuntime = "container"
-	Host      JobAnsibleRuntime = "host"
+	JobAnsibleRuntimeAuto      JobAnsibleRuntime = "auto"
+	JobAnsibleRuntimeContainer JobAnsibleRuntime = "container"
+	JobAnsibleRuntimeHost      JobAnsibleRuntime = "host"
 )
 
 // Valid indicates whether the value is a known member of the JobAnsibleRuntime enum.
 func (e JobAnsibleRuntime) Valid() bool {
 	switch e {
-	case Auto:
+	case JobAnsibleRuntimeAuto:
 		return true
-	case Container:
+	case JobAnsibleRuntimeContainer:
 		return true
-	case Host:
+	case JobAnsibleRuntimeHost:
 		return true
 	default:
 		return false
@@ -280,19 +355,37 @@ func (e JobStrategyOrder) Valid() bool {
 
 // Defines values for OutputChunkStream.
 const (
-	Stderr OutputChunkStream = "stderr"
-	Stdout OutputChunkStream = "stdout"
-	System OutputChunkStream = "system"
+	OutputChunkStreamStderr OutputChunkStream = "stderr"
+	OutputChunkStreamStdout OutputChunkStream = "stdout"
+	OutputChunkStreamSystem OutputChunkStream = "system"
 )
 
 // Valid indicates whether the value is a known member of the OutputChunkStream enum.
 func (e OutputChunkStream) Valid() bool {
 	switch e {
-	case Stderr:
+	case OutputChunkStreamStderr:
 		return true
-	case Stdout:
+	case OutputChunkStreamStdout:
 		return true
-	case System:
+	case OutputChunkStreamSystem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositorySyncStatus.
+const (
+	RepositorySyncStatusFailed    RepositorySyncStatus = "failed"
+	RepositorySyncStatusSucceeded RepositorySyncStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the RepositorySyncStatus enum.
+func (e RepositorySyncStatus) Valid() bool {
+	switch e {
+	case RepositorySyncStatusFailed:
+		return true
+	case RepositorySyncStatusSucceeded:
 		return true
 	default:
 		return false
@@ -408,9 +501,13 @@ type CreateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+	Kind              *InventoryKind `json:"kind,omitempty"`
 
 	// Name Example: production
 	Name string `json:"name"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
 }
 
 // CreateJobRequest defines model for CreateJobRequest.
@@ -462,6 +559,21 @@ type CreateProjectRequest struct {
 	Name string `json:"name"`
 }
 
+// CreateRepositoryRequest defines model for CreateRepositoryRequest.
+type CreateRepositoryRequest struct {
+	Credential  *string `json:"credential,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+	Ref         *string `json:"ref,omitempty"`
+	ResourceDir *string `json:"resource_dir,omitempty"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval *Duration `json:"sync_interval,omitempty"`
+	Url          string    `json:"url"`
+}
+
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
@@ -485,6 +597,14 @@ type CreatedJoinToken struct {
 
 	// Token The join token. It is not shown again.
 	Token string `json:"token"`
+}
+
+// CreatedRepository defines model for CreatedRepository.
+type CreatedRepository struct {
+	Repository Repository `json:"repository"`
+
+	// WebhookSecret Shown once.
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // Credential defines model for Credential.
@@ -667,10 +787,28 @@ type Inventory struct {
 	Kind              InventoryKind `json:"kind"`
 	Name              string        `json:"name"`
 	NodeCount         int64         `json:"node_count"`
-	UpdatedAt         time.Time     `json:"updated_at"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin *Origin `json:"origin,omitempty"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
+
+	// Sync The last sync of an Ansible inventory.
+	Sync *struct {
+		At        *time.Time          `json:"at,omitempty"`
+		Commit    *string             `json:"commit,omitempty"`
+		Error     *string             `json:"error,omitempty"`
+		Execution *string             `json:"execution,omitempty"`
+		Status    InventorySyncStatus `json:"status"`
+	} `json:"sync,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// InventoryKind defines model for Inventory.Kind.
+// InventorySyncStatus defines model for Inventory.Sync.Status.
+type InventorySyncStatus string
+
+// InventoryKind defines model for InventoryKind.
 type InventoryKind string
 
 // InventoryList defines model for InventoryList.
@@ -678,15 +816,50 @@ type InventoryList struct {
 	Items []Inventory `json:"items"`
 }
 
+// InventorySource Where an Ansible inventory's nodes come from (sdd/inventory.md).
+type InventorySource struct {
+	// Config Inline plugin config.
+	Config *map[string]any `json:"config,omitempty"`
+
+	// Credentials Generic credentials exported to the plugin as environment variables.
+	Credentials *[]string `json:"credentials,omitempty"`
+	Image       *string   `json:"image,omitempty"`
+
+	// Path An inventory file or directory (ansible-file)
+	Path *string `json:"path,omitempty"`
+
+	// Plugin Example: amazon.aws.aws_ec2
+	Plugin *string              `json:"plugin,omitempty"`
+	Pull   *InventorySourcePull `json:"pull,omitempty"`
+
+	// RefreshInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	RefreshInterval  *Duration               `json:"refresh_interval,omitempty"`
+	Repository       *string                 `json:"repository,omitempty"`
+	Runtime          *InventorySourceRuntime `json:"runtime,omitempty"`
+	VaultCredentials *[]string               `json:"vault_credentials,omitempty"`
+	WorkerSelector   *StringMap              `json:"worker_selector,omitempty"`
+}
+
+// InventorySourcePull defines model for InventorySource.Pull.
+type InventorySourcePull string
+
+// InventorySourceRuntime defines model for InventorySource.Runtime.
+type InventorySourceRuntime string
+
 // Job defines model for Job.
 type Job struct {
 	CreatedAt   time.Time `json:"created_at"`
 	Description string    `json:"description"`
 	Id          string    `json:"id"`
 	Name        string    `json:"name"`
-	Spec        JobSpec   `json:"spec"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Version     int       `json:"version"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin    *Origin   `json:"origin,omitempty"`
+	Spec      JobSpec   `json:"spec"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
 }
 
 // JobAnsible Runs ansible-playbook once for the step's nodes (D-081).
@@ -700,15 +873,18 @@ type JobAnsible struct {
 	// Image Execution environment image for the container runtime (default the worker's ansible.default_image).
 	Image *string `json:"image,omitempty"`
 
-	// Playbook Absolute path to the playbook on the worker. Its directory is the Ansible project directory.
+	// Playbook A path in the repository, or an absolute path on the worker (D-081).
 	Playbook string          `json:"playbook"`
 	Pull     *JobAnsiblePull `json:"pull,omitempty"`
 
 	// RegistryCredential Name of a registry credential for pulling the image.
-	RegistryCredential *string            `json:"registry_credential,omitempty"`
-	Runtime            *JobAnsibleRuntime `json:"runtime,omitempty"`
-	SkipTags           *[]string          `json:"skip_tags,omitempty"`
-	Tags               *[]string          `json:"tags,omitempty"`
+	RegistryCredential *string `json:"registry_credential,omitempty"`
+
+	// Repository The repository with the playbook; omitted in a job defined in a repository, it is that one.
+	Repository *string            `json:"repository,omitempty"`
+	Runtime    *JobAnsibleRuntime `json:"runtime,omitempty"`
+	SkipTags   *[]string          `json:"skip_tags,omitempty"`
+	Tags       *[]string          `json:"tags,omitempty"`
 
 	// VaultCredentials Names of ansible-vault credentials.
 	VaultCredentials *[]string `json:"vault_credentials,omitempty"`
@@ -752,28 +928,41 @@ type JobRetry struct {
 	Delay *Duration `json:"delay,omitempty"`
 }
 
-// JobScript defines model for JobScript.
+// JobScript Set inline, or path (a file in a repository).
 type JobScript struct {
 	Args        *[]string `json:"args,omitempty"`
 	Inline      *string   `json:"inline,omitempty"`
 	Interpreter *string   `json:"interpreter,omitempty"`
+
+	// Path A file in the repository.
+	Path *string `json:"path,omitempty"`
+
+	// Repository The repository with path; omitted in a job defined in a repository, it is that one.
+	Repository *string `json:"repository,omitempty"`
 }
 
 // JobSpec defines model for JobSpec.
 type JobSpec struct {
-	Become        *bool               `json:"become,omitempty"`
-	BecomeUser    *string             `json:"become_user,omitempty"`
-	Concurrency   *JobSpecConcurrency `json:"concurrency,omitempty"`
-	MaxConcurrent *int                `json:"max_concurrent,omitempty"`
-	Options       *[]JobOption        `json:"options,omitempty"`
-	Steps         []JobStep           `json:"steps"`
-	Strategy      *JobStrategy        `json:"strategy,omitempty"`
-	Targets       JobTargets          `json:"targets"`
+	Become      *bool               `json:"become,omitempty"`
+	BecomeUser  *string             `json:"become_user,omitempty"`
+	Concurrency *JobSpecConcurrency `json:"concurrency,omitempty"`
+
+	// Idempotent Running the job twice is safe; required for retry_lost.
+	Idempotent    *bool        `json:"idempotent,omitempty"`
+	MaxConcurrent *int         `json:"max_concurrent,omitempty"`
+	Options       *[]JobOption `json:"options,omitempty"`
+	RetryLost     *struct {
+		Attempts int `json:"attempts"`
+	} `json:"retry_lost,omitempty"`
+	Steps    []JobStep    `json:"steps"`
+	Strategy *JobStrategy `json:"strategy,omitempty"`
+	Targets  JobTargets   `json:"targets"`
 
 	// Timeout A duration such as "30s", "5m" or "1h30m".
 	//
 	// Example: 5m
-	Timeout *Duration `json:"timeout,omitempty"`
+	Timeout        *Duration  `json:"timeout,omitempty"`
+	WorkerSelector *StringMap `json:"worker_selector,omitempty"`
 }
 
 // JobSpecConcurrency defines model for JobSpec.Concurrency.
@@ -794,7 +983,9 @@ type JobStep struct {
 	Name    *string         `json:"name,omitempty"`
 	OnError *JobStepOnError `json:"on_error,omitempty"`
 	Retry   *JobRetry       `json:"retry,omitempty"`
-	Script  *JobScript      `json:"script,omitempty"`
+
+	// Script Set inline, or path (a file in a repository).
+	Script *JobScript `json:"script,omitempty"`
 
 	// Timeout A duration such as "30s", "5m" or "1h30m".
 	//
@@ -885,6 +1076,13 @@ type NodeList struct {
 	Items []Node `json:"items"`
 }
 
+// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+type Origin struct {
+	Commit     string `json:"commit"`
+	Path       string `json:"path"`
+	Repository string `json:"repository"`
+}
+
 // OutputChunk defines model for OutputChunk.
 type OutputChunk struct {
 	Data string  `json:"data"`
@@ -919,6 +1117,67 @@ type Project struct {
 type ProjectList struct {
 	Items      []Project `json:"items"`
 	NextCursor *string   `json:"next_cursor,omitempty"`
+}
+
+// Repository defines model for Repository.
+type Repository struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Credential Git credential name.
+	Credential  *string `json:"credential,omitempty"`
+	Description string  `json:"description"`
+	Id          string  `json:"id"`
+
+	// LastCommit The last successfully synced commit.
+	LastCommit     string     `json:"last_commit"`
+	LastSyncAt     *time.Time `json:"last_sync_at,omitempty"`
+	LastSyncError  *string    `json:"last_sync_error,omitempty"`
+	LastSyncStatus *string    `json:"last_sync_status,omitempty"`
+	Name           string     `json:"name"`
+
+	// Ref A branch or tag.
+	Ref         string `json:"ref"`
+	ResourceDir string `json:"resource_dir"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval Duration  `json:"sync_interval"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Url          string    `json:"url"`
+
+	// WebhookUrl Push webhook: POST with a GitHub, Gitea or GitLab signature made with the webhook secret.
+	WebhookUrl *string `json:"webhook_url,omitempty"`
+}
+
+// RepositoryList defines model for RepositoryList.
+type RepositoryList struct {
+	Items []Repository `json:"items"`
+}
+
+// RepositorySync defines model for RepositorySync.
+type RepositorySync struct {
+	Author         *string              `json:"author,omitempty"`
+	Commit         string               `json:"commit"`
+	Created        *[]string            `json:"created,omitempty"`
+	Deleted        *[]string            `json:"deleted,omitempty"`
+	Error          *string              `json:"error,omitempty"`
+	FinishedAt     time.Time            `json:"finished_at"`
+	Id             string               `json:"id"`
+	Message        *string              `json:"message,omitempty"`
+	PreviousCommit *string              `json:"previous_commit,omitempty"`
+	StartedAt      time.Time            `json:"started_at"`
+	Status         RepositorySyncStatus `json:"status"`
+	Trigger        string               `json:"trigger"`
+	Updated        *[]string            `json:"updated,omitempty"`
+}
+
+// RepositorySyncStatus defines model for RepositorySync.Status.
+type RepositorySyncStatus string
+
+// RepositorySyncList defines model for RepositorySyncList.
+type RepositorySyncList struct {
+	Items []RepositorySync `json:"items"`
 }
 
 // RetryExecutionRequest defines model for RetryExecutionRequest.
@@ -992,6 +1251,9 @@ type UpdateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
 }
 
 // UpdateJobRequest defines model for UpdateJobRequest.
@@ -1022,6 +1284,21 @@ type UpdateProjectRequest struct {
 	Description *string `json:"description,omitempty"`
 }
 
+// UpdateRepositoryRequest defines model for UpdateRepositoryRequest.
+type UpdateRepositoryRequest struct {
+	// Credential "" clears it.
+	Credential  *string `json:"credential,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Ref         *string `json:"ref,omitempty"`
+	ResourceDir *string `json:"resource_dir,omitempty"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval *Duration `json:"sync_interval,omitempty"`
+	Url          *string   `json:"url,omitempty"`
+}
+
 // UpdateUserRequest defines model for UpdateUserRequest.
 type UpdateUserRequest struct {
 	Disabled    *bool   `json:"disabled,omitempty"`
@@ -1047,6 +1324,11 @@ type UserList struct {
 
 	// NextCursor Pass as `cursor` to get the next page; absent on the last page.
 	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // Worker defines model for Worker.
@@ -1140,6 +1422,12 @@ type ListNodesParams struct {
 	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
 }
 
+// ListRepositorySyncsParams defines parameters for ListRepositorySyncs.
+type ListRepositorySyncsParams struct {
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Limit Maximum items to return (default 100, max 500).
@@ -1193,6 +1481,12 @@ type UpdateJobJSONRequestBody = UpdateJobRequest
 
 // RunJobJSONRequestBody defines body for RunJob for application/json ContentType.
 type RunJobJSONRequestBody = RunJobRequest
+
+// CreateRepositoryJSONRequestBody defines body for CreateRepository for application/json ContentType.
+type CreateRepositoryJSONRequestBody = CreateRepositoryRequest
+
+// UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
+type UpdateRepositoryJSONRequestBody = UpdateRepositoryRequest
 
 // SetRoleBindingJSONRequestBody defines body for SetRoleBinding for application/json ContentType.
 type SetRoleBindingJSONRequestBody = SetRoleBindingRequest
@@ -1304,6 +1598,9 @@ type ServerInterface interface {
 	// UpdateInventory Update an inventory's settings (editor)
 	// (PATCH /projects/{project}/inventories/{inventory})
 	UpdateInventory(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName)
+	// DetachInventory Make an inventory from a repository local (GIT-11)
+	// (POST /projects/{project}/inventories/{inventory}/detach)
+	DetachInventory(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName)
 	// ListNodes List nodes, optionally matching a node filter
 	// (GET /projects/{project}/inventories/{inventory}/nodes)
 	ListNodes(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName, params ListNodesParams)
@@ -1319,6 +1616,9 @@ type ServerInterface interface {
 	// UpdateNode Update a node (editor)
 	// (PATCH /projects/{project}/inventories/{inventory}/nodes/{node})
 	UpdateNode(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName, node NodeName)
+	// RefreshInventory Sync an Ansible inventory now
+	// (POST /projects/{project}/inventories/{inventory}/refresh)
+	RefreshInventory(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName)
 	// ListJobs List a project's jobs
 	// (GET /projects/{project}/jobs)
 	ListJobs(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -1334,9 +1634,36 @@ type ServerInterface interface {
 	// UpdateJob Update a job (editor); each change increments its version
 	// (PATCH /projects/{project}/jobs/{job})
 	UpdateJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
+	// DetachJob Make a job from a repository local (GIT-11)
+	// (POST /projects/{project}/jobs/{job}/detach)
+	DetachJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
 	// RunJob Queue an execution of the job (operator)
 	// (POST /projects/{project}/jobs/{job}/run)
 	RunJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName)
+	// ListRepositories List repositories
+	// (GET /projects/{project}/repositories)
+	ListRepositories(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// CreateRepository Add a repository (repository:manage)
+	// (POST /projects/{project}/repositories)
+	CreateRepository(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// DeleteRepository Delete a repository and what it defines (repository:manage)
+	// (DELETE /projects/{project}/repositories/{repository})
+	DeleteRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
+	// GetRepository Get a repository
+	// (GET /projects/{project}/repositories/{repository})
+	GetRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
+	// UpdateRepository Update a repository (repository:manage)
+	// (PATCH /projects/{project}/repositories/{repository})
+	UpdateRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
+	// SyncRepository Sync a repository now (job:edit)
+	// (POST /projects/{project}/repositories/{repository}/sync)
+	SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
+	// ListRepositorySyncs List a repository's recent syncs
+	// (GET /projects/{project}/repositories/{repository}/syncs)
+	ListRepositorySyncs(w http.ResponseWriter, r *http.Request, project ProjectName, repository string, params ListRepositorySyncsParams)
+	// RotateWebhookSecret Replace the webhook secret (repository:manage)
+	// (POST /projects/{project}/repositories/{repository}/webhook-secret)
+	RotateWebhookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
 	// ListRoleBindings List who has which role in the project
 	// (GET /projects/{project}/role-bindings)
 	ListRoleBindings(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -2330,6 +2657,41 @@ func (siw *ServerInterfaceWrapper) UpdateInventory(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DetachInventory operation middleware
+func (siw *ServerInterfaceWrapper) DetachInventory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "inventory" -------------
+	var inventory InventoryName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inventory", r.PathValue("inventory"), &inventory, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inventory", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachInventory(w, r, project, inventory)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListNodes operation middleware
 func (siw *ServerInterfaceWrapper) ListNodes(w http.ResponseWriter, r *http.Request) {
 
@@ -2548,6 +2910,41 @@ func (siw *ServerInterfaceWrapper) UpdateNode(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// RefreshInventory operation middleware
+func (siw *ServerInterfaceWrapper) RefreshInventory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "inventory" -------------
+	var inventory InventoryName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inventory", r.PathValue("inventory"), &inventory, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inventory", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshInventory(w, r, project, inventory)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListJobs operation middleware
 func (siw *ServerInterfaceWrapper) ListJobs(w http.ResponseWriter, r *http.Request) {
 
@@ -2705,6 +3102,41 @@ func (siw *ServerInterfaceWrapper) UpdateJob(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// DetachJob operation middleware
+func (siw *ServerInterfaceWrapper) DetachJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "job" -------------
+	var job JobName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachJob(w, r, project, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RunJob operation middleware
 func (siw *ServerInterfaceWrapper) RunJob(w http.ResponseWriter, r *http.Request) {
 
@@ -2731,6 +3163,284 @@ func (siw *ServerInterfaceWrapper) RunJob(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunJob(w, r, project, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepositories operation middleware
+func (siw *ServerInterfaceWrapper) ListRepositories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepositories(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepository operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepository(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepository operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepository(w, r, project, repository)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepository operation middleware
+func (siw *ServerInterfaceWrapper) GetRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepository(w, r, project, repository)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRepository operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRepository(w, r, project, repository)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncRepository operation middleware
+func (siw *ServerInterfaceWrapper) SyncRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncRepository(w, r, project, repository)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepositorySyncs operation middleware
+func (siw *ServerInterfaceWrapper) ListRepositorySyncs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepositorySyncsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepositorySyncs(w, r, project, repository, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateWebhookSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateWebhookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", r.PathValue("repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateWebhookSecret(w, r, project, repository)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3314,6 +4024,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.DeleteJob)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.GetJob)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{project}/jobs/{job}", wrapper.UpdateJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/repositories", wrapper.ListRepositories)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/repositories", wrapper.CreateRepository)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/repositories/{repository}", wrapper.DeleteRepository)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/repositories/{repository}", wrapper.GetRepository)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{project}/repositories/{repository}", wrapper.UpdateRepository)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/repositories/{repository}/sync", wrapper.SyncRepository)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/repositories/{repository}/syncs", wrapper.ListRepositorySyncs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/repositories/{repository}/webhook-secret", wrapper.RotateWebhookSecret)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/detach", wrapper.DetachJob)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/detach", wrapper.DetachInventory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/refresh", wrapper.RefreshInventory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/run", wrapper.RunJob)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/adhoc", wrapper.RunAdhoc)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions", wrapper.ListExecutions)
@@ -4551,6 +5272,46 @@ func (response UpdateInventorydefaultJSONResponse) VisitUpdateInventoryResponse(
 	return err
 }
 
+type DetachInventoryRequestObject struct {
+	Project   ProjectName   `json:"project"`
+	Inventory InventoryName `json:"inventory"`
+}
+
+type DetachInventoryResponseObject interface {
+	VisitDetachInventoryResponse(w http.ResponseWriter) error
+}
+
+type DetachInventory200JSONResponse Inventory
+
+func (response DetachInventory200JSONResponse) VisitDetachInventoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachInventorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DetachInventorydefaultJSONResponse) VisitDetachInventoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListNodesRequestObject struct {
 	Project   ProjectName   `json:"project"`
 	Inventory InventoryName `json:"inventory"`
@@ -4740,6 +5501,46 @@ type UpdateNodedefaultJSONResponse struct {
 }
 
 func (response UpdateNodedefaultJSONResponse) VisitUpdateNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshInventoryRequestObject struct {
+	Project   ProjectName   `json:"project"`
+	Inventory InventoryName `json:"inventory"`
+}
+
+type RefreshInventoryResponseObject interface {
+	VisitRefreshInventoryResponse(w http.ResponseWriter) error
+}
+
+type RefreshInventory202JSONResponse Execution
+
+func (response RefreshInventory202JSONResponse) VisitRefreshInventoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshInventorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RefreshInventorydefaultJSONResponse) VisitRefreshInventoryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -4945,6 +5746,46 @@ func (response UpdateJobdefaultJSONResponse) VisitUpdateJobResponse(w http.Respo
 	return err
 }
 
+type DetachJobRequestObject struct {
+	Project ProjectName `json:"project"`
+	Job     JobName     `json:"job"`
+}
+
+type DetachJobResponseObject interface {
+	VisitDetachJobResponse(w http.ResponseWriter) error
+}
+
+type DetachJob200JSONResponse Job
+
+func (response DetachJob200JSONResponse) VisitDetachJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachJobdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DetachJobdefaultJSONResponse) VisitDetachJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RunJobRequestObject struct {
 	Project ProjectName `json:"project"`
 	Job     JobName     `json:"job"`
@@ -4975,6 +5816,321 @@ type RunJobdefaultJSONResponse struct {
 }
 
 func (response RunJobdefaultJSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoriesRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListRepositoriesResponseObject interface {
+	VisitListRepositoriesResponse(w http.ResponseWriter) error
+}
+
+type ListRepositories200JSONResponse RepositoryList
+
+func (response ListRepositories200JSONResponse) VisitListRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListRepositoriesdefaultJSONResponse) VisitListRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepositoryRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *CreateRepositoryJSONRequestBody
+}
+
+type CreateRepositoryResponseObject interface {
+	VisitCreateRepositoryResponse(w http.ResponseWriter) error
+}
+
+type CreateRepository201JSONResponse CreatedRepository
+
+func (response CreateRepository201JSONResponse) VisitCreateRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepositorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateRepositorydefaultJSONResponse) VisitCreateRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepositoryRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+}
+
+type DeleteRepositoryResponseObject interface {
+	VisitDeleteRepositoryResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepository204Response struct {
+}
+
+func (response DeleteRepository204Response) VisitDeleteRepositoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepositorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteRepositorydefaultJSONResponse) VisitDeleteRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositoryRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+}
+
+type GetRepositoryResponseObject interface {
+	VisitGetRepositoryResponse(w http.ResponseWriter) error
+}
+
+type GetRepository200JSONResponse Repository
+
+func (response GetRepository200JSONResponse) VisitGetRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetRepositorydefaultJSONResponse) VisitGetRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepositoryRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+	Body       *UpdateRepositoryJSONRequestBody
+}
+
+type UpdateRepositoryResponseObject interface {
+	VisitUpdateRepositoryResponse(w http.ResponseWriter) error
+}
+
+type UpdateRepository200JSONResponse Repository
+
+func (response UpdateRepository200JSONResponse) VisitUpdateRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRepositorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateRepositorydefaultJSONResponse) VisitUpdateRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncRepositoryRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+}
+
+type SyncRepositoryResponseObject interface {
+	VisitSyncRepositoryResponse(w http.ResponseWriter) error
+}
+
+type SyncRepository200JSONResponse RepositorySync
+
+func (response SyncRepository200JSONResponse) VisitSyncRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncRepositorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SyncRepositorydefaultJSONResponse) VisitSyncRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositorySyncsRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+	Params     ListRepositorySyncsParams
+}
+
+type ListRepositorySyncsResponseObject interface {
+	VisitListRepositorySyncsResponse(w http.ResponseWriter) error
+}
+
+type ListRepositorySyncs200JSONResponse RepositorySyncList
+
+func (response ListRepositorySyncs200JSONResponse) VisitListRepositorySyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositorySyncsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListRepositorySyncsdefaultJSONResponse) VisitListRepositorySyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateWebhookSecretRequestObject struct {
+	Project    ProjectName `json:"project"`
+	Repository string      `json:"repository"`
+}
+
+type RotateWebhookSecretResponseObject interface {
+	VisitRotateWebhookSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateWebhookSecret200JSONResponse WebhookSecret
+
+func (response RotateWebhookSecret200JSONResponse) VisitRotateWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateWebhookSecretdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RotateWebhookSecretdefaultJSONResponse) VisitRotateWebhookSecretResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5666,6 +6822,9 @@ type StrictServerInterface interface {
 	// UpdateInventory Update an inventory's settings (editor)
 	// (PATCH /projects/{project}/inventories/{inventory})
 	UpdateInventory(ctx context.Context, request UpdateInventoryRequestObject) (UpdateInventoryResponseObject, error)
+	// DetachInventory Make an inventory from a repository local (GIT-11)
+	// (POST /projects/{project}/inventories/{inventory}/detach)
+	DetachInventory(ctx context.Context, request DetachInventoryRequestObject) (DetachInventoryResponseObject, error)
 	// ListNodes List nodes, optionally matching a node filter
 	// (GET /projects/{project}/inventories/{inventory}/nodes)
 	ListNodes(ctx context.Context, request ListNodesRequestObject) (ListNodesResponseObject, error)
@@ -5681,6 +6840,9 @@ type StrictServerInterface interface {
 	// UpdateNode Update a node (editor)
 	// (PATCH /projects/{project}/inventories/{inventory}/nodes/{node})
 	UpdateNode(ctx context.Context, request UpdateNodeRequestObject) (UpdateNodeResponseObject, error)
+	// RefreshInventory Sync an Ansible inventory now
+	// (POST /projects/{project}/inventories/{inventory}/refresh)
+	RefreshInventory(ctx context.Context, request RefreshInventoryRequestObject) (RefreshInventoryResponseObject, error)
 	// ListJobs List a project's jobs
 	// (GET /projects/{project}/jobs)
 	ListJobs(ctx context.Context, request ListJobsRequestObject) (ListJobsResponseObject, error)
@@ -5696,9 +6858,36 @@ type StrictServerInterface interface {
 	// UpdateJob Update a job (editor); each change increments its version
 	// (PATCH /projects/{project}/jobs/{job})
 	UpdateJob(ctx context.Context, request UpdateJobRequestObject) (UpdateJobResponseObject, error)
+	// DetachJob Make a job from a repository local (GIT-11)
+	// (POST /projects/{project}/jobs/{job}/detach)
+	DetachJob(ctx context.Context, request DetachJobRequestObject) (DetachJobResponseObject, error)
 	// RunJob Queue an execution of the job (operator)
 	// (POST /projects/{project}/jobs/{job}/run)
 	RunJob(ctx context.Context, request RunJobRequestObject) (RunJobResponseObject, error)
+	// ListRepositories List repositories
+	// (GET /projects/{project}/repositories)
+	ListRepositories(ctx context.Context, request ListRepositoriesRequestObject) (ListRepositoriesResponseObject, error)
+	// CreateRepository Add a repository (repository:manage)
+	// (POST /projects/{project}/repositories)
+	CreateRepository(ctx context.Context, request CreateRepositoryRequestObject) (CreateRepositoryResponseObject, error)
+	// DeleteRepository Delete a repository and what it defines (repository:manage)
+	// (DELETE /projects/{project}/repositories/{repository})
+	DeleteRepository(ctx context.Context, request DeleteRepositoryRequestObject) (DeleteRepositoryResponseObject, error)
+	// GetRepository Get a repository
+	// (GET /projects/{project}/repositories/{repository})
+	GetRepository(ctx context.Context, request GetRepositoryRequestObject) (GetRepositoryResponseObject, error)
+	// UpdateRepository Update a repository (repository:manage)
+	// (PATCH /projects/{project}/repositories/{repository})
+	UpdateRepository(ctx context.Context, request UpdateRepositoryRequestObject) (UpdateRepositoryResponseObject, error)
+	// SyncRepository Sync a repository now (job:edit)
+	// (POST /projects/{project}/repositories/{repository}/sync)
+	SyncRepository(ctx context.Context, request SyncRepositoryRequestObject) (SyncRepositoryResponseObject, error)
+	// ListRepositorySyncs List a repository's recent syncs
+	// (GET /projects/{project}/repositories/{repository}/syncs)
+	ListRepositorySyncs(ctx context.Context, request ListRepositorySyncsRequestObject) (ListRepositorySyncsResponseObject, error)
+	// RotateWebhookSecret Replace the webhook secret (repository:manage)
+	// (POST /projects/{project}/repositories/{repository}/webhook-secret)
+	RotateWebhookSecret(ctx context.Context, request RotateWebhookSecretRequestObject) (RotateWebhookSecretResponseObject, error)
 	// ListRoleBindings List who has which role in the project
 	// (GET /projects/{project}/role-bindings)
 	ListRoleBindings(ctx context.Context, request ListRoleBindingsRequestObject) (ListRoleBindingsResponseObject, error)
@@ -6670,6 +7859,33 @@ func (sh *strictHandler) UpdateInventory(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// DetachInventory operation middleware
+func (sh *strictHandler) DetachInventory(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName) {
+	var request DetachInventoryRequestObject
+
+	request.Project = project
+	request.Inventory = inventory
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachInventory(ctx, request.(DetachInventoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachInventory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachInventoryResponseObject); ok {
+		if err := validResponse.VisitDetachInventoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListNodes operation middleware
 func (sh *strictHandler) ListNodes(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName, params ListNodesParams) {
 	var request ListNodesRequestObject
@@ -6816,6 +8032,33 @@ func (sh *strictHandler) UpdateNode(w http.ResponseWriter, r *http.Request, proj
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateNodeResponseObject); ok {
 		if err := validResponse.VisitUpdateNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshInventory operation middleware
+func (sh *strictHandler) RefreshInventory(w http.ResponseWriter, r *http.Request, project ProjectName, inventory InventoryName) {
+	var request RefreshInventoryRequestObject
+
+	request.Project = project
+	request.Inventory = inventory
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshInventory(ctx, request.(RefreshInventoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshInventory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshInventoryResponseObject); ok {
+		if err := validResponse.VisitRefreshInventoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6970,6 +8213,33 @@ func (sh *strictHandler) UpdateJob(w http.ResponseWriter, r *http.Request, proje
 	}
 }
 
+// DetachJob operation middleware
+func (sh *strictHandler) DetachJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
+	var request DetachJobRequestObject
+
+	request.Project = project
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachJob(ctx, request.(DetachJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachJobResponseObject); ok {
+		if err := validResponse.VisitDetachJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RunJob operation middleware
 func (sh *strictHandler) RunJob(w http.ResponseWriter, r *http.Request, project ProjectName, job JobName) {
 	var request RunJobRequestObject
@@ -7000,6 +8270,235 @@ func (sh *strictHandler) RunJob(w http.ResponseWriter, r *http.Request, project 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RunJobResponseObject); ok {
 		if err := validResponse.VisitRunJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepositories operation middleware
+func (sh *strictHandler) ListRepositories(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListRepositoriesRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepositories(ctx, request.(ListRepositoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepositories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepositoriesResponseObject); ok {
+		if err := validResponse.VisitListRepositoriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepository operation middleware
+func (sh *strictHandler) CreateRepository(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request CreateRepositoryRequestObject
+
+	request.Project = project
+
+	var body CreateRepositoryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepository(ctx, request.(CreateRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepositoryResponseObject); ok {
+		if err := validResponse.VisitCreateRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepository operation middleware
+func (sh *strictHandler) DeleteRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+	var request DeleteRepositoryRequestObject
+
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepository(ctx, request.(DeleteRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepositoryResponseObject); ok {
+		if err := validResponse.VisitDeleteRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepository operation middleware
+func (sh *strictHandler) GetRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+	var request GetRepositoryRequestObject
+
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepository(ctx, request.(GetRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepositoryResponseObject); ok {
+		if err := validResponse.VisitGetRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRepository operation middleware
+func (sh *strictHandler) UpdateRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+	var request UpdateRepositoryRequestObject
+
+	request.Project = project
+	request.Repository = repository
+
+	var body UpdateRepositoryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRepository(ctx, request.(UpdateRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRepositoryResponseObject); ok {
+		if err := validResponse.VisitUpdateRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncRepository operation middleware
+func (sh *strictHandler) SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+	var request SyncRepositoryRequestObject
+
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SyncRepository(ctx, request.(SyncRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncRepositoryResponseObject); ok {
+		if err := validResponse.VisitSyncRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepositorySyncs operation middleware
+func (sh *strictHandler) ListRepositorySyncs(w http.ResponseWriter, r *http.Request, project ProjectName, repository string, params ListRepositorySyncsParams) {
+	var request ListRepositorySyncsRequestObject
+
+	request.Project = project
+	request.Repository = repository
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepositorySyncs(ctx, request.(ListRepositorySyncsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepositorySyncs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepositorySyncsResponseObject); ok {
+		if err := validResponse.VisitListRepositorySyncsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateWebhookSecret operation middleware
+func (sh *strictHandler) RotateWebhookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+	var request RotateWebhookSecretRequestObject
+
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RotateWebhookSecret(ctx, request.(RotateWebhookSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateWebhookSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateWebhookSecretResponseObject); ok {
+		if err := validResponse.VisitRotateWebhookSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

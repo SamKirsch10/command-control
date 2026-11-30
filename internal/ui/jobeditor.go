@@ -19,18 +19,19 @@ import (
 // editor works without JavaScript.
 
 type editorData struct {
-	Crumbs      []crumb
-	New         bool
-	Tab         string // "form" or "yaml"
-	Name        string
-	Description string
-	Spec        jobs.Spec
-	YAML        string
-	Errors      []service.FieldError
-	Notice      string
-	Inventories []string
-	OptionTypes []string
-	CancelURL   string
+	Crumbs       []crumb
+	New          bool
+	Tab          string // "form" or "yaml"
+	Name         string
+	Description  string
+	Spec         jobs.Spec
+	YAML         string
+	Errors       []service.FieldError
+	Notice       string
+	Inventories  []string
+	Repositories []string
+	OptionTypes  []string
+	CancelURL    string
 }
 
 func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + j }
@@ -44,6 +45,14 @@ func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d ed
 	}
 	for _, inv := range invs {
 		d.Inventories = append(d.Inventories, inv.Name)
+	}
+	repos, err := u.svc.ListRepositories(r.Context(), pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	for _, repo := range repos {
+		d.Repositories = append(d.Repositories, repo.Name)
 	}
 	d.OptionTypes = jobs.OptionTypes
 	if d.Tab == "" {
@@ -284,7 +293,8 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 		st := jobs.Step{ID: get(pre + "id"), Name: get(pre + "name"), OnError: get(pre + "on_error"), BecomeUser: get(pre + "become_user")}
 		switch get(pre + "kind") {
 		case "script":
-			st.Script = &jobs.Script{Inline: f.Get(pre + "script"), Interpreter: get(pre + "interpreter")}
+			st.Script = &jobs.Script{Inline: f.Get(pre + "script"), Interpreter: get(pre + "interpreter"),
+				Path: get(pre + "script_path"), Repository: get(pre + "script_repository")}
 			for _, a := range strings.Split(f.Get(pre+"args"), "\n") {
 				if a = strings.TrimRight(a, "\r"); strings.TrimSpace(a) != "" {
 					st.Script.Args = append(st.Script.Args, a)
@@ -292,7 +302,7 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 			}
 		case "ansible":
 			a := &jobs.Ansible{
-				Playbook: get(pre + "playbook"), Runtime: get(pre + "runtime"), Image: get(pre + "image"), Pull: get(pre + "pull"),
+				Playbook: get(pre + "playbook"), Repository: get(pre + "repository"), Runtime: get(pre + "runtime"), Image: get(pre + "image"), Pull: get(pre + "pull"),
 				Tags: splitList(get(pre + "tags")), SkipTags: splitList(get(pre + "skip_tags")),
 				Check: f.Get(pre+"check") != "", Diff: f.Get(pre+"diff") != "",
 				Verbosity:        num(path+".ansible.verbosity", get(pre+"verbosity")),

@@ -1,0 +1,72 @@
+{{define "title"}}{{.Data.Repo.Name}} · repository · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{$d.Repo.Name}}</h1>
+    {{with $d.Repo.Description}}<p class="muted">{{.}}</p>{{end}}
+  </div>
+  <div class="head-actions">
+    {{if $d.CanSync}}<form method="post" action="/projects/{{$d.Project}}/repositories/{{$d.Repo.Name}}/sync"><button type="submit">Sync now</button></form>{{end}}
+    {{if $d.CanManage}}<a class="button secondary" href="/projects/{{$d.Project}}/repositories/{{$d.Repo.Name}}/edit">Settings</a>{{end}}
+  </div>
+</div>
+
+{{with $d.SyncResult}}
+<p class="{{if eq .Status "succeeded"}}notice{{else}}alert{{end}}" role="status">
+  {{if eq .Status "succeeded"}}Synced {{sha .Commit}}{{with .Message}}: {{.}}{{end}}.
+  {{if or .Summary.Created .Summary.Updated .Summary.Deleted}}{{len .Summary.Created}} created, {{len .Summary.Updated}} updated, {{len .Summary.Deleted}} deleted.{{else}}Nothing changed.{{end}}
+  {{else}}The sync failed; nothing was changed. See below.{{end}}
+</p>
+{{end}}
+
+{{with $d.Secret}}
+<div class="card wide notice" role="status">
+  <p><strong>Webhook secret — copy it now.</strong> It isn't shown again.</p>
+  <pre class="mono wrap">{{.}}</pre>
+  <p class="muted small">In your Git host, add a push webhook to <code>{{$d.WebhookURL}}</code> with this secret (GitHub and Gitea: "Secret"; GitLab: "Secret token"), content type JSON.</p>
+</div>
+{{end}}
+
+<dl class="facts">
+  <div><dt>URL</dt><dd class="mono small">{{$d.Repo.URL}}</dd></div>
+  <div><dt>Branch or tag</dt><dd class="mono">{{$d.Repo.Ref}}</dd></div>
+  <div><dt>Credential</dt><dd>{{if $d.Repo.Credential}}{{$d.Repo.Credential}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
+  <div><dt>Resources from</dt><dd class="mono">{{$d.Repo.ResourceDir}}/</dd></div>
+  <div><dt>Syncs</dt><dd>{{if $d.Repo.SyncInterval}}every {{$d.Repo.SyncInterval}}{{else}}manual and webhook only{{end}}</dd></div>
+  <div><dt>Synced commit</dt><dd class="mono">{{if $d.Repo.LastCommit}}{{sha $d.Repo.LastCommit}}{{else}}<span class="muted">not yet</span>{{end}}</dd></div>
+</dl>
+{{if $d.CanManage}}
+<p class="small muted">Push webhook: <code>{{$d.WebhookURL}}</code>
+  <form method="post" action="/projects/{{$d.Project}}/repositories/{{$d.Repo.Name}}/webhook-secret" class="inline"><button type="submit" class="link-button">New webhook secret</button></form></p>
+{{end}}
+<p class="small muted">Anyone who can push to this repository can change what its jobs run. Protect the branch accordingly.</p>
+
+<section class="section">
+  <h2>Sync history</h2>
+  {{if $d.Syncs}}
+  <table class="table">
+    <thead><tr><th>When</th><th>Trigger</th><th>Result</th><th>Commit</th><th>Changes</th></tr></thead>
+    <tbody>
+    {{range $d.Syncs}}
+      <tr>
+        <td class="small">{{ts .FinishedAt}}</td>
+        <td>{{.Trigger}}</td>
+        <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
+        <td class="small"><span class="mono">{{sha .Commit}}</span>{{with .Author}} by {{.}}{{end}}{{with .Message}}<div class="muted">{{.}}</div>{{end}}</td>
+        <td class="small">
+          {{range .Summary.Created}}<span class="tag">+ {{.}}</span> {{end}}
+          {{range .Summary.Updated}}<span class="tag">~ {{.}}</span> {{end}}
+          {{range .Summary.Deleted}}<span class="tag">- {{.}}</span> {{end}}
+          {{with .Error}}<pre class="log-error">{{.}}</pre>{{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">Not synced yet.</p>
+  {{end}}
+</section>
+{{end}}

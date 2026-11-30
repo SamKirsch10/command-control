@@ -16,6 +16,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/engine"
+	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/pki"
 	"github.com/samkirsch10/command-control/internal/secrets"
@@ -67,6 +68,12 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	svc.UseWorkers(workergw.New(st, eng, ca, time.Hour, nil), eng)
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.UseGit(mirrors, service.GitOptions{AllowLocalURLs: true})
+	eng.UseSystem(svc, mirrors.Snapshot)
 	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)

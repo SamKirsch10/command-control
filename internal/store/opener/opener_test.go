@@ -1,10 +1,12 @@
 package opener
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,15 +40,21 @@ func TestParseDSN(t *testing.T) {
 
 // TestMigrationsInLockstep enforces STO-9: both dialects define the same
 // migration versions with the same names, so a version means the same schema.
+// A SQLite migration that must be written in Go (a table rebuild) stands in
+// for the Postgres file of the same version.
 func TestMigrationsInLockstep(t *testing.T) {
-	names := func(fsys fs.FS) []string {
+	names := func(fsys fs.FS, goVersions map[int64]string) []string {
 		entries, err := fs.Glob(fsys, "*.sql")
 		if err != nil {
 			t.Fatal(err)
 		}
+		for v, name := range goVersions {
+			entries = append(entries, fmt.Sprintf("%05d_%s.sql", v, name))
+		}
+		slices.Sort(entries)
 		return entries
 	}
-	sq, pg := names(sqlite.Migrations()), names(postgres.Migrations())
+	sq, pg := names(sqlite.Migrations(), sqlite.GoMigrationNames()), names(postgres.Migrations(), nil)
 	if len(sq) == 0 {
 		t.Fatal("no migrations found")
 	}
@@ -58,7 +66,7 @@ func TestMigrationsInLockstep(t *testing.T) {
 // TestSharedAdaptersInSync checks that the adapter files shared between the
 // dialects are identical apart from the package clause and gen import.
 func TestSharedAdaptersInSync(t *testing.T) {
-	for _, name := range []string{"executions.go", "workers.go"} {
+	for _, name := range []string{"executions.go", "workers.go", "repositories.go"} {
 		read := func(dialect string) string {
 			b, err := os.ReadFile(filepath.Join("..", dialect, name))
 			if err != nil {

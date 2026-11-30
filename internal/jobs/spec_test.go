@@ -120,10 +120,10 @@ func TestValidate(t *testing.T) {
 			{Name: "a", Command: "echo ${option.nope} ${node.color} ${steps.later.outputs.x} ${node.attr.env}"},
 			{Name: "b"},
 			{Name: "c", Command: "x", Script: &Script{Inline: "y"}},
-			{Name: "d", Script: &Script{Path: "scripts/x.sh"}},
+			{Name: "d", Script: &Script{Path: "../outside.sh"}},
 			{Name: "e", Command: "x", OnError: OnErrorRetry},
 			{Name: "later", Command: "x", Become: &yes, BecomeUser: "bad user"},
-			{Name: "ans", Ansible: &Ansible{Playbook: "site.yml", Runtime: "vm", Verbosity: 9, ExtraVars: map[string]string{"x": "${node.name}"}}},
+			{Name: "ans", Ansible: &Ansible{Playbook: "../site.yml", Runtime: "vm", Verbosity: 9, ExtraVars: map[string]string{"x": "${node.name}"}}},
 		},
 	}
 	sp.Normalize()
@@ -197,7 +197,7 @@ func TestAnsibleStep(t *testing.T) {
 	if a.Runtime != RuntimeAuto || a.Pull != PullMissing || sp.Steps[0].Kind() != "ansible" {
 		t.Fatalf("normalized = %+v", a)
 	}
-	for _, bad := range []string{"relative/site.yml", "/srv/../etc/x.yml", "/srv//x.yml"} {
+	for _, bad := range []string{"../site.yml", "a/../../b.yml", "/srv/../etc/x.yml", "/srv//x.yml"} {
 		sp.Steps[0].Ansible.Playbook = bad
 		if len(Validate(sp)) == 0 {
 			t.Errorf("playbook %q accepted", bad)
@@ -253,5 +253,46 @@ func TestStepIDDefaults(t *testing.T) {
 	ids := []string{sp.Steps[0].ID, sp.Steps[1].ID, sp.Steps[2].ID}
 	if strings.Join(ids, ",") != "deploy,deploy-2,step-3" || len(sp.Steps[3].ID) > 64 {
 		t.Fatalf("ids = %v, %q", ids, sp.Steps[3].ID)
+	}
+}
+
+func TestRepositoryPathsAndUse(t *testing.T) {
+	sp := Spec{
+		Targets: Targets{Inventory: "prod"},
+		Steps: []Step{
+			{Ansible: &Ansible{Playbook: "playbooks/site.yml"}},              // the job's own repository
+			{Ansible: &Ansible{Playbook: "site.yml", Repository: "infra"}},   // another one
+			{Ansible: &Ansible{Playbook: "/srv/site.yml"}},                   // on the worker
+			{Script: &Script{Path: "scripts/check.sh", Repository: "infra"}}, // a script file
+			{Script: &Script{Inline: "true"}},
+		},
+	}
+	sp.Normalize()
+	if probs := Validate(sp); len(probs) != 0 {
+		t.Fatalf("problems: %+v", probs)
+	}
+	if got := sp.Repositories(); !reflect.DeepEqual(got, []string{"", "infra"}) {
+		t.Errorf("Repositories = %q", got)
+	}
+	bad := sp
+	bad.Steps = []Step{
+		{Ansible: &Ansible{Playbook: "/srv/site.yml", Repository: "infra"}},
+		{Script: &Script{Inline: "x", Path: "a.sh"}},
+		{Script: &Script{Inline: "x", Repository: "infra"}},
+		{Script: &Script{Path: "a.sh", Repository: "Bad Name"}},
+	}
+	paths := map[string]bool{}
+	for _, p := range Validate(bad) {
+		paths[p.Path] = true
+	}
+	for _, want := range []string{"spec.steps[0].ansible.playbook", "spec.steps[1].script", "spec.steps[2].script.repository", "spec.steps[3].script.repository"} {
+		if !paths[want] {
+			t.Errorf("missing problem at %s (got %v)", want, paths)
+		}
+	}
+	internal := sp
+	internal.InventorySync = &InventorySync{Kind: "ansible-file"}
+	if len(Validate(internal)) == 0 {
+		t.Error("a job may set the internal inventory_sync")
 	}
 }

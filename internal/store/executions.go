@@ -31,6 +31,8 @@ func ExecutionFinished(status string) bool {
 const (
 	KindJob   = "job"
 	KindAdhoc = "adhoc"
+	// KindSystem is internal work such as inventory syncs (D-024).
+	KindSystem = "system"
 )
 
 // Node and step result statuses.
@@ -52,6 +54,7 @@ type Job struct {
 	Description string
 	Spec        json.RawMessage
 	Version     int
+	Origin      Origin
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -62,6 +65,24 @@ type NewJob struct {
 	Name        string
 	Description string
 	Spec        json.RawMessage
+	Origin      Origin
+}
+
+// Origin says where a resource defined in a repository comes from. Such
+// resources are read-only (D-018).
+type Origin struct {
+	RepositoryID *string
+	Path         string
+	Commit       string
+}
+
+// FromGit reports whether the resource is defined in a repository.
+func (o Origin) FromGit() bool { return o.RepositoryID != nil }
+
+// PinnedRepository is a repository commit an execution runs with (GIT-3).
+type PinnedRepository struct {
+	ID     string `json:"id"`
+	Commit string `json:"commit"`
 }
 
 // Execution is one run of a job or ad-hoc command.
@@ -87,7 +108,9 @@ type Execution struct {
 	Error           string
 	RetryOf         *string
 	// AvoidWorker is a worker to prefer not to run on (a lost run's retry).
-	AvoidWorker  string
+	AvoidWorker string
+	// Repositories are pinned commits by repository name.
+	Repositories map[string]PinnedRepository
 	QueuedAt     time.Time
 	DispatchedAt *time.Time
 	StartedAt    *time.Time
@@ -111,6 +134,7 @@ type NewExecution struct {
 	TriggeredByName string
 	RetryOf         *string
 	AvoidWorker     string
+	Repositories    map[string]PinnedRepository
 }
 
 // ExecutionFilter selects executions, newest first.
@@ -182,7 +206,8 @@ type JobQueries interface {
 	GetJob(ctx context.Context, id string) (Job, error)
 	GetJobByName(ctx context.Context, projectID, name string) (Job, error)
 	ListJobs(ctx context.Context, projectID string) ([]Job, error)
-	// UpdateJob saves Description and Spec and increments Version.
+	ListJobsByOrigin(ctx context.Context, repositoryID string) ([]Job, error)
+	// UpdateJob saves Description, Spec and Origin and increments Version.
 	UpdateJob(ctx context.Context, j Job) (Job, error)
 	DeleteJob(ctx context.Context, id string) error
 }

@@ -53,6 +53,7 @@ type Queries interface {
 	ExecutionQueries
 	HostKeyQueries
 	WorkerQueries
+	RepositoryQueries
 }
 
 // SettingQueries manages runtime settings.

@@ -17,8 +17,9 @@ import (
 
 // Defines values for ExecutionKind.
 const (
-	ExecutionKindAdhoc ExecutionKind = "adhoc"
-	ExecutionKindJob   ExecutionKind = "job"
+	ExecutionKindAdhoc  ExecutionKind = "adhoc"
+	ExecutionKindJob    ExecutionKind = "job"
+	ExecutionKindSystem ExecutionKind = "system"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionKind enum.
@@ -28,6 +29,8 @@ func (e ExecutionKind) Valid() bool {
 		return true
 	case ExecutionKindJob:
 		return true
+	case ExecutionKindSystem:
+		return true
 	default:
 		return false
 	}
@@ -35,8 +38,9 @@ func (e ExecutionKind) Valid() bool {
 
 // Defines values for ExecutionDetailKind.
 const (
-	ExecutionDetailKindAdhoc ExecutionDetailKind = "adhoc"
-	ExecutionDetailKindJob   ExecutionDetailKind = "job"
+	ExecutionDetailKindAdhoc  ExecutionDetailKind = "adhoc"
+	ExecutionDetailKindJob    ExecutionDetailKind = "job"
+	ExecutionDetailKindSystem ExecutionDetailKind = "system"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionDetailKind enum.
@@ -46,6 +50,8 @@ func (e ExecutionDetailKind) Valid() bool {
 		return true
 	case ExecutionDetailKindJob:
 		return true
+	case ExecutionDetailKindSystem:
+		return true
 	default:
 		return false
 	}
@@ -53,34 +59,34 @@ func (e ExecutionDetailKind) Valid() bool {
 
 // Defines values for ExecutionStatus.
 const (
-	Canceled   ExecutionStatus = "canceled"
-	Dispatched ExecutionStatus = "dispatched"
-	Failed     ExecutionStatus = "failed"
-	Lost       ExecutionStatus = "lost"
-	Queued     ExecutionStatus = "queued"
-	Running    ExecutionStatus = "running"
-	Succeeded  ExecutionStatus = "succeeded"
-	TimedOut   ExecutionStatus = "timed_out"
+	ExecutionStatusCanceled   ExecutionStatus = "canceled"
+	ExecutionStatusDispatched ExecutionStatus = "dispatched"
+	ExecutionStatusFailed     ExecutionStatus = "failed"
+	ExecutionStatusLost       ExecutionStatus = "lost"
+	ExecutionStatusQueued     ExecutionStatus = "queued"
+	ExecutionStatusRunning    ExecutionStatus = "running"
+	ExecutionStatusSucceeded  ExecutionStatus = "succeeded"
+	ExecutionStatusTimedOut   ExecutionStatus = "timed_out"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionStatus enum.
 func (e ExecutionStatus) Valid() bool {
 	switch e {
-	case Canceled:
+	case ExecutionStatusCanceled:
 		return true
-	case Dispatched:
+	case ExecutionStatusDispatched:
 		return true
-	case Failed:
+	case ExecutionStatusFailed:
 		return true
-	case Lost:
+	case ExecutionStatusLost:
 		return true
-	case Queued:
+	case ExecutionStatusQueued:
 		return true
-	case Running:
+	case ExecutionStatusRunning:
 		return true
-	case Succeeded:
+	case ExecutionStatusSucceeded:
 		return true
-	case TimedOut:
+	case ExecutionStatusTimedOut:
 		return true
 	default:
 		return false
@@ -108,15 +114,84 @@ func (e HostKeyPolicy) Valid() bool {
 	}
 }
 
+// Defines values for InventorySyncStatus.
+const (
+	InventorySyncStatusFailed    InventorySyncStatus = "failed"
+	InventorySyncStatusQueued    InventorySyncStatus = "queued"
+	InventorySyncStatusSucceeded InventorySyncStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the InventorySyncStatus enum.
+func (e InventorySyncStatus) Valid() bool {
+	switch e {
+	case InventorySyncStatusFailed:
+		return true
+	case InventorySyncStatusQueued:
+		return true
+	case InventorySyncStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InventoryKind.
 const (
-	Static InventoryKind = "static"
+	AnsibleFile   InventoryKind = "ansible-file"
+	AnsiblePlugin InventoryKind = "ansible-plugin"
+	Static        InventoryKind = "static"
 )
 
 // Valid indicates whether the value is a known member of the InventoryKind enum.
 func (e InventoryKind) Valid() bool {
 	switch e {
+	case AnsibleFile:
+		return true
+	case AnsiblePlugin:
+		return true
 	case Static:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InventorySourcePull.
+const (
+	InventorySourcePullAlways  InventorySourcePull = "always"
+	InventorySourcePullMissing InventorySourcePull = "missing"
+	InventorySourcePullNever   InventorySourcePull = "never"
+)
+
+// Valid indicates whether the value is a known member of the InventorySourcePull enum.
+func (e InventorySourcePull) Valid() bool {
+	switch e {
+	case InventorySourcePullAlways:
+		return true
+	case InventorySourcePullMissing:
+		return true
+	case InventorySourcePullNever:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InventorySourceRuntime.
+const (
+	InventorySourceRuntimeAuto      InventorySourceRuntime = "auto"
+	InventorySourceRuntimeContainer InventorySourceRuntime = "container"
+	InventorySourceRuntimeHost      InventorySourceRuntime = "host"
+)
+
+// Valid indicates whether the value is a known member of the InventorySourceRuntime enum.
+func (e InventorySourceRuntime) Valid() bool {
+	switch e {
+	case InventorySourceRuntimeAuto:
+		return true
+	case InventorySourceRuntimeContainer:
+		return true
+	case InventorySourceRuntimeHost:
 		return true
 	default:
 		return false
@@ -125,19 +200,19 @@ func (e InventoryKind) Valid() bool {
 
 // Defines values for JobAnsiblePull.
 const (
-	Always  JobAnsiblePull = "always"
-	Missing JobAnsiblePull = "missing"
-	Never   JobAnsiblePull = "never"
+	JobAnsiblePullAlways  JobAnsiblePull = "always"
+	JobAnsiblePullMissing JobAnsiblePull = "missing"
+	JobAnsiblePullNever   JobAnsiblePull = "never"
 )
 
 // Valid indicates whether the value is a known member of the JobAnsiblePull enum.
 func (e JobAnsiblePull) Valid() bool {
 	switch e {
-	case Always:
+	case JobAnsiblePullAlways:
 		return true
-	case Missing:
+	case JobAnsiblePullMissing:
 		return true
-	case Never:
+	case JobAnsiblePullNever:
 		return true
 	default:
 		return false
@@ -146,19 +221,19 @@ func (e JobAnsiblePull) Valid() bool {
 
 // Defines values for JobAnsibleRuntime.
 const (
-	Auto      JobAnsibleRuntime = "auto"
-	Container JobAnsibleRuntime = "container"
-	Host      JobAnsibleRuntime = "host"
+	JobAnsibleRuntimeAuto      JobAnsibleRuntime = "auto"
+	JobAnsibleRuntimeContainer JobAnsibleRuntime = "container"
+	JobAnsibleRuntimeHost      JobAnsibleRuntime = "host"
 )
 
 // Valid indicates whether the value is a known member of the JobAnsibleRuntime enum.
 func (e JobAnsibleRuntime) Valid() bool {
 	switch e {
-	case Auto:
+	case JobAnsibleRuntimeAuto:
 		return true
-	case Container:
+	case JobAnsibleRuntimeContainer:
 		return true
-	case Host:
+	case JobAnsibleRuntimeHost:
 		return true
 	default:
 		return false
@@ -278,19 +353,37 @@ func (e JobStrategyOrder) Valid() bool {
 
 // Defines values for OutputChunkStream.
 const (
-	Stderr OutputChunkStream = "stderr"
-	Stdout OutputChunkStream = "stdout"
-	System OutputChunkStream = "system"
+	OutputChunkStreamStderr OutputChunkStream = "stderr"
+	OutputChunkStreamStdout OutputChunkStream = "stdout"
+	OutputChunkStreamSystem OutputChunkStream = "system"
 )
 
 // Valid indicates whether the value is a known member of the OutputChunkStream enum.
 func (e OutputChunkStream) Valid() bool {
 	switch e {
-	case Stderr:
+	case OutputChunkStreamStderr:
 		return true
-	case Stdout:
+	case OutputChunkStreamStdout:
 		return true
-	case System:
+	case OutputChunkStreamSystem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositorySyncStatus.
+const (
+	RepositorySyncStatusFailed    RepositorySyncStatus = "failed"
+	RepositorySyncStatusSucceeded RepositorySyncStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the RepositorySyncStatus enum.
+func (e RepositorySyncStatus) Valid() bool {
+	switch e {
+	case RepositorySyncStatusFailed:
+		return true
+	case RepositorySyncStatusSucceeded:
 		return true
 	default:
 		return false
@@ -406,9 +499,13 @@ type CreateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+	Kind              *InventoryKind `json:"kind,omitempty"`
 
 	// Name Example: production
 	Name string `json:"name"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
 }
 
 // CreateJobRequest defines model for CreateJobRequest.
@@ -460,6 +557,21 @@ type CreateProjectRequest struct {
 	Name string `json:"name"`
 }
 
+// CreateRepositoryRequest defines model for CreateRepositoryRequest.
+type CreateRepositoryRequest struct {
+	Credential  *string `json:"credential,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+	Ref         *string `json:"ref,omitempty"`
+	ResourceDir *string `json:"resource_dir,omitempty"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval *Duration `json:"sync_interval,omitempty"`
+	Url          string    `json:"url"`
+}
+
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
@@ -483,6 +595,14 @@ type CreatedJoinToken struct {
 
 	// Token The join token. It is not shown again.
 	Token string `json:"token"`
+}
+
+// CreatedRepository defines model for CreatedRepository.
+type CreatedRepository struct {
+	Repository Repository `json:"repository"`
+
+	// WebhookSecret Shown once.
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // Credential defines model for Credential.
@@ -665,10 +785,28 @@ type Inventory struct {
 	Kind              InventoryKind `json:"kind"`
 	Name              string        `json:"name"`
 	NodeCount         int64         `json:"node_count"`
-	UpdatedAt         time.Time     `json:"updated_at"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin *Origin `json:"origin,omitempty"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
+
+	// Sync The last sync of an Ansible inventory.
+	Sync *struct {
+		At        *time.Time          `json:"at,omitempty"`
+		Commit    *string             `json:"commit,omitempty"`
+		Error     *string             `json:"error,omitempty"`
+		Execution *string             `json:"execution,omitempty"`
+		Status    InventorySyncStatus `json:"status"`
+	} `json:"sync,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// InventoryKind defines model for Inventory.Kind.
+// InventorySyncStatus defines model for Inventory.Sync.Status.
+type InventorySyncStatus string
+
+// InventoryKind defines model for InventoryKind.
 type InventoryKind string
 
 // InventoryList defines model for InventoryList.
@@ -676,15 +814,50 @@ type InventoryList struct {
 	Items []Inventory `json:"items"`
 }
 
+// InventorySource Where an Ansible inventory's nodes come from (sdd/inventory.md).
+type InventorySource struct {
+	// Config Inline plugin config.
+	Config *map[string]any `json:"config,omitempty"`
+
+	// Credentials Generic credentials exported to the plugin as environment variables.
+	Credentials *[]string `json:"credentials,omitempty"`
+	Image       *string   `json:"image,omitempty"`
+
+	// Path An inventory file or directory (ansible-file)
+	Path *string `json:"path,omitempty"`
+
+	// Plugin Example: amazon.aws.aws_ec2
+	Plugin *string              `json:"plugin,omitempty"`
+	Pull   *InventorySourcePull `json:"pull,omitempty"`
+
+	// RefreshInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	RefreshInterval  *Duration               `json:"refresh_interval,omitempty"`
+	Repository       *string                 `json:"repository,omitempty"`
+	Runtime          *InventorySourceRuntime `json:"runtime,omitempty"`
+	VaultCredentials *[]string               `json:"vault_credentials,omitempty"`
+	WorkerSelector   *StringMap              `json:"worker_selector,omitempty"`
+}
+
+// InventorySourcePull defines model for InventorySource.Pull.
+type InventorySourcePull string
+
+// InventorySourceRuntime defines model for InventorySource.Runtime.
+type InventorySourceRuntime string
+
 // Job defines model for Job.
 type Job struct {
 	CreatedAt   time.Time `json:"created_at"`
 	Description string    `json:"description"`
 	Id          string    `json:"id"`
 	Name        string    `json:"name"`
-	Spec        JobSpec   `json:"spec"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Version     int       `json:"version"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin    *Origin   `json:"origin,omitempty"`
+	Spec      JobSpec   `json:"spec"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
 }
 
 // JobAnsible Runs ansible-playbook once for the step's nodes (D-081).
@@ -698,15 +871,18 @@ type JobAnsible struct {
 	// Image Execution environment image for the container runtime (default the worker's ansible.default_image).
 	Image *string `json:"image,omitempty"`
 
-	// Playbook Absolute path to the playbook on the worker. Its directory is the Ansible project directory.
+	// Playbook A path in the repository, or an absolute path on the worker (D-081).
 	Playbook string          `json:"playbook"`
 	Pull     *JobAnsiblePull `json:"pull,omitempty"`
 
 	// RegistryCredential Name of a registry credential for pulling the image.
-	RegistryCredential *string            `json:"registry_credential,omitempty"`
-	Runtime            *JobAnsibleRuntime `json:"runtime,omitempty"`
-	SkipTags           *[]string          `json:"skip_tags,omitempty"`
-	Tags               *[]string          `json:"tags,omitempty"`
+	RegistryCredential *string `json:"registry_credential,omitempty"`
+
+	// Repository The repository with the playbook; omitted in a job defined in a repository, it is that one.
+	Repository *string            `json:"repository,omitempty"`
+	Runtime    *JobAnsibleRuntime `json:"runtime,omitempty"`
+	SkipTags   *[]string          `json:"skip_tags,omitempty"`
+	Tags       *[]string          `json:"tags,omitempty"`
 
 	// VaultCredentials Names of ansible-vault credentials.
 	VaultCredentials *[]string `json:"vault_credentials,omitempty"`
@@ -750,28 +926,41 @@ type JobRetry struct {
 	Delay *Duration `json:"delay,omitempty"`
 }
 
-// JobScript defines model for JobScript.
+// JobScript Set inline, or path (a file in a repository).
 type JobScript struct {
 	Args        *[]string `json:"args,omitempty"`
 	Inline      *string   `json:"inline,omitempty"`
 	Interpreter *string   `json:"interpreter,omitempty"`
+
+	// Path A file in the repository.
+	Path *string `json:"path,omitempty"`
+
+	// Repository The repository with path; omitted in a job defined in a repository, it is that one.
+	Repository *string `json:"repository,omitempty"`
 }
 
 // JobSpec defines model for JobSpec.
 type JobSpec struct {
-	Become        *bool               `json:"become,omitempty"`
-	BecomeUser    *string             `json:"become_user,omitempty"`
-	Concurrency   *JobSpecConcurrency `json:"concurrency,omitempty"`
-	MaxConcurrent *int                `json:"max_concurrent,omitempty"`
-	Options       *[]JobOption        `json:"options,omitempty"`
-	Steps         []JobStep           `json:"steps"`
-	Strategy      *JobStrategy        `json:"strategy,omitempty"`
-	Targets       JobTargets          `json:"targets"`
+	Become      *bool               `json:"become,omitempty"`
+	BecomeUser  *string             `json:"become_user,omitempty"`
+	Concurrency *JobSpecConcurrency `json:"concurrency,omitempty"`
+
+	// Idempotent Running the job twice is safe; required for retry_lost.
+	Idempotent    *bool        `json:"idempotent,omitempty"`
+	MaxConcurrent *int         `json:"max_concurrent,omitempty"`
+	Options       *[]JobOption `json:"options,omitempty"`
+	RetryLost     *struct {
+		Attempts int `json:"attempts"`
+	} `json:"retry_lost,omitempty"`
+	Steps    []JobStep    `json:"steps"`
+	Strategy *JobStrategy `json:"strategy,omitempty"`
+	Targets  JobTargets   `json:"targets"`
 
 	// Timeout A duration such as "30s", "5m" or "1h30m".
 	//
 	// Example: 5m
-	Timeout *Duration `json:"timeout,omitempty"`
+	Timeout        *Duration  `json:"timeout,omitempty"`
+	WorkerSelector *StringMap `json:"worker_selector,omitempty"`
 }
 
 // JobSpecConcurrency defines model for JobSpec.Concurrency.
@@ -792,7 +981,9 @@ type JobStep struct {
 	Name    *string         `json:"name,omitempty"`
 	OnError *JobStepOnError `json:"on_error,omitempty"`
 	Retry   *JobRetry       `json:"retry,omitempty"`
-	Script  *JobScript      `json:"script,omitempty"`
+
+	// Script Set inline, or path (a file in a repository).
+	Script *JobScript `json:"script,omitempty"`
 
 	// Timeout A duration such as "30s", "5m" or "1h30m".
 	//
@@ -883,6 +1074,13 @@ type NodeList struct {
 	Items []Node `json:"items"`
 }
 
+// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+type Origin struct {
+	Commit     string `json:"commit"`
+	Path       string `json:"path"`
+	Repository string `json:"repository"`
+}
+
 // OutputChunk defines model for OutputChunk.
 type OutputChunk struct {
 	Data string  `json:"data"`
@@ -917,6 +1115,67 @@ type Project struct {
 type ProjectList struct {
 	Items      []Project `json:"items"`
 	NextCursor *string   `json:"next_cursor,omitempty"`
+}
+
+// Repository defines model for Repository.
+type Repository struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Credential Git credential name.
+	Credential  *string `json:"credential,omitempty"`
+	Description string  `json:"description"`
+	Id          string  `json:"id"`
+
+	// LastCommit The last successfully synced commit.
+	LastCommit     string     `json:"last_commit"`
+	LastSyncAt     *time.Time `json:"last_sync_at,omitempty"`
+	LastSyncError  *string    `json:"last_sync_error,omitempty"`
+	LastSyncStatus *string    `json:"last_sync_status,omitempty"`
+	Name           string     `json:"name"`
+
+	// Ref A branch or tag.
+	Ref         string `json:"ref"`
+	ResourceDir string `json:"resource_dir"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval Duration  `json:"sync_interval"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Url          string    `json:"url"`
+
+	// WebhookUrl Push webhook: POST with a GitHub, Gitea or GitLab signature made with the webhook secret.
+	WebhookUrl *string `json:"webhook_url,omitempty"`
+}
+
+// RepositoryList defines model for RepositoryList.
+type RepositoryList struct {
+	Items []Repository `json:"items"`
+}
+
+// RepositorySync defines model for RepositorySync.
+type RepositorySync struct {
+	Author         *string              `json:"author,omitempty"`
+	Commit         string               `json:"commit"`
+	Created        *[]string            `json:"created,omitempty"`
+	Deleted        *[]string            `json:"deleted,omitempty"`
+	Error          *string              `json:"error,omitempty"`
+	FinishedAt     time.Time            `json:"finished_at"`
+	Id             string               `json:"id"`
+	Message        *string              `json:"message,omitempty"`
+	PreviousCommit *string              `json:"previous_commit,omitempty"`
+	StartedAt      time.Time            `json:"started_at"`
+	Status         RepositorySyncStatus `json:"status"`
+	Trigger        string               `json:"trigger"`
+	Updated        *[]string            `json:"updated,omitempty"`
+}
+
+// RepositorySyncStatus defines model for RepositorySync.Status.
+type RepositorySyncStatus string
+
+// RepositorySyncList defines model for RepositorySyncList.
+type RepositorySyncList struct {
+	Items []RepositorySync `json:"items"`
 }
 
 // RetryExecutionRequest defines model for RetryExecutionRequest.
@@ -990,6 +1249,9 @@ type UpdateInventoryRequest struct {
 	DefaultUsername   *string        `json:"default_username,omitempty"`
 	Description       *string        `json:"description,omitempty"`
 	HostKeyPolicy     *HostKeyPolicy `json:"host_key_policy,omitempty"`
+
+	// Source Where an Ansible inventory's nodes come from (sdd/inventory.md).
+	Source *InventorySource `json:"source,omitempty"`
 }
 
 // UpdateJobRequest defines model for UpdateJobRequest.
@@ -1020,6 +1282,21 @@ type UpdateProjectRequest struct {
 	Description *string `json:"description,omitempty"`
 }
 
+// UpdateRepositoryRequest defines model for UpdateRepositoryRequest.
+type UpdateRepositoryRequest struct {
+	// Credential "" clears it.
+	Credential  *string `json:"credential,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Ref         *string `json:"ref,omitempty"`
+	ResourceDir *string `json:"resource_dir,omitempty"`
+
+	// SyncInterval A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	SyncInterval *Duration `json:"sync_interval,omitempty"`
+	Url          *string   `json:"url,omitempty"`
+}
+
 // UpdateUserRequest defines model for UpdateUserRequest.
 type UpdateUserRequest struct {
 	Disabled    *bool   `json:"disabled,omitempty"`
@@ -1045,6 +1322,11 @@ type UserList struct {
 
 	// NextCursor Pass as `cursor` to get the next page; absent on the last page.
 	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // Worker defines model for Worker.
@@ -1138,6 +1420,12 @@ type ListNodesParams struct {
 	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
 }
 
+// ListRepositorySyncsParams defines parameters for ListRepositorySyncs.
+type ListRepositorySyncsParams struct {
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Limit Maximum items to return (default 100, max 500).
@@ -1191,6 +1479,12 @@ type UpdateJobJSONRequestBody = UpdateJobRequest
 
 // RunJobJSONRequestBody defines body for RunJob for application/json ContentType.
 type RunJobJSONRequestBody = RunJobRequest
+
+// CreateRepositoryJSONRequestBody defines body for CreateRepository for application/json ContentType.
+type CreateRepositoryJSONRequestBody = CreateRepositoryRequest
+
+// UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
+type UpdateRepositoryJSONRequestBody = UpdateRepositoryRequest
 
 // SetRoleBindingJSONRequestBody defines body for SetRoleBinding for application/json ContentType.
 type SetRoleBindingJSONRequestBody = SetRoleBindingRequest
@@ -1553,6 +1847,11 @@ type ClientInterface interface {
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory} (the `UpdateInventory` operationId).
 	UpdateInventory(ctx context.Context, project ProjectName, inventory InventoryName, body UpdateInventoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DetachInventory Make an inventory from a repository local (GIT-11)
+	//
+	// Corresponds with POST /projects/{project}/inventories/{inventory}/detach (the `DetachInventory` operationId).
+	DetachInventory(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListNodes List nodes, optionally matching a node filter
 	//
 	// Corresponds with GET /projects/{project}/inventories/{inventory}/nodes (the `ListNodes` operationId).
@@ -1595,6 +1894,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 	UpdateNode(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshInventory Sync an Ansible inventory now
+	//
+	// Queues a system execution that runs ansible-inventory on a worker.
+	//
+	// Corresponds with POST /projects/{project}/inventories/{inventory}/refresh (the `RefreshInventory` operationId).
+	RefreshInventory(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListJobs List a project's jobs
 	//
@@ -1639,6 +1945,13 @@ type ClientInterface interface {
 	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
 	UpdateJob(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DetachJob Make a job from a repository local (GIT-11)
+	//
+	// Delete its file from the repository too, or the next sync fails with a conflict.
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/detach (the `DetachJob` operationId).
+	DetachJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RunJobWithBody Queue an execution of the job (operator)
 	//
 	// Takes any type of body and a specified content type.
@@ -1652,6 +1965,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
 	RunJob(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepositories List repositories
+	//
+	// Corresponds with GET /projects/{project}/repositories (the `ListRepositories` operationId).
+	ListRepositories(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepositoryWithBody Add a repository (repository:manage)
+	//
+	// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+	CreateRepositoryWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepository Add a repository (repository:manage)
+	//
+	// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+	CreateRepository(ctx context.Context, project ProjectName, body CreateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepository Delete a repository and what it defines (repository:manage)
+	//
+	// Corresponds with DELETE /projects/{project}/repositories/{repository} (the `DeleteRepository` operationId).
+	DeleteRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepository Get a repository
+	//
+	// Corresponds with GET /projects/{project}/repositories/{repository} (the `GetRepository` operationId).
+	GetRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepositoryWithBody Update a repository (repository:manage)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+	UpdateRepositoryWithBody(ctx context.Context, project ProjectName, repository string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepository Update a repository (repository:manage)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+	UpdateRepository(ctx context.Context, project ProjectName, repository string, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SyncRepository Sync a repository now (job:edit)
+	//
+	// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+	//
+	// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
+	SyncRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepositorySyncs List a repository's recent syncs
+	//
+	// Corresponds with GET /projects/{project}/repositories/{repository}/syncs (the `ListRepositorySyncs` operationId).
+	ListRepositorySyncs(ctx context.Context, project ProjectName, repository string, params *ListRepositorySyncsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateWebhookSecret Replace the webhook secret (repository:manage)
+	//
+	// Corresponds with POST /projects/{project}/repositories/{repository}/webhook-secret (the `RotateWebhookSecret` operationId).
+	RotateWebhookSecret(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRoleBindings List who has which role in the project
 	//
@@ -2481,6 +2858,21 @@ func (c *Client) UpdateInventory(ctx context.Context, project ProjectName, inven
 	return c.Client.Do(req)
 }
 
+// DetachInventory Make an inventory from a repository local (GIT-11)
+//
+// Corresponds with POST /projects/{project}/inventories/{inventory}/detach (the `DetachInventory` operationId).
+func (c *Client) DetachInventory(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDetachInventoryRequest(c.Server, project, inventory)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListNodes List nodes, optionally matching a node filter
 //
 // Corresponds with GET /projects/{project}/inventories/{inventory}/nodes (the `ListNodes` operationId).
@@ -2584,6 +2976,23 @@ func (c *Client) UpdateNodeWithBody(ctx context.Context, project ProjectName, in
 // Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 func (c *Client) UpdateNode(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateNodeRequest(c.Server, project, inventory, node, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefreshInventory Sync an Ansible inventory now
+//
+// Queues a system execution that runs ansible-inventory on a worker.
+//
+// Corresponds with POST /projects/{project}/inventories/{inventory}/refresh (the `RefreshInventory` operationId).
+func (c *Client) RefreshInventory(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshInventoryRequest(c.Server, project, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -2707,6 +3116,23 @@ func (c *Client) UpdateJob(ctx context.Context, project ProjectName, job JobName
 	return c.Client.Do(req)
 }
 
+// DetachJob Make a job from a repository local (GIT-11)
+//
+// Delete its file from the repository too, or the next sync fails with a conflict.
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/detach (the `DetachJob` operationId).
+func (c *Client) DetachJob(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDetachJobRequest(c.Server, project, job)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RunJobWithBody Queue an execution of the job (operator)
 //
 // Takes any type of body and a specified content type.
@@ -2731,6 +3157,170 @@ func (c *Client) RunJobWithBody(ctx context.Context, project ProjectName, job Jo
 // Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
 func (c *Client) RunJob(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunJobRequest(c.Server, project, job, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepositories List repositories
+//
+// Corresponds with GET /projects/{project}/repositories (the `ListRepositories` operationId).
+func (c *Client) ListRepositories(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepositoriesRequest(c.Server, project)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepositoryWithBody Add a repository (repository:manage)
+//
+// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+func (c *Client) CreateRepositoryWithBody(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepositoryRequestWithBody(c.Server, project, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepository Add a repository (repository:manage)
+//
+// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+func (c *Client) CreateRepository(ctx context.Context, project ProjectName, body CreateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepositoryRequest(c.Server, project, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepository Delete a repository and what it defines (repository:manage)
+//
+// Corresponds with DELETE /projects/{project}/repositories/{repository} (the `DeleteRepository` operationId).
+func (c *Client) DeleteRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepositoryRequest(c.Server, project, repository)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepository Get a repository
+//
+// Corresponds with GET /projects/{project}/repositories/{repository} (the `GetRepository` operationId).
+func (c *Client) GetRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepositoryRequest(c.Server, project, repository)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepositoryWithBody Update a repository (repository:manage)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+func (c *Client) UpdateRepositoryWithBody(ctx context.Context, project ProjectName, repository string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepositoryRequestWithBody(c.Server, project, repository, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepository Update a repository (repository:manage)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+func (c *Client) UpdateRepository(ctx context.Context, project ProjectName, repository string, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepositoryRequest(c.Server, project, repository, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SyncRepository Sync a repository now (job:edit)
+//
+// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+//
+// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
+func (c *Client) SyncRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSyncRepositoryRequest(c.Server, project, repository)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepositorySyncs List a repository's recent syncs
+//
+// Corresponds with GET /projects/{project}/repositories/{repository}/syncs (the `ListRepositorySyncs` operationId).
+func (c *Client) ListRepositorySyncs(ctx context.Context, project ProjectName, repository string, params *ListRepositorySyncsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepositorySyncsRequest(c.Server, project, repository, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateWebhookSecret Replace the webhook secret (repository:manage)
+//
+// Corresponds with POST /projects/{project}/repositories/{repository}/webhook-secret (the `RotateWebhookSecret` operationId).
+func (c *Client) RotateWebhookSecret(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateWebhookSecretRequest(c.Server, project, repository)
 	if err != nil {
 		return nil, err
 	}
@@ -4449,6 +5039,47 @@ func NewUpdateInventoryRequestWithBody(server string, project ProjectName, inven
 	return req, nil
 }
 
+// NewDetachInventoryRequest constructs an http.Request for the DetachInventory method
+func NewDetachInventoryRequest(server string, project ProjectName, inventory InventoryName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "inventory", inventory, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/inventories/" + pathParam1 + "/detach"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListNodesRequest constructs an http.Request for the ListNodes method
 func NewListNodesRequest(server string, project ProjectName, inventory InventoryName, params *ListNodesParams) (*http.Request, error) {
 	var err error
@@ -4728,6 +5359,47 @@ func NewUpdateNodeRequestWithBody(server string, project ProjectName, inventory 
 	return req, nil
 }
 
+// NewRefreshInventoryRequest constructs an http.Request for the RefreshInventory method
+func NewRefreshInventoryRequest(server string, project ProjectName, inventory InventoryName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "inventory", inventory, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/inventories/" + pathParam1 + "/refresh"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListJobsRequest constructs an http.Request for the ListJobs method
 func NewListJobsRequest(server string, project ProjectName) (*http.Request, error) {
 	var err error
@@ -4945,6 +5617,47 @@ func NewUpdateJobRequestWithBody(server string, project ProjectName, job JobName
 	return req, nil
 }
 
+// NewDetachJobRequest constructs an http.Request for the DetachJob method
+func NewDetachJobRequest(server string, project ProjectName, job JobName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "job", job, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/jobs/" + pathParam1 + "/detach"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRunJobRequest calls the generic RunJob builder with application/json body
 func NewRunJobRequest(server string, project ProjectName, job JobName, body RunJobJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4995,6 +5708,373 @@ func NewRunJobRequestWithBody(server string, project ProjectName, job JobName, c
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepositoriesRequest constructs an http.Request for the ListRepositories method
+func NewListRepositoriesRequest(server string, project ProjectName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepositoryRequest calls the generic CreateRepository builder with application/json body
+func NewCreateRepositoryRequest(server string, project ProjectName, body CreateRepositoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepositoryRequestWithBody(server, project, "application/json", bodyReader)
+}
+
+// NewCreateRepositoryRequestWithBody constructs an http.Request for the CreateRepository method, with any body, and a specified content type
+func NewCreateRepositoryRequestWithBody(server string, project ProjectName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepositoryRequest constructs an http.Request for the DeleteRepository method
+func NewDeleteRepositoryRequest(server string, project ProjectName, repository string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepositoryRequest constructs an http.Request for the GetRepository method
+func NewGetRepositoryRequest(server string, project ProjectName, repository string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepositoryRequest calls the generic UpdateRepository builder with application/json body
+func NewUpdateRepositoryRequest(server string, project ProjectName, repository string, body UpdateRepositoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepositoryRequestWithBody(server, project, repository, "application/json", bodyReader)
+}
+
+// NewUpdateRepositoryRequestWithBody constructs an http.Request for the UpdateRepository method, with any body, and a specified content type
+func NewUpdateRepositoryRequestWithBody(server string, project ProjectName, repository string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSyncRepositoryRequest constructs an http.Request for the SyncRepository method
+func NewSyncRepositoryRequest(server string, project ProjectName, repository string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1 + "/sync"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRepositorySyncsRequest constructs an http.Request for the ListRepositorySyncs method
+func NewListRepositorySyncsRequest(server string, project ProjectName, repository string, params *ListRepositorySyncsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1 + "/syncs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateWebhookSecretRequest constructs an http.Request for the RotateWebhookSecret method
+func NewRotateWebhookSecretRequest(server string, project ProjectName, repository string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repository", repository, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/repositories/" + pathParam1 + "/webhook-secret"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -5984,6 +7064,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory} (the `UpdateInventory` operationId).
 	UpdateInventoryWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, body UpdateInventoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInventoryResponse, error)
 
+	// DetachInventoryWithResponse Make an inventory from a repository local (GIT-11)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/inventories/{inventory}/detach (the `DetachInventory` operationId).
+	DetachInventoryWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*DetachInventoryResponse, error)
+
 	// ListNodesWithResponse List nodes, optionally matching a node filter
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6032,6 +7119,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /projects/{project}/inventories/{inventory}/nodes/{node} (the `UpdateNode` operationId).
 	UpdateNodeWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, node NodeName, body UpdateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNodeResponse, error)
+
+	// RefreshInventoryWithResponse Sync an Ansible inventory now
+	//
+	// Queues a system execution that runs ansible-inventory on a worker.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/inventories/{inventory}/refresh (the `RefreshInventory` operationId).
+	RefreshInventoryWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*RefreshInventoryResponse, error)
 
 	// ListJobsWithResponse List a project's jobs
 	//
@@ -6082,6 +7178,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /projects/{project}/jobs/{job} (the `UpdateJob` operationId).
 	UpdateJobWithResponse(ctx context.Context, project ProjectName, job JobName, body UpdateJobJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateJobResponse, error)
 
+	// DetachJobWithResponse Make a job from a repository local (GIT-11)
+	//
+	// Delete its file from the repository too, or the next sync fails with a conflict.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/jobs/{job}/detach (the `DetachJob` operationId).
+	DetachJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*DetachJobResponse, error)
+
 	// RunJobWithBodyWithResponse Queue an execution of the job (operator)
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -6095,6 +7200,82 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /projects/{project}/jobs/{job}/run (the `RunJob` operationId).
 	RunJobWithResponse(ctx context.Context, project ProjectName, job JobName, body RunJobJSONRequestBody, reqEditors ...RequestEditorFn) (*RunJobResponse, error)
+
+	// ListRepositoriesWithResponse List repositories
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/repositories (the `ListRepositories` operationId).
+	ListRepositoriesWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListRepositoriesResponse, error)
+
+	// CreateRepositoryWithBodyWithResponse Add a repository (repository:manage)
+	//
+	// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+	CreateRepositoryWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepositoryResponse, error)
+
+	// CreateRepositoryWithResponse Add a repository (repository:manage)
+	//
+	// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+	CreateRepositoryWithResponse(ctx context.Context, project ProjectName, body CreateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepositoryResponse, error)
+
+	// DeleteRepositoryWithResponse Delete a repository and what it defines (repository:manage)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /projects/{project}/repositories/{repository} (the `DeleteRepository` operationId).
+	DeleteRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*DeleteRepositoryResponse, error)
+
+	// GetRepositoryWithResponse Get a repository
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/repositories/{repository} (the `GetRepository` operationId).
+	GetRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error)
+
+	// UpdateRepositoryWithBodyWithResponse Update a repository (repository:manage)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+	UpdateRepositoryWithBodyWithResponse(ctx context.Context, project ProjectName, repository string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
+
+	// UpdateRepositoryWithResponse Update a repository (repository:manage)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+	UpdateRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
+
+	// SyncRepositoryWithResponse Sync a repository now (job:edit)
+	//
+	// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
+	SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error)
+
+	// ListRepositorySyncsWithResponse List a repository's recent syncs
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/repositories/{repository}/syncs (the `ListRepositorySyncs` operationId).
+	ListRepositorySyncsWithResponse(ctx context.Context, project ProjectName, repository string, params *ListRepositorySyncsParams, reqEditors ...RequestEditorFn) (*ListRepositorySyncsResponse, error)
+
+	// RotateWebhookSecretWithResponse Replace the webhook secret (repository:manage)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{project}/repositories/{repository}/webhook-secret (the `RotateWebhookSecret` operationId).
+	RotateWebhookSecretWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*RotateWebhookSecretResponse, error)
 
 	// ListRoleBindingsWithResponse List who has which role in the project
 	//
@@ -7696,6 +8877,54 @@ func (r UpdateInventoryResponse) ContentType() string {
 	return ""
 }
 
+type DetachInventoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Inventory
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DetachInventoryResponse) GetJSON200() *Inventory {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DetachInventoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DetachInventoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DetachInventoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DetachInventoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DetachInventoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListNodesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7923,6 +9152,54 @@ func (r UpdateNodeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RefreshInventoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Execution
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r RefreshInventoryResponse) GetJSON202() *Execution {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RefreshInventoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RefreshInventoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshInventoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshInventoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RefreshInventoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8162,6 +9439,54 @@ func (r UpdateJobResponse) ContentType() string {
 	return ""
 }
 
+type DetachJobResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DetachJobResponse) GetJSON200() *Job {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DetachJobResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DetachJobResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DetachJobResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DetachJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DetachJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RunJobResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8204,6 +9529,383 @@ func (r RunJobResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RunJobResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepositoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositoryList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepositoriesResponse) GetJSON200() *RepositoryList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListRepositoriesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepositoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepositoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepositoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepositoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CreatedRepository
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepositoryResponse) GetJSON201() *CreatedRepository {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r CreateRepositoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DeleteRepositoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repository
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepositoryResponse) GetJSON200() *Repository {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetRepositoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repository
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepositoryResponse) GetJSON200() *Repository {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateRepositoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SyncRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositorySync
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SyncRepositoryResponse) GetJSON200() *RepositorySync {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SyncRepositoryResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SyncRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SyncRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SyncRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SyncRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepositorySyncsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositorySyncList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepositorySyncsResponse) GetJSON200() *RepositorySyncList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListRepositorySyncsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepositorySyncsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepositorySyncsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepositorySyncsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepositorySyncsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateWebhookSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookSecret
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RotateWebhookSecretResponse) GetJSON200() *WebhookSecret {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RotateWebhookSecretResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateWebhookSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateWebhookSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateWebhookSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateWebhookSecretResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9489,6 +11191,19 @@ func (c *ClientWithResponses) UpdateInventoryWithResponse(ctx context.Context, p
 	return ParseUpdateInventoryResponse(rsp)
 }
 
+// DetachInventoryWithResponse Make an inventory from a repository local (GIT-11)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/inventories/{inventory}/detach (the `DetachInventory` operationId).
+func (c *ClientWithResponses) DetachInventoryWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*DetachInventoryResponse, error) {
+	rsp, err := c.DetachInventory(ctx, project, inventory, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDetachInventoryResponse(rsp)
+}
+
 // ListNodesWithResponse List nodes, optionally matching a node filter
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9578,6 +11293,21 @@ func (c *ClientWithResponses) UpdateNodeWithResponse(ctx context.Context, projec
 		return nil, err
 	}
 	return ParseUpdateNodeResponse(rsp)
+}
+
+// RefreshInventoryWithResponse Sync an Ansible inventory now
+//
+// Queues a system execution that runs ansible-inventory on a worker.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/inventories/{inventory}/refresh (the `RefreshInventory` operationId).
+func (c *ClientWithResponses) RefreshInventoryWithResponse(ctx context.Context, project ProjectName, inventory InventoryName, reqEditors ...RequestEditorFn) (*RefreshInventoryResponse, error) {
+	rsp, err := c.RefreshInventory(ctx, project, inventory, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshInventoryResponse(rsp)
 }
 
 // ListJobsWithResponse List a project's jobs
@@ -9671,6 +11401,21 @@ func (c *ClientWithResponses) UpdateJobWithResponse(ctx context.Context, project
 	return ParseUpdateJobResponse(rsp)
 }
 
+// DetachJobWithResponse Make a job from a repository local (GIT-11)
+//
+// Delete its file from the repository too, or the next sync fails with a conflict.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/jobs/{job}/detach (the `DetachJob` operationId).
+func (c *ClientWithResponses) DetachJobWithResponse(ctx context.Context, project ProjectName, job JobName, reqEditors ...RequestEditorFn) (*DetachJobResponse, error) {
+	rsp, err := c.DetachJob(ctx, project, job, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDetachJobResponse(rsp)
+}
+
 // RunJobWithBodyWithResponse Queue an execution of the job (operator)
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -9695,6 +11440,142 @@ func (c *ClientWithResponses) RunJobWithResponse(ctx context.Context, project Pr
 		return nil, err
 	}
 	return ParseRunJobResponse(rsp)
+}
+
+// ListRepositoriesWithResponse List repositories
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/repositories (the `ListRepositories` operationId).
+func (c *ClientWithResponses) ListRepositoriesWithResponse(ctx context.Context, project ProjectName, reqEditors ...RequestEditorFn) (*ListRepositoriesResponse, error) {
+	rsp, err := c.ListRepositories(ctx, project, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepositoriesResponse(rsp)
+}
+
+// CreateRepositoryWithBodyWithResponse Add a repository (repository:manage)
+//
+// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+func (c *ClientWithResponses) CreateRepositoryWithBodyWithResponse(ctx context.Context, project ProjectName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepositoryResponse, error) {
+	rsp, err := c.CreateRepositoryWithBody(ctx, project, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepositoryResponse(rsp)
+}
+
+// CreateRepositoryWithResponse Add a repository (repository:manage)
+//
+// The webhook secret is returned only here (or when rotated). The repository syncs on its interval, or call sync.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/repositories (the `CreateRepository` operationId).
+func (c *ClientWithResponses) CreateRepositoryWithResponse(ctx context.Context, project ProjectName, body CreateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepositoryResponse, error) {
+	rsp, err := c.CreateRepository(ctx, project, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepositoryResponse(rsp)
+}
+
+// DeleteRepositoryWithResponse Delete a repository and what it defines (repository:manage)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /projects/{project}/repositories/{repository} (the `DeleteRepository` operationId).
+func (c *ClientWithResponses) DeleteRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*DeleteRepositoryResponse, error) {
+	rsp, err := c.DeleteRepository(ctx, project, repository, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepositoryResponse(rsp)
+}
+
+// GetRepositoryWithResponse Get a repository
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/repositories/{repository} (the `GetRepository` operationId).
+func (c *ClientWithResponses) GetRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error) {
+	rsp, err := c.GetRepository(ctx, project, repository, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepositoryResponse(rsp)
+}
+
+// UpdateRepositoryWithBodyWithResponse Update a repository (repository:manage)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+func (c *ClientWithResponses) UpdateRepositoryWithBodyWithResponse(ctx context.Context, project ProjectName, repository string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error) {
+	rsp, err := c.UpdateRepositoryWithBody(ctx, project, repository, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepositoryResponse(rsp)
+}
+
+// UpdateRepositoryWithResponse Update a repository (repository:manage)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /projects/{project}/repositories/{repository} (the `UpdateRepository` operationId).
+func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error) {
+	rsp, err := c.UpdateRepository(ctx, project, repository, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepositoryResponse(rsp)
+}
+
+// SyncRepositoryWithResponse Sync a repository now (job:edit)
+//
+// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
+func (c *ClientWithResponses) SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error) {
+	rsp, err := c.SyncRepository(ctx, project, repository, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSyncRepositoryResponse(rsp)
+}
+
+// ListRepositorySyncsWithResponse List a repository's recent syncs
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/repositories/{repository}/syncs (the `ListRepositorySyncs` operationId).
+func (c *ClientWithResponses) ListRepositorySyncsWithResponse(ctx context.Context, project ProjectName, repository string, params *ListRepositorySyncsParams, reqEditors ...RequestEditorFn) (*ListRepositorySyncsResponse, error) {
+	rsp, err := c.ListRepositorySyncs(ctx, project, repository, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepositorySyncsResponse(rsp)
+}
+
+// RotateWebhookSecretWithResponse Replace the webhook secret (repository:manage)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{project}/repositories/{repository}/webhook-secret (the `RotateWebhookSecret` operationId).
+func (c *ClientWithResponses) RotateWebhookSecretWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*RotateWebhookSecretResponse, error) {
+	rsp, err := c.RotateWebhookSecret(ctx, project, repository, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateWebhookSecretResponse(rsp)
 }
 
 // ListRoleBindingsWithResponse List who has which role in the project
@@ -10987,6 +12868,39 @@ func ParseUpdateInventoryResponse(rsp *http.Response) (*UpdateInventoryResponse,
 	return response, nil
 }
 
+// ParseDetachInventoryResponse parses an HTTP response from a DetachInventoryWithResponse call
+func ParseDetachInventoryResponse(rsp *http.Response) (*DetachInventoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DetachInventoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Inventory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListNodesResponse parses an HTTP response from a ListNodesWithResponse call
 func ParseListNodesResponse(rsp *http.Response) (*ListNodesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11135,6 +13049,39 @@ func ParseUpdateNodeResponse(rsp *http.Response) (*UpdateNodeResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRefreshInventoryResponse parses an HTTP response from a RefreshInventoryWithResponse call
+func ParseRefreshInventoryResponse(rsp *http.Response) (*RefreshInventoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshInventoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Execution
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -11309,6 +13256,39 @@ func ParseUpdateJobResponse(rsp *http.Response) (*UpdateJobResponse, error) {
 	return response, nil
 }
 
+// ParseDetachJobResponse parses an HTTP response from a DetachJobWithResponse call
+func ParseDetachJobResponse(rsp *http.Response) (*DetachJobResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DetachJobResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Job
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRunJobResponse parses an HTTP response from a RunJobWithResponse call
 func ParseRunJobResponse(rsp *http.Response) (*RunJobResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11329,6 +13309,266 @@ func ParseRunJobResponse(rsp *http.Response) (*RunJobResponse, error) {
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepositoriesResponse parses an HTTP response from a ListRepositoriesWithResponse call
+func ParseListRepositoriesResponse(rsp *http.Response) (*ListRepositoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepositoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositoryList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepositoryResponse parses an HTTP response from a CreateRepositoryWithResponse call
+func ParseCreateRepositoryResponse(rsp *http.Response) (*CreateRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CreatedRepository
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepositoryResponse parses an HTTP response from a DeleteRepositoryWithResponse call
+func ParseDeleteRepositoryResponse(rsp *http.Response) (*DeleteRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepositoryResponse parses an HTTP response from a GetRepositoryWithResponse call
+func ParseGetRepositoryResponse(rsp *http.Response) (*GetRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repository
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepositoryResponse parses an HTTP response from a UpdateRepositoryWithResponse call
+func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repository
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSyncRepositoryResponse parses an HTTP response from a SyncRepositoryWithResponse call
+func ParseSyncRepositoryResponse(rsp *http.Response) (*SyncRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SyncRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositorySync
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepositorySyncsResponse parses an HTTP response from a ListRepositorySyncsWithResponse call
+func ParseListRepositorySyncsResponse(rsp *http.Response) (*ListRepositorySyncsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepositorySyncsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositorySyncList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateWebhookSecretResponse parses an HTTP response from a RotateWebhookSecretWithResponse call
+func ParseRotateWebhookSecretResponse(rsp *http.Response) (*RotateWebhookSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateWebhookSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookSecret
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

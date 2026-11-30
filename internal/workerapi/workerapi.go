@@ -5,6 +5,7 @@ package workerapi
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -28,6 +29,9 @@ type Plan struct {
 	// Credentials are credentials steps reference by name (Ansible vault
 	// and registry credentials), decrypted.
 	Credentials map[string]*Credential
+	// Repositories are the repository commits the execution uses, by
+	// name; "" is the repository a job is defined in (GIT-3).
+	Repositories map[string]Repository
 	// Masks are secret values to replace with **** in output (SEC-H1).
 	Masks []string
 }
@@ -56,10 +60,24 @@ type Credential struct {
 	Secrets map[string]string
 }
 
+// Repository is a repository commit pinned for an execution.
+type Repository struct {
+	ID     string `json:"id"`
+	Commit string `json:"commit"`
+}
+
 // Assignment is a claimed execution. Cancel is closed when a user cancels it.
 type Assignment struct {
 	Plan   Plan
 	Cancel <-chan struct{}
+	// Snapshots fetches the execution's repository content.
+	Snapshots Snapshots
+}
+
+// Snapshots fetches a gzipped tar of a repository commit for an execution
+// that pinned it.
+type Snapshots interface {
+	Snapshot(ctx context.Context, executionID, repositoryID, commit string) (io.ReadCloser, error)
 }
 
 // StepResult reports one step on one node.
@@ -85,6 +103,9 @@ type Reporter interface {
 	Output(ctx context.Context, chunks []logstore.Chunk) error
 	// HostKeyLearned records a key accepted on first use.
 	HostKeyLearned(ctx context.Context, host string, port int, publicKey string) error
+	// InventoryResult delivers an inventory sync's ansible-inventory --list
+	// output (system executions only).
+	InventoryResult(ctx context.Context, data []byte) error
 	Finished(ctx context.Context, status, errMsg string) error
 }
 

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"regexp"
@@ -35,6 +36,9 @@ import (
 
 // HeartbeatInterval is how often workers send heartbeats.
 const HeartbeatInterval = 10 * time.Second
+
+// MaxMessageSize bounds one message, such as an inventory result.
+const MaxMessageSize = 64 << 20
 
 // Server serves the worker protocol.
 type Server struct {
@@ -86,6 +90,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		// Notice dead connections (a worker's network vanished) quickly.
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
+		grpc.MaxRecvMsgSize(MaxMessageSize), // inventory results can be large
 	)
 	pb.RegisterWorkerServiceServer(g, s)
 	go func() {
@@ -474,6 +479,8 @@ func (s *Server) Report(ctx context.Context, req *pb.ReportRequest) (*pb.ReportR
 		err = rep.HostKeyLearned(ctx, ev.HostKey.Host, int(ev.HostKey.Port), ev.HostKey.PublicKey)
 	case *pb.ReportRequest_Finished:
 		err = rep.Finished(ctx, ev.Finished.Status, ev.Finished.Error)
+	case *pb.ReportRequest_InventoryResult:
+		err = rep.InventoryResult(ctx, ev.InventoryResult.Json)
 	default:
 		return nil, status.Error(codes.InvalidArgument, "unknown report")
 	}
@@ -485,4 +492,35 @@ func (s *Server) Report(ctx context.Context, req *pb.ReportRequest) (*pb.ReportR
 		return nil, status.Error(codes.Internal, "recording the report")
 	}
 	return &pb.ReportResponse{}, nil
+}
+
+// FetchSnapshot streams a repository snapshot for one of the worker's
+// executions.
+func (s *Server) FetchSnapshot(req *pb.FetchSnapshotRequest, stream pb.WorkerService_FetchSnapshotServer) error {
+	ctx := stream.Context()
+	w := workerFrom(ctx)
+	ex, err := s.store.GetExecution(ctx, req.ExecutionId)
+	if err != nil || ex.Worker != w.Name {
+		return status.Error(codes.PermissionDenied, "the execution isn't assigned to this worker")
+	}
+	r, err := s.eng.Snapshot(ctx, req.ExecutionId, req.RepositoryId, req.Commit)
+	if err != nil {
+		return status.Error(codes.NotFound, err.Error())
+	}
+	defer r.Close()
+	buf := make([]byte, 256<<10)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			if serr := stream.Send(&pb.FetchSnapshotResponse{Data: buf[:n]}); serr != nil {
+				return serr
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return status.Error(codes.Internal, "reading the snapshot")
+		}
+	}
 }

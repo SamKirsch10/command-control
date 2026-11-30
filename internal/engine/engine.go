@@ -58,6 +58,9 @@ type Engine struct {
 	LostAfter    time.Duration
 
 	startedAt time.Time
+
+	hooks     SystemHooks
+	snapshots SnapshotFunc
 }
 
 // pollInterval bounds how long a waiting worker goes without re-checking the queue.
@@ -178,7 +181,7 @@ func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerap
 		e.metrics.started.Inc()
 		e.publish(ex.ID, logstore.Event{Status: store.ExecDispatched})
 		ex.Worker = worker
-		return workerapi.Assignment{Plan: plan, Cancel: cancel}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
+		return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: e}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
 	}
 	return workerapi.Assignment{}, nil, nil
 }
@@ -206,6 +209,9 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	project, err := e.store.GetProject(ctx, ex.ProjectID)
 	if err != nil {
 		return workerapi.Plan{}, err
+	}
+	if spec.InventorySync != nil {
+		return e.systemPlan(ctx, ex, project, spec)
 	}
 	inv, err := e.store.GetInventoryByName(ctx, ex.ProjectID, spec.Targets.Inventory)
 	if errors.Is(err, store.ErrNotFound) {
@@ -352,6 +358,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	return workerapi.Plan{
 		ExecutionID: ex.ID, Project: project.Name, Kind: ex.Kind, JobName: ex.JobName, Trigger: ex.Trigger,
 		TriggeredBy: ex.TriggeredByName, Spec: spec, Options: options, Nodes: nodes, Credentials: stepCreds, Masks: masks,
+		Repositories: pinned(ex),
 	}, nil
 }
 
@@ -393,6 +400,11 @@ func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 		e.metrics.finished.WithLabelValues(status).Inc()
 		e.publish(id, logstore.Event{Status: status})
 		e.Notify() // queued executions may be waiting on this one
+		if e.hooks != nil {
+			if ex, err := e.store.GetExecution(ctx, id); err == nil && ex.Kind == store.KindSystem {
+				e.hooks.SystemFinished(ctx, ex, status, msg)
+			}
+		}
 	}
 	return ok
 }

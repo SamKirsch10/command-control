@@ -8,12 +8,14 @@ package pggen
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
 const countCredentialReferences = `-- name: CountCredentialReferences :one
 SELECT (SELECT count(*) FROM inventories WHERE default_credential_id = $1)
-     + (SELECT count(*) FROM nodes WHERE credential_id = $1) AS refs
+     + (SELECT count(*) FROM nodes WHERE credential_id = $1)
+     + (SELECT count(*) FROM repositories WHERE credential_id = $1) AS refs
 `
 
 func (q *Queries) CountCredentialReferences(ctx context.Context, credentialID sql.NullString) (int32, error) {
@@ -25,11 +27,13 @@ func (q *Queries) CountCredentialReferences(ctx context.Context, credentialID sq
 
 const createInventory = `-- name: CreateInventory :one
 INSERT INTO inventories (id, project_id, name, kind, description, host_key_policy, default_username,
-                         default_port, default_credential_id, created_at, updated_at)
+                         default_port, default_credential_id, origin_repository_id, origin_path, origin_commit,
+                         source, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8,
-        $9, $10, $11)
-RETURNING id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at
+        $9, $10, $11, $12,
+        $13, $14, $15)
+RETURNING id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id
 `
 
 type CreateInventoryParams struct {
@@ -42,6 +46,10 @@ type CreateInventoryParams struct {
 	DefaultUsername     string
 	DefaultPort         int32
 	DefaultCredentialID sql.NullString
+	OriginRepositoryID  sql.NullString
+	OriginPath          string
+	OriginCommit        string
+	Source              json.RawMessage
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 }
@@ -57,6 +65,10 @@ func (q *Queries) CreateInventory(ctx context.Context, arg CreateInventoryParams
 		arg.DefaultUsername,
 		arg.DefaultPort,
 		arg.DefaultCredentialID,
+		arg.OriginRepositoryID,
+		arg.OriginPath,
+		arg.OriginCommit,
+		arg.Source,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -73,6 +85,15 @@ func (q *Queries) CreateInventory(ctx context.Context, arg CreateInventoryParams
 		&i.DefaultCredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
+		&i.Source,
+		&i.SyncStatus,
+		&i.SyncError,
+		&i.SyncedAt,
+		&i.SyncedCommit,
+		&i.SyncExecutionID,
 	)
 	return i, err
 }
@@ -90,7 +111,7 @@ func (q *Queries) DeleteInventory(ctx context.Context, id string) (int64, error)
 }
 
 const getInventory = `-- name: GetInventory :one
-SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at FROM inventories WHERE id = $1
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE id = $1
 `
 
 func (q *Queries) GetInventory(ctx context.Context, id string) (Inventory, error) {
@@ -108,12 +129,21 @@ func (q *Queries) GetInventory(ctx context.Context, id string) (Inventory, error
 		&i.DefaultCredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
+		&i.Source,
+		&i.SyncStatus,
+		&i.SyncError,
+		&i.SyncedAt,
+		&i.SyncedCommit,
+		&i.SyncExecutionID,
 	)
 	return i, err
 }
 
 const getInventoryByName = `-- name: GetInventoryByName :one
-SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at FROM inventories WHERE project_id = $1 AND name = $2
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE project_id = $1 AND name = $2
 `
 
 type GetInventoryByNameParams struct {
@@ -136,12 +166,69 @@ func (q *Queries) GetInventoryByName(ctx context.Context, arg GetInventoryByName
 		&i.DefaultCredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
+		&i.Source,
+		&i.SyncStatus,
+		&i.SyncError,
+		&i.SyncedAt,
+		&i.SyncedCommit,
+		&i.SyncExecutionID,
 	)
 	return i, err
 }
 
+const listAllInventories = `-- name: ListAllInventories :many
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE kind = $1 ORDER BY id
+`
+
+func (q *Queries) ListAllInventories(ctx context.Context, kind string) ([]Inventory, error) {
+	rows, err := q.db.QueryContext(ctx, listAllInventories, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Inventory
+	for rows.Next() {
+		var i Inventory
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Kind,
+			&i.Description,
+			&i.HostKeyPolicy,
+			&i.DefaultUsername,
+			&i.DefaultPort,
+			&i.DefaultCredentialID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginRepositoryID,
+			&i.OriginPath,
+			&i.OriginCommit,
+			&i.Source,
+			&i.SyncStatus,
+			&i.SyncError,
+			&i.SyncedAt,
+			&i.SyncedCommit,
+			&i.SyncExecutionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInventories = `-- name: ListInventories :many
-SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at FROM inventories WHERE project_id = $1 ORDER BY name
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE project_id = $1 ORDER BY name
 `
 
 func (q *Queries) ListInventories(ctx context.Context, projectID string) ([]Inventory, error) {
@@ -165,6 +252,63 @@ func (q *Queries) ListInventories(ctx context.Context, projectID string) ([]Inve
 			&i.DefaultCredentialID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OriginRepositoryID,
+			&i.OriginPath,
+			&i.OriginCommit,
+			&i.Source,
+			&i.SyncStatus,
+			&i.SyncError,
+			&i.SyncedAt,
+			&i.SyncedCommit,
+			&i.SyncExecutionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInventoriesByOrigin = `-- name: ListInventoriesByOrigin :many
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE origin_repository_id = $1 ORDER BY name
+`
+
+func (q *Queries) ListInventoriesByOrigin(ctx context.Context, originRepositoryID sql.NullString) ([]Inventory, error) {
+	rows, err := q.db.QueryContext(ctx, listInventoriesByOrigin, originRepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Inventory
+	for rows.Next() {
+		var i Inventory
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Kind,
+			&i.Description,
+			&i.HostKeyPolicy,
+			&i.DefaultUsername,
+			&i.DefaultPort,
+			&i.DefaultCredentialID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginRepositoryID,
+			&i.OriginPath,
+			&i.OriginCommit,
+			&i.Source,
+			&i.SyncStatus,
+			&i.SyncError,
+			&i.SyncedAt,
+			&i.SyncedCommit,
+			&i.SyncExecutionID,
 		); err != nil {
 			return nil, err
 		}
@@ -183,9 +327,11 @@ const updateInventory = `-- name: UpdateInventory :one
 UPDATE inventories
 SET description = $1, host_key_policy = $2,
     default_username = $3, default_port = $4,
-    default_credential_id = $5, updated_at = $6
-WHERE id = $7
-RETURNING id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at
+    default_credential_id = $5, origin_repository_id = $6,
+    origin_path = $7, origin_commit = $8, source = $9,
+    updated_at = $10
+WHERE id = $11
+RETURNING id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id
 `
 
 type UpdateInventoryParams struct {
@@ -194,6 +340,10 @@ type UpdateInventoryParams struct {
 	DefaultUsername     string
 	DefaultPort         int32
 	DefaultCredentialID sql.NullString
+	OriginRepositoryID  sql.NullString
+	OriginPath          string
+	OriginCommit        string
+	Source              json.RawMessage
 	UpdatedAt           time.Time
 	ID                  string
 }
@@ -205,6 +355,10 @@ func (q *Queries) UpdateInventory(ctx context.Context, arg UpdateInventoryParams
 		arg.DefaultUsername,
 		arg.DefaultPort,
 		arg.DefaultCredentialID,
+		arg.OriginRepositoryID,
+		arg.OriginPath,
+		arg.OriginCommit,
+		arg.Source,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -221,6 +375,47 @@ func (q *Queries) UpdateInventory(ctx context.Context, arg UpdateInventoryParams
 		&i.DefaultCredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginRepositoryID,
+		&i.OriginPath,
+		&i.OriginCommit,
+		&i.Source,
+		&i.SyncStatus,
+		&i.SyncError,
+		&i.SyncedAt,
+		&i.SyncedCommit,
+		&i.SyncExecutionID,
 	)
 	return i, err
+}
+
+const updateInventorySync = `-- name: UpdateInventorySync :execrows
+UPDATE inventories
+SET sync_status = $1, sync_error = $2, synced_at = $3,
+    synced_commit = CASE WHEN $4 = '' THEN synced_commit ELSE $4 END,
+    sync_execution_id = CASE WHEN $5 = '' THEN sync_execution_id ELSE $5 END
+WHERE id = $6
+`
+
+type UpdateInventorySyncParams struct {
+	SyncStatus      string
+	SyncError       string
+	SyncedAt        sql.NullTime
+	SyncedCommit    interface{}
+	SyncExecutionID interface{}
+	ID              string
+}
+
+func (q *Queries) UpdateInventorySync(ctx context.Context, arg UpdateInventorySyncParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateInventorySync,
+		arg.SyncStatus,
+		arg.SyncError,
+		arg.SyncedAt,
+		arg.SyncedCommit,
+		arg.SyncExecutionID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -158,6 +158,20 @@
         {{template "field-error" (fieldError $d.Errors (printf "%s.command" $p))}}
       </div>
       <div data-kind="script">
+        <div class="grid-2">
+          <div>
+            <label for="step-{{$i}}-script_repository">From a repository <span class="muted">(or write it below)</span></label>
+            <select id="step-{{$i}}-script_repository" name="step.{{$i}}.script_repository">
+              <option value="">No: inline script</option>
+              {{range $d.Repositories}}<option value="{{.}}" {{if and $s.Script (eq . $s.Script.Repository)}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+          </div>
+          <div>
+            <label for="step-{{$i}}-script_path">Script file</label>
+            <input id="step-{{$i}}-script_path" name="step.{{$i}}.script_path" value="{{if $s.Script}}{{$s.Script.Path}}{{end}}" class="mono" placeholder="scripts/check.sh" spellcheck="false">
+            {{template "field-error" (fieldError $d.Errors (printf "%s.script.path" $p))}}
+          </div>
+        </div>
         <label for="step-{{$i}}-script">Script</label>
         <textarea id="step-{{$i}}-script" name="step.{{$i}}.script" rows="6" class="mono" spellcheck="false" placeholder="#!/bin/sh&#10;set -e&#10;...">{{if $s.Script}}{{$s.Script.Inline}}{{end}}</textarea>
         {{template "field-error" (fieldError $d.Errors (printf "%s.script" $p))}}
@@ -176,9 +190,17 @@
         {{$a := $s.Ansible}}{{$ap := printf "%s.ansible" $p}}
         {{template "field-error" (fieldErrorExact $d.Errors $ap)}}
         <div class="grid-3">
-          <div class="span-2">
-            <label for="step-{{$i}}-playbook">Playbook <span class="muted">(path on the worker)</span></label>
-            <input id="step-{{$i}}-playbook" name="step.{{$i}}.playbook" value="{{if $a}}{{$a.Playbook}}{{end}}" class="mono" placeholder="/srv/ansible/site.yml" spellcheck="false">
+          <div>
+            <label for="step-{{$i}}-repository">Repository</label>
+            <select id="step-{{$i}}-repository" name="step.{{$i}}.repository">
+              <option value="">None: a path on the worker</option>
+              {{range $d.Repositories}}<option value="{{.}}" {{if and $a (eq . $a.Repository)}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+            {{template "field-error" (fieldError $d.Errors (printf "%s.repository" $ap))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-playbook">Playbook</label>
+            <input id="step-{{$i}}-playbook" name="step.{{$i}}.playbook" value="{{if $a}}{{$a.Playbook}}{{end}}" class="mono" placeholder="playbooks/site.yml or /srv/ansible/site.yml" spellcheck="false">
             {{template "field-error" (fieldError $d.Errors (printf "%s.playbook" $ap))}}
           </div>
           <div>

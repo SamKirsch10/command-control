@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
@@ -24,6 +25,10 @@ type InventoryView struct {
 	store.Inventory
 	DefaultCredential string // credential name, or ""
 	NodeCount         int64
+	// OriginRepository names the repository the inventory is defined in.
+	OriginRepository string
+	// Source is an Ansible inventory's source.
+	Source inventory.Source
 }
 
 // NodeView is a node with references and effective connection settings resolved.
@@ -44,6 +49,10 @@ type InventoryInput struct {
 	DefaultUsername   string
 	DefaultPort       int    // default 22
 	DefaultCredential string // credential name, or "" for none
+	// Kind is static (default), ansible-file or ansible-plugin; Source
+	// configures the Ansible kinds.
+	Kind   string
+	Source inventory.Source
 }
 
 // InventoryUpdate changes the non-nil fields of an inventory.
@@ -54,6 +63,7 @@ type InventoryUpdate struct {
 	DefaultUsername   *string
 	DefaultPort       *int
 	DefaultCredential *string
+	Source            *inventory.Source // Ansible inventories only
 }
 
 // NodeInput creates a node.
@@ -141,9 +151,16 @@ func (s *Service) GetInventory(ctx context.Context, project, name string) (Inven
 // CreateInventory creates a static inventory (inventory:edit; setting a
 // default credential also needs credential:use).
 func (s *Service) CreateInventory(ctx context.Context, project string, in InventoryInput) (InventoryView, error) {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
 	if err != nil {
 		return InventoryView{}, err
+	}
+	if in.Kind == "" {
+		in.Kind = store.InventoryStatic
+	}
+	// Plugins run code and call external APIs with stored credentials (INV-P7).
+	if in.Kind == store.InventoryAnsiblePlugin && !access.Can(auth.PermPluginInventoryEdit) {
+		return InventoryView{}, errForbidden
 	}
 	name := strings.TrimSpace(in.Name)
 	if in.HostKeyPolicy == "" {
@@ -159,13 +176,17 @@ func (s *Service) CreateInventory(ctx context.Context, project string, in Invent
 	if err != nil {
 		return InventoryView{}, err
 	}
+	src, err := s.validateSource(ctx, &v, p, in.Kind, in.Source)
+	if err != nil {
+		return InventoryView{}, err
+	}
 	if err := v.err(); err != nil {
 		return InventoryView{}, err
 	}
 	inv, err := s.store.CreateInventory(ctx, store.NewInventory{
-		ProjectID: p.ID, Name: name, Kind: store.InventoryStatic, Description: strings.TrimSpace(in.Description),
+		ProjectID: p.ID, Name: name, Kind: in.Kind, Description: strings.TrimSpace(in.Description),
 		HostKeyPolicy: in.HostKeyPolicy, DefaultUsername: strings.TrimSpace(in.DefaultUsername),
-		DefaultPort: in.DefaultPort, DefaultCredentialID: credID,
+		DefaultPort: in.DefaultPort, DefaultCredentialID: credID, Source: src,
 	})
 	if errors.Is(err, store.ErrConflict) {
 		return InventoryView{}, conflict("inventory_exists", "inventory "+name+" already exists in project "+project)
@@ -173,17 +194,24 @@ func (s *Service) CreateInventory(ctx context.Context, project string, in Invent
 	if err != nil {
 		return InventoryView{}, err
 	}
-	return InventoryView{Inventory: inv, DefaultCredential: strings.TrimSpace(in.DefaultCredential)}, nil
+	view := InventoryView{Inventory: inv, DefaultCredential: strings.TrimSpace(in.DefaultCredential)}
+	if inv.Kind != store.InventoryStatic {
+		view.Source, _ = parseSource(inv)
+	}
+	return view, nil
 }
 
 // UpdateInventory changes an inventory's settings (inventory:edit).
 func (s *Service) UpdateInventory(ctx context.Context, project, name string, in InventoryUpdate) (InventoryView, error) {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
 	if err != nil {
 		return InventoryView{}, err
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, name)
 	if err != nil {
+		return InventoryView{}, err
+	}
+	if err := s.writable(ctx, "inventory", inv.Name, inv.Origin); err != nil {
 		return InventoryView{}, err
 	}
 	if in.Description != nil {
@@ -203,6 +231,18 @@ func (s *Service) UpdateInventory(ctx context.Context, project, name string, in 
 	if in.DefaultCredential != nil {
 		if inv.DefaultCredentialID, err = s.credentialRef(ctx, &v, p, "default_credential", *in.DefaultCredential); err != nil {
 			return InventoryView{}, err
+		}
+	}
+	if in.Source != nil {
+		if inv.Kind == store.InventoryStatic {
+			v.add("source", "static inventories have no source")
+		} else {
+			if inv.Kind == store.InventoryAnsiblePlugin && !access.Can(auth.PermPluginInventoryEdit) {
+				return InventoryView{}, errForbidden
+			}
+			if inv.Source, err = s.validateSource(ctx, &v, p, inv.Kind, *in.Source); err != nil {
+				return InventoryView{}, err
+			}
 		}
 	}
 	if err := v.err(); err != nil {
@@ -229,7 +269,76 @@ func (s *Service) DeleteInventory(ctx context.Context, project, name string) err
 	if err != nil {
 		return err
 	}
+	if err := s.writable(ctx, "inventory", inv.Name, inv.Origin); err != nil {
+		return err
+	}
 	return s.store.DeleteInventory(ctx, inv.ID)
+}
+
+// DetachInventory makes an inventory defined in a repository local
+// (GIT-11, inventory:edit).
+func (s *Service) DetachInventory(ctx context.Context, project, name string) (InventoryView, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
+	if err != nil {
+		return InventoryView{}, err
+	}
+	inv, err := s.inventoryByName(ctx, p.ID, name)
+	if err != nil {
+		return InventoryView{}, err
+	}
+	if !inv.Origin.FromGit() {
+		return InventoryView{}, conflict("not_from_git", "inventory "+name+" isn't defined in a repository")
+	}
+	inv.Origin = store.Origin{}
+	if inv, err = s.store.UpdateInventory(ctx, inv); err != nil {
+		return InventoryView{}, err
+	}
+	names, err := s.credentialNames(ctx, p.ID)
+	if err != nil {
+		return InventoryView{}, err
+	}
+	return s.inventoryView(ctx, inv, names)
+}
+
+// validateSource checks an Ansible inventory's source and encodes it.
+func (s *Service) validateSource(ctx context.Context, v *validator, p store.Project, kind string, src inventory.Source) (json.RawMessage, error) {
+	if !slices.Contains([]string{store.InventoryStatic, store.InventoryAnsibleFile, store.InventoryAnsiblePlugin}, kind) {
+		v.add("kind", "must be static, ansible-file or ansible-plugin")
+		return nil, nil
+	}
+	if kind == store.InventoryStatic {
+		for _, pr := range src.Validate(kind, "source") {
+			v.add(pr.Path, "%s", pr.Message)
+		}
+		return nil, nil
+	}
+	src.Normalize(kind)
+	for _, pr := range src.Validate(kind, "source") {
+		v.add(pr.Path, "%s", pr.Message)
+	}
+	if src.Repository != "" {
+		if _, err := s.store.GetRepositoryByName(ctx, p.ID, src.Repository); errors.Is(err, store.ErrNotFound) {
+			v.add("source.repository", "no repository named %s in project %s", src.Repository, p.Name)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range src.Credentials {
+		s.checkCredentialType(ctx, v, p, "source.credentials", name, store.CredentialGeneric)
+	}
+	for _, name := range src.VaultCredentials {
+		s.checkCredentialType(ctx, v, p, "source.vault_credentials", name, store.CredentialAnsibleVault)
+	}
+	return json.Marshal(src)
+}
+
+// nodesWritable refuses node changes in inventories defined in a repository
+// and in Ansible inventories, whose nodes come from Ansible (INV-A2).
+func (s *Service) nodesWritable(ctx context.Context, inv store.Inventory) error {
+	if inv.Kind != store.InventoryStatic {
+		return conflict("read_only", "the nodes of inventory "+inv.Name+" come from Ansible; change the inventory source instead")
+	}
+	return s.writable(ctx, "inventory", inv.Name, inv.Origin)
 }
 
 func validateInventorySettings(v *validator, description, policy, username string, port int) {
@@ -252,9 +361,12 @@ func (s *Service) inventoryView(ctx context.Context, inv store.Inventory, credNa
 	if err != nil {
 		return InventoryView{}, err
 	}
-	v := InventoryView{Inventory: inv, NodeCount: n}
+	v := InventoryView{Inventory: inv, NodeCount: n, OriginRepository: s.originName(ctx, inv.Origin)}
 	if inv.DefaultCredentialID != nil {
 		v.DefaultCredential = credNames[*inv.DefaultCredentialID]
+	}
+	if inv.Kind != store.InventoryStatic {
+		v.Source, _ = parseSource(inv)
 	}
 	return v, nil
 }
@@ -358,6 +470,9 @@ func (s *Service) CreateNode(ctx context.Context, project, inventory string, in 
 	if err != nil {
 		return NodeView{}, err
 	}
+	if err := s.nodesWritable(ctx, inv); err != nil {
+		return NodeView{}, err
+	}
 	n := store.NewNode{
 		InventoryID: inv.ID, Name: strings.TrimSpace(in.Name), Hostname: strings.TrimSpace(in.Hostname),
 		Port: in.Port, Username: strings.TrimSpace(in.Username),
@@ -396,6 +511,9 @@ func (s *Service) UpdateNode(ctx context.Context, project, inventory, name strin
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, inventory)
 	if err != nil {
+		return NodeView{}, err
+	}
+	if err := s.nodesWritable(ctx, inv); err != nil {
 		return NodeView{}, err
 	}
 	n, err := s.nodeByName(ctx, inv.ID, name)
@@ -451,6 +569,9 @@ func (s *Service) DeleteNode(ctx context.Context, project, inventory, name strin
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, inventory)
 	if err != nil {
+		return err
+	}
+	if err := s.nodesWritable(ctx, inv); err != nil {
 		return err
 	}
 	n, err := s.nodeByName(ctx, inv.ID, name)

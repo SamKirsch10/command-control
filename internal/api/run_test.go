@@ -104,7 +104,7 @@ func TestRunJobEndToEnd(t *testing.T) {
 	rd, _ := admin.GetExecutionWithResponse(ctx, "web", id)
 	mustOK(rd.StatusCode(), rd.Body, 200)
 	d := rd.JSON200
-	if d.Status != client.Succeeded || len(d.Nodes) != 2 || len(d.Steps) != 4 || d.Steps[0].Outputs["v"] != "7" || d.Options["greeting"] != "hi" {
+	if d.Status != client.ExecutionStatusSucceeded || len(d.Nodes) != 2 || len(d.Steps) != 4 || d.Steps[0].Outputs["v"] != "7" || d.Options["greeting"] != "hi" {
 		t.Fatalf("detail = %+v", d)
 	}
 	ro, _ := admin.GetExecutionOutputWithResponse(ctx, "web", id, &client.GetExecutionOutputParams{After: ptr(int64(0))})
@@ -137,7 +137,7 @@ func TestRunJobEndToEnd(t *testing.T) {
 	canceled := false
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline) && !canceled; time.Sleep(50 * time.Millisecond) {
 		r, _ := admin.GetExecutionWithResponse(ctx, "web", ra.JSON201.Id)
-		canceled = r.JSON200.Status == client.Canceled
+		canceled = r.JSON200.Status == client.ExecutionStatusCanceled
 	}
 	if !canceled {
 		t.Fatal("ad-hoc execution was not canceled")

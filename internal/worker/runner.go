@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -28,21 +30,29 @@ type Runner struct {
 	Executor executor.Executor
 	Ansible  ansibleSettings
 	Logger   *slog.Logger
+
+	repos repoCache
 }
+
+// SetRepoCache sets where repository snapshots are unpacked.
+func (r *Runner) SetRepoCache(dir string) { r.repos.dir = dir }
 
 // execution is the state of one running assignment.
 type execution struct {
-	r    *Runner
-	plan *workerapi.Plan
-	rep  workerapi.Reporter
-	out  *sink
+	r         *Runner
+	plan      *workerapi.Plan
+	rep       workerapi.Reporter
+	snapshots workerapi.Snapshots
+	out       *sink
 	// rctx is for reporting: it outlives cancellation of the run.
 	rctx context.Context
 
-	mu      sync.Mutex
-	nodes   map[string]*nodeState
-	outputs map[string]map[string]map[string]string // step id -> node -> outputs
-	results map[int]map[string]string               // step index -> node -> final status
+	mu sync.Mutex
+	// systemErr fails a system execution (an inventory sync).
+	systemErr string
+	nodes     map[string]*nodeState
+	outputs   map[string]map[string]map[string]string // step id -> node -> outputs
+	results   map[int]map[string]string               // step index -> node -> final status
 }
 
 type nodeState struct {
@@ -78,7 +88,7 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 
 	masks := append([]string(nil), plan.Masks...)
 	x := &execution{
-		r: r, plan: &plan, rep: rep, rctx: rctx,
+		r: r, plan: &plan, rep: rep, rctx: rctx, snapshots: a.Snapshots,
 		nodes: map[string]*nodeState{}, outputs: map[string]map[string]map[string]string{},
 		results: map[int]map[string]string{},
 	}
@@ -95,9 +105,12 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 		r.Logger.Error("reporting start", "execution", plan.ExecutionID, "error", err)
 	}
 
-	if plan.Spec.Strategy.Order == jobs.OrderNodeFirst {
+	switch {
+	case plan.Spec.InventorySync != nil:
+		x.inventorySync(ctx)
+	case plan.Spec.Strategy.Order == jobs.OrderNodeFirst:
 		x.nodeFirst(ctx)
-	} else {
+	default:
 		x.stepFirst(ctx)
 	}
 
@@ -364,10 +377,22 @@ func (x *execution) execStep(ctx context.Context, env stepEnv, st jobs.Step, con
 		return conn.Run(ctx, rc.Line, stdinOf(rc), stdout, stderr)
 	}
 
+	body := st.Script.Inline
+	if st.Script.Path != "" {
+		dir, err := x.repoDir(ctx, st.Script.Repository)
+		if err != nil {
+			return -1, err
+		}
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(st.Script.Path)))
+		if err != nil {
+			return -1, fmt.Errorf("the repository has no script %s", st.Script.Path)
+		}
+		body = string(b)
+	}
 	var path strings.Builder
 	var uploadErr strings.Builder
 	up := uploadScript()
-	if code, err := conn.Run(ctx, up.Line, strings.NewReader(st.Script.Inline), &path, &uploadErr); err != nil || code != 0 {
+	if code, err := conn.Run(ctx, up.Line, strings.NewReader(body), &path, &uploadErr); err != nil || code != 0 {
 		if err == nil {
 			err = fmt.Errorf("uploading the script failed (exit %d): %s", code, strings.TrimSpace(uploadErr.String()))
 		}
@@ -465,6 +490,8 @@ func (x *execution) finish(ctx context.Context) (string, string) {
 		return store.ExecTimedOut, fmt.Sprintf("job timed out after %s", time.Duration(x.plan.Spec.Timeout))
 	case failedNodes > 0:
 		return store.ExecFailed, fmt.Sprintf("%d of %d nodes failed", failedNodes, len(x.plan.Nodes))
+	case x.systemErr != "":
+		return store.ExecFailed, x.systemErr
 	}
 	return store.ExecSucceeded, ""
 }

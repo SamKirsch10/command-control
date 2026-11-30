@@ -16,6 +16,77 @@
   <input id="description" name="description" value="{{.Data.Form.Description}}">
   {{template "field-error" (fieldError .Data.Errors "description")}}
 
+  {{$f := .Data.Form}}
+  <label for="kind">Nodes</label>
+  <select id="kind" name="kind" data-kind-select {{if .Data.Editing}}disabled{{end}}>
+    <option value="static" {{if eq $f.Kind "static"}}selected{{end}}>Listed here</option>
+    <option value="ansible-file" {{if eq $f.Kind "ansible-file"}}selected{{end}}>From an Ansible inventory file in a repository</option>
+    <option value="ansible-plugin" {{if eq $f.Kind "ansible-plugin"}}selected{{end}}>From an Ansible inventory plugin (cloud, CMDB)</option>
+  </select>
+  {{if .Data.Editing}}<input type="hidden" name="kind" value="{{$f.Kind}}">{{end}}
+  {{template "field-error" (fieldError .Data.Errors "kind")}}
+
+  <fieldset class="section-box" data-kind="ansible-file ansible-plugin">
+    <legend>Ansible source</legend>
+    <p class="muted small">A worker runs <code>ansible-inventory --list</code> and the hosts become nodes: groups become tags, host and group variables become attributes.</p>
+    <div data-kind="ansible-plugin">
+      <label for="plugin">Plugin</label>
+      <input id="plugin" name="plugin" value="{{$f.Plugin}}" class="mono" placeholder="amazon.aws.aws_ec2" spellcheck="false">
+      {{template "field-error" (fieldError .Data.Errors "source.plugin")}}
+      <label for="config">Plugin settings <span class="muted">(YAML; or use a file in a repository below)</span></label>
+      <textarea id="config" name="config" rows="5" class="mono" spellcheck="false" placeholder="regions: [us-east-1]&#10;filters: {&quot;tag:env&quot;: prod}">{{$f.Config}}</textarea>
+      {{template "field-error" (fieldError .Data.Errors "source.config")}}
+    </div>
+    <div class="grid-2">
+      <div>
+        <label for="repository">Repository</label>
+        <select id="repository" name="repository">
+          <option value="">{{if .Data.Repositories}}None{{else}}No repositories yet{{end}}</option>
+          {{range .Data.Repositories}}<option value="{{.}}" {{if eq . $f.Repository}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "field-error" (fieldError .Data.Errors "source.repository")}}
+      </div>
+      <div>
+        <label for="path">Path in the repository</label>
+        <input id="path" name="path" value="{{$f.Path}}" class="mono" placeholder="inventory/hosts.ini" spellcheck="false">
+        {{template "field-error" (fieldError .Data.Errors "source.path")}}
+      </div>
+    </div>
+    <div class="grid-2">
+      <div data-kind="ansible-plugin">
+        <label for="credentials">Credentials as environment <span class="muted">(generic, comma-separated)</span></label>
+        <input id="credentials" name="credentials" value="{{$f.Credentials}}" class="mono">
+        {{template "field-error" (fieldError .Data.Errors "source.credentials")}}
+      </div>
+      <div>
+        <label for="vault_credentials">Vault credentials <span class="muted">(comma-separated)</span></label>
+        <input id="vault_credentials" name="vault_credentials" value="{{$f.VaultCredentials}}" class="mono">
+        {{template "field-error" (fieldError .Data.Errors "source.vault_credentials")}}
+      </div>
+    </div>
+    <div class="grid-3">
+      <div>
+        <label for="runtime">Runtime</label>
+        <select id="runtime" name="runtime">
+          {{range $v := list "auto" "host" "container"}}<option value="{{$v}}" {{if eq $v $f.Runtime}}selected{{end}}>{{$v}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="image">Image <span class="muted">(container runtime)</span></label>
+        <input id="image" name="image" value="{{$f.Image}}" class="mono" placeholder="the worker's default" spellcheck="false">
+        {{template "field-error" (fieldError .Data.Errors "source.image")}}
+      </div>
+      <div data-kind="ansible-plugin">
+        <label for="refresh_interval">Refresh every</label>
+        <input id="refresh_interval" name="refresh_interval" value="{{$f.RefreshInterval}}" placeholder="15m">
+        {{template "field-error" (fieldError .Data.Errors "source.refresh_interval")}}
+      </div>
+    </div>
+    <label for="worker_selector">Worker selector <span class="muted">(name=value per line)</span></label>
+    <textarea id="worker_selector" name="worker_selector" rows="2" class="mono" spellcheck="false" placeholder="zone=dmz">{{$f.WorkerSelector}}</textarea>
+    {{template "field-error" (fieldError .Data.Errors "source.worker_selector")}}
+  </fieldset>
+
   <div class="grid-2">
     <div>
       <label for="default_username">Default SSH user</label>

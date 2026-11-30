@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,8 +186,22 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	if err != nil {
 		return nil, err
 	}
-	if err := set.checkPlaybook(a.Playbook); err != nil {
-		return nil, err
+	// The project directory and the playbook in it: a repository at the
+	// pinned commit, or the playbook's directory on the worker (D-081).
+	var pbDir, pbFile string
+	if strings.HasPrefix(a.Playbook, "/") {
+		if err := set.checkPlaybook(a.Playbook); err != nil {
+			return nil, err
+		}
+		pbDir, pbFile = filepath.Split(a.Playbook)
+	} else {
+		if pbDir, err = x.repoDir(ctx, a.Repository); err != nil {
+			return nil, err
+		}
+		pbFile = a.Playbook
+		if fi, err := os.Stat(filepath.Join(pbDir, pbFile)); err != nil || fi.IsDir() {
+			return nil, fmt.Errorf("the repository has no playbook %s", pbFile)
+		}
 	}
 	image := a.Image
 	if kind == jobs.RuntimeContainer {
@@ -305,7 +320,6 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	}
 
 	var cmd *exec.Cmd
-	pbDir, pbFile := filepath.Split(a.Playbook)
 	if kind == jobs.RuntimeHost {
 		cp, err := controlDir()
 		if err != nil {
@@ -313,7 +327,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		}
 		defer closeControlMasters(cp)
 		vars["ANSIBLE_SSH_CONTROL_PATH_DIR"] = cp
-		cmd = exec.Command(bin, append(args, a.Playbook)...)
+		cmd = exec.Command(bin, append(args, filepath.Join(pbDir, pbFile))...)
 		cmd.Dir = pbDir
 		cmd.Env = os.Environ()
 		for k, v := range vars {
@@ -323,7 +337,11 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		// Control sockets live in the container, not the bind mount (sockets
 		// can't be created on some, such as Docker Desktop's), and die with it.
 		vars["ANSIBLE_SSH_CONTROL_PATH_DIR"] = "/tmp/command-control-cp"
-		cmd, err = x.containerCommand(ws, cli, bin, image, a, st, si, attempt, pbDir, pbFile, args, vars)
+		cmd, err = x.containerCommand(ws, containerRun{
+			cli: cli, bin: bin, image: image, pull: a.Pull, name: containerName(x.plan.ExecutionID, si, attempt),
+			projectDir: pbDir, program: "ansible-playbook", args: append(args, "/runner/project/"+filepath.ToSlash(pbFile)),
+			vars: vars, registryCredential: a.RegistryCredential,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -536,56 +554,67 @@ func containerName(execID string, si, attempt int) string {
 	return strings.ToLower(fmt.Sprintf("command-control-%s-%d-%d", execID, si, attempt))
 }
 
-// containerCommand builds `<cli> run ... <image> ansible-playbook ...` (D-023).
-func (x *execution) containerCommand(ws workspace, cli, bin, image string, a *jobs.Ansible, st jobs.Step, si, attempt int,
-	pbDir, pbFile string, args []string, vars map[string]string) (*exec.Cmd, error) {
+// containerRun describes one ansible-* command in an execution environment.
+type containerRun struct {
+	cli, bin, image, pull, name string
+	// projectDir is mounted read-only at /runner/project ("" for none).
+	projectDir string
+	program    string
+	args       []string
+	vars       map[string]string
+	// envFile is a workspace file of secret NAME=value lines, passed with
+	// --env-file so the values never appear in a process list.
+	envFile            string
+	registryCredential string
+}
+
+// containerCommand builds `<cli> run ... <image> <program> ...` (D-023).
+func (x *execution) containerCommand(ws workspace, c containerRun) (*exec.Cmd, error) {
 	// On SELinux hosts, bind mounts need a private label (:Z).
 	rw, ro := "", ":ro"
 	if _, err := os.Stat("/sys/fs/selinux"); err == nil {
 		rw, ro = ":Z", ":ro,Z"
 	}
-	run := []string{"run", "--rm", "--name", containerName(x.plan.ExecutionID, si, attempt), "--pull", a.Pull}
+	run := []string{"run", "--rm", "--name", c.name, "--pull", c.pull}
 	if n := x.r.Ansible.ContainerNetwork; n != "" {
 		run = append(run, "--network", n)
 	}
-	if cli != "podman" {
+	if c.cli != "podman" {
 		// Run as the worker's UID so the 0600 workspace files are readable,
 		// with group 0 so the image can add a passwd entry for it.
 		// (Rootless Podman already maps the user to root in the container.)
 		run = append(run, "--user", fmt.Sprintf("%d:0", os.Getuid()))
 	}
-	run = append(run,
-		"-v", ws.dir+":/runner"+rw,
-		"-v", filepath.Clean(pbDir)+":/runner/project"+ro,
-		"-w", "/runner/project",
-		"-e", "HOME=/runner/home",
-	)
-	names := make([]string, 0, len(vars))
-	for k := range vars {
-		names = append(names, k)
+	run = append(run, "-v", ws.dir+":/runner"+rw)
+	workdir := "/runner"
+	if c.projectDir != "" {
+		run = append(run, "-v", filepath.Clean(c.projectDir)+":/runner/project"+ro)
+		workdir = "/runner/project"
 	}
-	slices.Sort(names)
-	for _, k := range names {
-		run = append(run, "-e", k+"="+vars[k])
+	run = append(run, "-w", workdir, "-e", "HOME=/runner/home")
+	if c.envFile != "" {
+		run = append(run, "--env-file", ws.host(c.envFile))
 	}
-	run = append(run, image, "ansible-playbook")
-	run = append(run, args...)
-	run = append(run, "/runner/project/"+pbFile)
+	for _, k := range slices.Sorted(maps.Keys(c.vars)) {
+		run = append(run, "-e", k+"="+c.vars[k])
+	}
+	run = append(run, c.image, c.program)
+	run = append(run, c.args...)
 
-	cmd := exec.Command(bin, run...)
+	cmd := exec.Command(c.bin, run...)
 	cmd.Env = os.Environ()
 	// Registry credentials apply to this run only, never a global login.
-	if a.RegistryCredential != "" {
-		c := x.plan.Credentials[a.RegistryCredential]
-		if c == nil {
-			return nil, fmt.Errorf("registry credential %s is not available", a.RegistryCredential)
+	if c.registryCredential != "" {
+		cred := x.plan.Credentials[c.registryCredential]
+		if cred == nil {
+			return nil, fmt.Errorf("registry credential %s is not available", c.registryCredential)
 		}
-		auth := base64.StdEncoding.EncodeToString([]byte(c.Fields["username"] + ":" + c.Secrets["password"]))
-		cfg, _ := json.Marshal(map[string]any{"auths": map[string]any{c.Fields["host"]: map[string]string{"auth": auth}}})
+		auth := base64.StdEncoding.EncodeToString([]byte(cred.Fields["username"] + ":" + cred.Secrets["password"]))
+		cfg, _ := json.Marshal(map[string]any{"auths": map[string]any{cred.Fields["host"]: map[string]string{"auth": auth}}})
 		if err := ws.write("registry/config.json", cfg); err != nil {
 			return nil, err
 		}
-		if cli == "podman" {
+		if c.cli == "podman" {
 			cmd.Env = append(cmd.Env, "REGISTRY_AUTH_FILE="+ws.host("registry/config.json"))
 		} else {
 			cmd.Env = append(cmd.Env, "DOCKER_CONFIG="+ws.host("registry"))

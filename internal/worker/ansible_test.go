@@ -438,3 +438,25 @@ func TestAnsibleExecutionEnvironment(t *testing.T) {
 		t.Errorf("container still exists after cancel: %s", out)
 	}
 }
+
+// TestInventorySyncInContainer parses an inventory with ansible-inventory in
+// the execution environment image (COMMAND_CONTROL_TEST_EE_IMAGE).
+func TestInventorySyncInContainer(t *testing.T) {
+	image := os.Getenv("COMMAND_CONTROL_TEST_EE_IMAGE")
+	if image == "" {
+		t.Skip("set COMMAND_CONTROL_TEST_EE_IMAGE to test execution environments")
+	}
+	snaps := &fakeSnapshots{files: map[string]string{"inventory/hosts.ini": "[db]\ndb-01 ansible_host=10.9.9.9\n"}}
+	r := &Runner{Logger: slog.New(slog.DiscardHandler), Ansible: ansibleSettings{Ansible: config.Ansible{ContainerRuntime: "auto"}, WorkDir: t.TempDir()}}
+	r.SetRepoCache(t.TempDir())
+	rec := newRecorder()
+	p := workerapi.Plan{ExecutionID: "01INVCONTAINER", Kind: store.KindSystem,
+		Spec: jobs.Spec{InventorySync: &jobs.InventorySync{InventoryID: "i", Kind: store.InventoryAnsibleFile, Repository: "infra",
+			Path: "inventory/hosts.ini", Runtime: jobs.RuntimeContainer, Image: image, Pull: jobs.PullNever, EnvCredentials: []string{"c"}}},
+		Repositories: map[string]workerapi.Repository{"infra": {ID: "r", Commit: "abc"}},
+		Credentials:  map[string]*workerapi.Credential{"c": {Name: "c", Type: store.CredentialGeneric, Secrets: map[string]string{"SOME_TOKEN": "s3cret"}}}}
+	r.Run(context.Background(), workerapi.Assignment{Plan: p, Snapshots: snaps}, rec)
+	if rec.status != store.ExecSucceeded || !strings.Contains(string(rec.inventory), "10.9.9.9") {
+		t.Fatalf("%s (%s)\n%s\n%s", rec.status, rec.msg, rec.output(""), rec.inventory)
+	}
+}

@@ -87,3 +87,5 @@ ansible:
   container_network: ""       # e.g. host; empty uses the runtime's default
   playbook_roots: []          # directories playbooks must be in (D-081); empty allows any path
 ```
+
+The server keeps Git mirrors and commit snapshots under `<data_dir>/git/`. Workers keep run workspaces in `<data_dir>/runs/`, unpacked repository commits in `<data_dir>/repos/`, and undelivered reports in `<data_dir>/buffer/`.

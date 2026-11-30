@@ -264,6 +264,10 @@ func (r *journalReporter) HostKeyLearned(_ context.Context, host string, port in
 	return r.j.append(&pb.ReportRequest{Event: &pb.ReportRequest_HostKey{HostKey: &pb.HostKey{Host: host, Port: int32(port), PublicKey: key}}})
 }
 
+func (r *journalReporter) InventoryResult(_ context.Context, data []byte) error {
+	return r.j.append(&pb.ReportRequest{Event: &pb.ReportRequest_InventoryResult{InventoryResult: &pb.InventoryResult{Json: data}}})
+}
+
 func (r *journalReporter) Finished(_ context.Context, st, errMsg string) error {
 	err := r.j.append(&pb.ReportRequest{Event: &pb.ReportRequest_Finished{Finished: &pb.Finished{Status: st, Error: errMsg}}})
 	if r.onDone != nil {
