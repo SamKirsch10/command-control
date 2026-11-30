@@ -30,7 +30,10 @@
       <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else if eq .Exec.Kind "system"}}Inventory sync: <a class="mono" href="/projects/{{.Project}}/inventories/{{.Exec.Spec.Targets.Inventory}}">{{.Exec.Spec.Targets.Inventory}}</a>{{else}}<a class="mono" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
         <span class="status status-{{.Exec.Status}}" id="exec-status">{{statusLabel .Exec.Status}}</span></h1>
       <p class="muted small">
-        {{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}} ·
+        {{if .Exec.TriggerID}}{{if eq .Exec.Trigger "schedule"}}schedule <a class="mono" href="/projects/{{.Project}}/schedules/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
+        {{else if eq .Exec.Trigger "webhook"}}webhook <a class="mono" href="/projects/{{.Project}}/webhooks/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
+        {{else}}chain <a class="mono" href="/projects/{{.Project}}/chain-rules/{{.Exec.TriggeredByName}}/edit">{{.Exec.TriggeredByName}}</a>{{with .Chain.Parent}} after <a href="/projects/{{$.Project}}/executions/{{.ID}}"><span class="mono">{{.JobName}}</span> · {{short .ID}}</a>{{end}}{{end}}
+        {{else}}{{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}}{{end}} ·
         queued {{ts .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
         {{if eq .Exec.Kind "job"}} · version {{.Exec.JobVersion}}{{end}}
         {{with .Exec.RetryOf}} · retry of <a class="mono" href="/projects/{{$.Project}}/executions/{{.}}">{{short .}}</a>{{end}}
@@ -75,6 +78,25 @@
     </tbody>
   </table>
   </div>
+  {{end}}
+
+  {{if .Exec.Outputs}}
+  <details class="section" open>
+    <summary>Job outputs</summary>
+    <table class="table">
+      <tbody>{{range $k, $v := .Exec.Outputs}}<tr><td class="mono">{{$k}}</td><td class="mono">{{$v}}</td></tr>{{end}}</tbody>
+    </table>
+  </details>
+  {{end}}
+
+  {{if .Chain.Children}}
+  <section class="section">
+    <h2 class="h3">Chained runs</h2>
+    <ul class="plain">{{range .Chain.Children}}
+      <li><a href="/projects/{{$.Project}}/executions/{{.ID}}"><span class="mono">{{.JobName}}</span> · {{short .ID}}</a>
+        <span class="status status-{{.Status}} small">{{statusLabel .Status}}</span> <span class="muted small">by chain {{.TriggeredByName}}</span></li>
+    {{end}}</ul>
+  </section>
   {{end}}
 
   {{if .Outputs}}

@@ -180,11 +180,28 @@ func TestCanaryAndRewrapAll(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	repo, err := st.CreateRepository(ctx, store.NewRepository{ProjectID: p.ID, Name: "r", URL: "https://example.com/r.git", Ref: "main", ResourceDir: ".command-control"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoSecret, _ := ring.Seal([]byte("push"), RepositoryWebhookAAD(repo.ID))
+	repo.WebhookSecret = repoSecret
+	if _, err := st.UpdateRepository(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	job, _ := st.CreateJob(ctx, store.NewJob{ProjectID: p.ID, Name: "j", Spec: []byte(`{}`)})
+	hookID := store.NewID()
+	hookSecret, _ := ring.Seal([]byte("hook"), WebhookAAD(hookID))
+	if _, err := st.CreateWebhook(ctx, store.NewWebhook{ID: hookID, ProjectID: p.ID, JobID: job.ID, Name: "h", Token: "t", AuthType: store.WebhookHMAC,
+		Secret: hookSecret, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+
 	next := mustKey(t)
 	rotated := NewKeyring(next, old)
 	n, err := RewrapAll(ctx, st, rotated)
-	if err != nil || n != 3 {
-		t.Fatalf("RewrapAll = %d, %v (want canary, session key, credential)", n, err)
+	if err != nil || n != 5 {
+		t.Fatalf("RewrapAll = %d, %v (want canary, session key, credential, repository and job webhook secrets)", n, err)
 	}
 	if n, _ := RewrapAll(ctx, st, rotated); n != 0 {
 		t.Fatalf("second RewrapAll changed %d values", n)
@@ -194,6 +211,16 @@ func TestCanaryAndRewrapAll(t *testing.T) {
 	onlyNew := NewKeyring(next)
 	if err := VerifyCanary(ctx, st, onlyNew); err != nil {
 		t.Fatalf("canary after rewrap: %v", err)
+	}
+	if r, _ := st.GetRepository(ctx, repo.ID); r.WebhookSecret == repoSecret {
+		t.Fatal("repository webhook secret wasn't rewrapped")
+	} else if pt, err := onlyNew.Open(r.WebhookSecret, RepositoryWebhookAAD(repo.ID)); err != nil || string(pt) != "push" {
+		t.Fatalf("repository webhook secret after rewrap: %q %v", pt, err)
+	}
+	if w, _ := st.GetWebhook(ctx, hookID); w.Secret == hookSecret {
+		t.Fatal("webhook secret wasn't rewrapped")
+	} else if pt, err := onlyNew.Open(w.Secret, WebhookAAD(hookID)); err != nil || string(pt) != "hook" {
+		t.Fatalf("webhook secret after rewrap: %q %v", pt, err)
 	}
 	c, _ := st.GetCredential(ctx, id)
 	if pt, err := onlyNew.Open(c.SecretData, CredentialAAD(id)); err != nil || string(pt) != `{"password":"x"}` {

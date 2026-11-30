@@ -389,6 +389,18 @@ func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 	if err != nil {
 		e.logger.Error("finishing execution", "execution", id, "error", err)
 	}
+	var ex store.Execution
+	loaded := false
+	if ok && e.hooks != nil {
+		ex, err = e.store.GetExecution(ctx, id)
+		loaded = err == nil
+	}
+	if loaded && ex.Kind == store.KindJob {
+		// Job outputs and chained jobs, noted before the output closes.
+		for _, note := range e.hooks.JobFinished(ctx, ex, status) {
+			e.systemMessage(ctx, id, note)
+		}
+	}
 	if ok && status != store.ExecLost {
 		if err := e.logs.Finalize(ctx, id); err != nil {
 			e.logger.Error("finalizing output", "execution", id, "error", err)
@@ -400,10 +412,8 @@ func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 		e.metrics.finished.WithLabelValues(status).Inc()
 		e.publish(id, logstore.Event{Status: status})
 		e.Notify() // queued executions may be waiting on this one
-		if e.hooks != nil {
-			if ex, err := e.store.GetExecution(ctx, id); err == nil && ex.Kind == store.KindSystem {
-				e.hooks.SystemFinished(ctx, ex, status, msg)
-			}
+		if loaded && ex.Kind == store.KindSystem {
+			e.hooks.SystemFinished(ctx, ex, status, msg)
 		}
 	}
 	return ok

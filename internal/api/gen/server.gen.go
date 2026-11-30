@@ -17,6 +17,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ChainRuleSpecOn.
+const (
+	ChainRuleSpecOnAny       ChainRuleSpecOn = "any"
+	ChainRuleSpecOnFailed    ChainRuleSpecOn = "failed"
+	ChainRuleSpecOnSucceeded ChainRuleSpecOn = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the ChainRuleSpecOn enum.
+func (e ChainRuleSpecOn) Valid() bool {
+	switch e {
+	case ChainRuleSpecOnAny:
+		return true
+	case ChainRuleSpecOnFailed:
+		return true
+	case ChainRuleSpecOnSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExecutionKind.
 const (
 	ExecutionKindAdhoc  ExecutionKind = "adhoc"
@@ -277,19 +298,19 @@ func (e JobOptionType) Valid() bool {
 
 // Defines values for JobSpecConcurrency.
 const (
-	Allow JobSpecConcurrency = "allow"
-	Queue JobSpecConcurrency = "queue"
-	Skip  JobSpecConcurrency = "skip"
+	JobSpecConcurrencyAllow JobSpecConcurrency = "allow"
+	JobSpecConcurrencyQueue JobSpecConcurrency = "queue"
+	JobSpecConcurrencySkip  JobSpecConcurrency = "skip"
 )
 
 // Valid indicates whether the value is a known member of the JobSpecConcurrency enum.
 func (e JobSpecConcurrency) Valid() bool {
 	switch e {
-	case Allow:
+	case JobSpecConcurrencyAllow:
 		return true
-	case Queue:
+	case JobSpecConcurrencyQueue:
 		return true
-	case Skip:
+	case JobSpecConcurrencySkip:
 		return true
 	default:
 		return false
@@ -416,6 +437,93 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleEventStatus.
+const (
+	ScheduleEventStatusFailed  ScheduleEventStatus = "failed"
+	ScheduleEventStatusMissed  ScheduleEventStatus = "missed"
+	ScheduleEventStatusSkipped ScheduleEventStatus = "skipped"
+	ScheduleEventStatusStarted ScheduleEventStatus = "started"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleEventStatus enum.
+func (e ScheduleEventStatus) Valid() bool {
+	switch e {
+	case ScheduleEventStatusFailed:
+		return true
+	case ScheduleEventStatusMissed:
+		return true
+	case ScheduleEventStatusSkipped:
+		return true
+	case ScheduleEventStatusStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleSpecMisfire.
+const (
+	ScheduleSpecMisfireRunOnce ScheduleSpecMisfire = "run-once"
+	ScheduleSpecMisfireSkip    ScheduleSpecMisfire = "skip"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleSpecMisfire enum.
+func (e ScheduleSpecMisfire) Valid() bool {
+	switch e {
+	case ScheduleSpecMisfireRunOnce:
+		return true
+	case ScheduleSpecMisfireSkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookAuthType.
+const (
+	HmacSha256 WebhookAuthType = "hmac-sha256"
+	Token      WebhookAuthType = "token"
+)
+
+// Valid indicates whether the value is a known member of the WebhookAuthType enum.
+func (e WebhookAuthType) Valid() bool {
+	switch e {
+	case HmacSha256:
+		return true
+	case Token:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryStatus.
+const (
+	WebhookDeliveryStatusAccepted WebhookDeliveryStatus = "accepted"
+	WebhookDeliveryStatusFailed   WebhookDeliveryStatus = "failed"
+	WebhookDeliveryStatusFiltered WebhookDeliveryStatus = "filtered"
+	WebhookDeliveryStatusRejected WebhookDeliveryStatus = "rejected"
+	WebhookDeliveryStatusSkipped  WebhookDeliveryStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryStatus enum.
+func (e WebhookDeliveryStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryStatusAccepted:
+		return true
+	case WebhookDeliveryStatusFailed:
+		return true
+	case WebhookDeliveryStatusFiltered:
+		return true
+	case WebhookDeliveryStatusRejected:
+		return true
+	case WebhookDeliveryStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkerCapabilities.
 const (
 	AnsibleContainer WorkerCapabilities = "ansible-container"
@@ -465,6 +573,39 @@ type AdhocRequest struct {
 	Timeout *Duration `json:"timeout,omitempty"`
 }
 
+// ChainRule defines model for ChainRule.
+type ChainRule struct {
+	CreatedAt time.Time `json:"created_at"`
+	Id        string    `json:"id"`
+	Name      string    `json:"name"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin    *Origin       `json:"origin,omitempty"`
+	Spec      ChainRuleSpec `json:"spec"`
+	UpdatedAt time.Time     `json:"updated_at"`
+}
+
+// ChainRuleList defines model for ChainRuleList.
+type ChainRuleList struct {
+	Items []ChainRule `json:"items"`
+}
+
+// ChainRuleSpec defines model for ChainRuleSpec.
+type ChainRuleSpec struct {
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// From The job whose finish triggers the rule.
+	From    string           `json:"from"`
+	On      *ChainRuleSpecOn `json:"on,omitempty"`
+	Options *StringMap       `json:"options,omitempty"`
+
+	// To The job it runs.
+	To string `json:"to"`
+}
+
+// ChainRuleSpecOn defines model for ChainRuleSpec.On.
+type ChainRuleSpecOn string
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
@@ -478,6 +619,13 @@ type CreateAPITokenRequest struct {
 
 	// Name Example: ci
 	Name string `json:"name"`
+}
+
+// CreateChainRuleRequest defines model for CreateChainRuleRequest.
+type CreateChainRuleRequest struct {
+	// Name Example: build-then-deploy
+	Name string        `json:"name"`
+	Spec ChainRuleSpec `json:"spec"`
 }
 
 // CreateCredentialRequest defines model for CreateCredentialRequest.
@@ -574,6 +722,15 @@ type CreateRepositoryRequest struct {
 	Url          string    `json:"url"`
 }
 
+// CreateScheduleRequest defines model for CreateScheduleRequest.
+type CreateScheduleRequest struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name Example: nightly
+	Name string       `json:"name"`
+	Spec ScheduleSpec `json:"spec"`
+}
+
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
@@ -582,6 +739,15 @@ type CreateUserRequest struct {
 
 	// Username Example: alice
 	Username string `json:"username"`
+}
+
+// CreateWebhookRequest defines model for CreateWebhookRequest.
+type CreateWebhookRequest struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name Example: deploy-on-push
+	Name string      `json:"name"`
+	Spec WebhookSpec `json:"spec"`
 }
 
 // CreatedAPIToken defines model for CreatedAPIToken.
@@ -605,6 +771,13 @@ type CreatedRepository struct {
 
 	// WebhookSecret Shown once.
 	WebhookSecret string `json:"webhook_secret"`
+}
+
+// CreatedWebhook defines model for CreatedWebhook.
+type CreatedWebhook struct {
+	// Secret A newly generated secret
+	Secret  *string `json:"secret,omitempty"`
+	Webhook Webhook `json:"webhook"`
 }
 
 // Credential defines model for Credential.
@@ -677,25 +850,35 @@ type Error struct {
 
 // Execution defines model for Execution.
 type Execution struct {
-	CancelRequested bool       `json:"cancel_requested"`
-	Error           string     `json:"error"`
-	FinishedAt      *time.Time `json:"finished_at,omitempty"`
-	Id              string     `json:"id"`
+	CancelRequested bool `json:"cancel_requested"`
+
+	// ChainDepth How many chain links precede it.
+	ChainDepth *int       `json:"chain_depth,omitempty"`
+	Error      string     `json:"error"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Id         string     `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
 	Job        *string       `json:"job,omitempty"`
 	JobVersion int           `json:"job_version"`
 	Kind       ExecutionKind `json:"kind"`
 	Options    StringMap     `json:"options"`
-	QueuedAt   time.Time     `json:"queued_at"`
+	Outputs    *StringMap    `json:"outputs,omitempty"`
+
+	// ParentExecution The execution whose chain rule started this one.
+	ParentExecution *string   `json:"parent_execution,omitempty"`
+	QueuedAt        time.Time `json:"queued_at"`
 
 	// RetryOf The execution this one retries.
-	RetryOf     *string         `json:"retry_of,omitempty"`
-	StartedAt   *time.Time      `json:"started_at,omitempty"`
-	Status      ExecutionStatus `json:"status"`
-	Trigger     string          `json:"trigger"`
-	TriggeredBy string          `json:"triggered_by"`
-	Worker      string          `json:"worker"`
+	RetryOf   *string         `json:"retry_of,omitempty"`
+	StartedAt *time.Time      `json:"started_at,omitempty"`
+	Status    ExecutionStatus `json:"status"`
+	Trigger   string          `json:"trigger"`
+
+	// TriggerName The schedule
+	TriggerName *string `json:"trigger_name,omitempty"`
+	TriggeredBy string  `json:"triggered_by"`
+	Worker      string  `json:"worker"`
 }
 
 // ExecutionKind defines model for Execution.Kind.
@@ -703,10 +886,16 @@ type ExecutionKind string
 
 // ExecutionDetail defines model for ExecutionDetail.
 type ExecutionDetail struct {
-	CancelRequested bool       `json:"cancel_requested"`
-	Error           string     `json:"error"`
-	FinishedAt      *time.Time `json:"finished_at,omitempty"`
-	Id              string     `json:"id"`
+	CancelRequested bool `json:"cancel_requested"`
+
+	// ChainDepth How many chain links precede it.
+	ChainDepth *int `json:"chain_depth,omitempty"`
+
+	// Chained Executions its chain rules started.
+	Chained    *[]Execution `json:"chained,omitempty"`
+	Error      string       `json:"error"`
+	FinishedAt *time.Time   `json:"finished_at,omitempty"`
+	Id         string       `json:"id"`
 
 	// Job Job name (absent for ad-hoc commands).
 	Job        *string             `json:"job,omitempty"`
@@ -714,20 +903,27 @@ type ExecutionDetail struct {
 	Kind       ExecutionDetailKind `json:"kind"`
 	Nodes      []ExecutionNode     `json:"nodes"`
 	Options    StringMap           `json:"options"`
+	Outputs    *StringMap          `json:"outputs,omitempty"`
+
+	// ParentExecution The execution whose chain rule started this one.
+	ParentExecution *string `json:"parent_execution,omitempty"`
 
 	// QueueReason Why a queued execution waits
 	QueueReason *string   `json:"queue_reason,omitempty"`
 	QueuedAt    time.Time `json:"queued_at"`
 
 	// RetryOf The execution this one retries.
-	RetryOf     *string         `json:"retry_of,omitempty"`
-	Spec        JobSpec         `json:"spec"`
-	StartedAt   *time.Time      `json:"started_at,omitempty"`
-	Status      ExecutionStatus `json:"status"`
-	Steps       []StepResult    `json:"steps"`
-	Trigger     string          `json:"trigger"`
-	TriggeredBy string          `json:"triggered_by"`
-	Worker      string          `json:"worker"`
+	RetryOf   *string         `json:"retry_of,omitempty"`
+	Spec      JobSpec         `json:"spec"`
+	StartedAt *time.Time      `json:"started_at,omitempty"`
+	Status    ExecutionStatus `json:"status"`
+	Steps     []StepResult    `json:"steps"`
+	Trigger   string          `json:"trigger"`
+
+	// TriggerName The schedule
+	TriggerName *string `json:"trigger_name,omitempty"`
+	TriggeredBy string  `json:"triggered_by"`
+	Worker      string  `json:"worker"`
 
 	// WorkerDisconnected The execution's worker is disconnected; it keeps running and reports when it reconnects.
 	WorkerDisconnected *bool `json:"worker_disconnected,omitempty"`
@@ -951,6 +1147,7 @@ type JobSpec struct {
 	Idempotent    *bool        `json:"idempotent,omitempty"`
 	MaxConcurrent *int         `json:"max_concurrent,omitempty"`
 	Options       *[]JobOption `json:"options,omitempty"`
+	Outputs       *StringMap   `json:"outputs,omitempty"`
 	RetryLost     *struct {
 		Attempts int `json:"attempts"`
 	} `json:"retry_lost,omitempty"`
@@ -1207,6 +1404,71 @@ type RunJobRequest struct {
 	Options *StringMap `json:"options,omitempty"`
 }
 
+// Schedule defines model for Schedule.
+type Schedule struct {
+	CreatedAt   time.Time  `json:"created_at"`
+	Description string     `json:"description"`
+	Id          string     `json:"id"`
+	LastFireAt  *time.Time `json:"last_fire_at,omitempty"`
+	Name        string     `json:"name"`
+
+	// NextFireAt Absent when disabled.
+	NextFireAt *time.Time `json:"next_fire_at,omitempty"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin *Origin      `json:"origin,omitempty"`
+	Spec   ScheduleSpec `json:"spec"`
+
+	// Upcoming The next fire times.
+	Upcoming  *[]time.Time `json:"upcoming,omitempty"`
+	UpdatedAt time.Time    `json:"updated_at"`
+}
+
+// ScheduleEvent defines model for ScheduleEvent.
+type ScheduleEvent struct {
+	ExecutionId string              `json:"execution_id"`
+	FireAt      time.Time           `json:"fire_at"`
+	Id          string              `json:"id"`
+	Message     string              `json:"message"`
+	Status      ScheduleEventStatus `json:"status"`
+}
+
+// ScheduleEventStatus defines model for ScheduleEvent.Status.
+type ScheduleEventStatus string
+
+// ScheduleEventList defines model for ScheduleEventList.
+type ScheduleEventList struct {
+	Items []ScheduleEvent `json:"items"`
+}
+
+// ScheduleList defines model for ScheduleList.
+type ScheduleList struct {
+	Items []Schedule `json:"items"`
+}
+
+// ScheduleSpec defines model for ScheduleSpec.
+type ScheduleSpec struct {
+	// Cron Five fields (minute hour day-of-month month day-of-week) or @yearly, @monthly, @weekly, @daily, @hourly.
+	//
+	// Example: 0 2 * * *
+	Cron    string               `json:"cron"`
+	Enabled *bool                `json:"enabled,omitempty"`
+	Job     string               `json:"job"`
+	Misfire *ScheduleSpecMisfire `json:"misfire,omitempty"`
+
+	// MisfireGrace A duration such as "30s", "5m" or "1h30m".
+	//
+	// Example: 5m
+	MisfireGrace *Duration  `json:"misfire_grace,omitempty"`
+	Options      *StringMap `json:"options,omitempty"`
+
+	// Timezone An IANA time zone.
+	Timezone *string `json:"timezone,omitempty"`
+}
+
+// ScheduleSpecMisfire defines model for ScheduleSpec.Misfire.
+type ScheduleSpecMisfire string
+
 // SetPasswordRequest defines model for SetPasswordRequest.
 type SetPasswordRequest struct {
 	Password string `json:"password"`
@@ -1235,6 +1497,11 @@ type StepResult struct {
 
 // StringMap defines model for StringMap.
 type StringMap map[string]string
+
+// UpdateChainRuleRequest defines model for UpdateChainRuleRequest.
+type UpdateChainRuleRequest struct {
+	Spec ChainRuleSpec `json:"spec"`
+}
 
 // UpdateCredentialRequest defines model for UpdateCredentialRequest.
 type UpdateCredentialRequest struct {
@@ -1299,11 +1566,23 @@ type UpdateRepositoryRequest struct {
 	Url          *string   `json:"url,omitempty"`
 }
 
+// UpdateScheduleRequest defines model for UpdateScheduleRequest.
+type UpdateScheduleRequest struct {
+	Description *string      `json:"description,omitempty"`
+	Spec        ScheduleSpec `json:"spec"`
+}
+
 // UpdateUserRequest defines model for UpdateUserRequest.
 type UpdateUserRequest struct {
 	Disabled    *bool   `json:"disabled,omitempty"`
 	DisplayName *string `json:"display_name,omitempty"`
 	IsAdmin     *bool   `json:"is_admin,omitempty"`
+}
+
+// UpdateWebhookRequest defines model for UpdateWebhookRequest.
+type UpdateWebhookRequest struct {
+	Description *string     `json:"description,omitempty"`
+	Spec        WebhookSpec `json:"spec"`
 }
 
 // User defines model for User.
@@ -1326,9 +1605,86 @@ type UserList struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+
+	// Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
+	Origin    *Origin     `json:"origin,omitempty"`
+	Spec      WebhookSpec `json:"spec"`
+	UpdatedAt time.Time   `json:"updated_at"`
+
+	// Url The path to POST to: 202 with the execution ID, 204 when filtered out.
+	Url string `json:"url"`
+}
+
+// WebhookAuth defines model for WebhookAuth.
+type WebhookAuth struct {
+	// Credential A generic credential holding the secret; without one a secret is generated.
+	Credential *string `json:"credential,omitempty"`
+
+	// Header Default X-Hub-Signature-256 (hmac-sha256) or Authorization (token).
+	Header *string `json:"header,omitempty"`
+
+	// Key The credential's secret to use
+	Key  *string         `json:"key,omitempty"`
+	Type WebhookAuthType `json:"type"`
+}
+
+// WebhookAuthType defines model for WebhookAuth.Type.
+type WebhookAuthType string
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	ExecutionId string                `json:"execution_id"`
+	HttpStatus  int                   `json:"http_status"`
+	Id          string                `json:"id"`
+	Message     string                `json:"message"`
+	ReceivedAt  time.Time             `json:"received_at"`
+	Status      WebhookDeliveryStatus `json:"status"`
+}
+
+// WebhookDeliveryStatus defines model for WebhookDelivery.Status.
+type WebhookDeliveryStatus string
+
+// WebhookDeliveryList defines model for WebhookDeliveryList.
+type WebhookDeliveryList struct {
+	Items []WebhookDelivery `json:"items"`
+}
+
+// WebhookFilter Set exactly one of equals, not_equals, matches and exists.
+type WebhookFilter struct {
+	Equals *string `json:"equals,omitempty"`
+	Exists *bool   `json:"exists,omitempty"`
+
+	// Matches An RE2 regular expression.
+	Matches   *string `json:"matches,omitempty"`
+	NotEquals *string `json:"not_equals,omitempty"`
+
+	// Value A template over the request, such as ${header.X-GitHub-Event} or ${payload.ref}.
+	Value string `json:"value"`
+}
+
+// WebhookList defines model for WebhookList.
+type WebhookList struct {
+	Items []Webhook `json:"items"`
+}
+
 // WebhookSecret defines model for WebhookSecret.
 type WebhookSecret struct {
 	WebhookSecret string `json:"webhook_secret"`
+}
+
+// WebhookSpec defines model for WebhookSpec.
+type WebhookSpec struct {
+	Auth    WebhookAuth      `json:"auth"`
+	Enabled *bool            `json:"enabled,omitempty"`
+	Filters *[]WebhookFilter `json:"filters,omitempty"`
+	Job     string           `json:"job"`
+	Options *StringMap       `json:"options,omitempty"`
 }
 
 // Worker defines model for Worker.
@@ -1428,6 +1784,18 @@ type ListRepositorySyncsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListScheduleEventsParams defines parameters for ListScheduleEvents.
+type ListScheduleEventsParams struct {
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParams struct {
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Limit Maximum items to return (default 100, max 500).
@@ -1451,6 +1819,12 @@ type UpdateProjectJSONRequestBody = UpdateProjectRequest
 
 // RunAdhocJSONRequestBody defines body for RunAdhoc for application/json ContentType.
 type RunAdhocJSONRequestBody = AdhocRequest
+
+// CreateChainRuleJSONRequestBody defines body for CreateChainRule for application/json ContentType.
+type CreateChainRuleJSONRequestBody = CreateChainRuleRequest
+
+// UpdateChainRuleJSONRequestBody defines body for UpdateChainRule for application/json ContentType.
+type UpdateChainRuleJSONRequestBody = UpdateChainRuleRequest
 
 // CreateCredentialJSONRequestBody defines body for CreateCredential for application/json ContentType.
 type CreateCredentialJSONRequestBody = CreateCredentialRequest
@@ -1490,6 +1864,18 @@ type UpdateRepositoryJSONRequestBody = UpdateRepositoryRequest
 
 // SetRoleBindingJSONRequestBody defines body for SetRoleBinding for application/json ContentType.
 type SetRoleBindingJSONRequestBody = SetRoleBindingRequest
+
+// CreateScheduleJSONRequestBody defines body for CreateSchedule for application/json ContentType.
+type CreateScheduleJSONRequestBody = CreateScheduleRequest
+
+// UpdateScheduleJSONRequestBody defines body for UpdateSchedule for application/json ContentType.
+type UpdateScheduleJSONRequestBody = UpdateScheduleRequest
+
+// CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
+type CreateWebhookJSONRequestBody = CreateWebhookRequest
+
+// UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
+type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -1544,6 +1930,24 @@ type ServerInterface interface {
 	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
 	// (POST /projects/{project}/adhoc)
 	RunAdhoc(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// ListChainRules List chain rules
+	// (GET /projects/{project}/chain-rules)
+	ListChainRules(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// CreateChainRule Create a chain rule (job:edit)
+	// (POST /projects/{project}/chain-rules)
+	CreateChainRule(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// DeleteChainRule Delete a chain rule (job:edit)
+	// (DELETE /projects/{project}/chain-rules/{rule})
+	DeleteChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string)
+	// GetChainRule Get a chain rule
+	// (GET /projects/{project}/chain-rules/{rule})
+	GetChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string)
+	// UpdateChainRule Replace a chain rule's spec (job:edit)
+	// (PUT /projects/{project}/chain-rules/{rule})
+	UpdateChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string)
+	// DetachChainRule Make a chain rule from a repository local (GIT-11)
+	// (POST /projects/{project}/chain-rules/{rule}/detach)
+	DetachChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string)
 	// ListCredentials List a project's credentials (metadata only)
 	// (GET /projects/{project}/credentials)
 	ListCredentials(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -1673,6 +2077,51 @@ type ServerInterface interface {
 	// SetRoleBinding Give a user a role in the project, replacing any existing role (project-admin)
 	// (PUT /projects/{project}/role-bindings/{username})
 	SetRoleBinding(w http.ResponseWriter, r *http.Request, project ProjectName, username string)
+	// ListSchedules List schedules
+	// (GET /projects/{project}/schedules)
+	ListSchedules(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// CreateSchedule Create a schedule (job:edit)
+	// (POST /projects/{project}/schedules)
+	CreateSchedule(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// DeleteSchedule Delete a schedule (job:edit)
+	// (DELETE /projects/{project}/schedules/{schedule})
+	DeleteSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string)
+	// GetSchedule Get a schedule
+	// (GET /projects/{project}/schedules/{schedule})
+	GetSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string)
+	// UpdateSchedule Replace a schedule's description and spec (job:edit)
+	// (PUT /projects/{project}/schedules/{schedule})
+	UpdateSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string)
+	// DetachSchedule Make a schedule from a repository local (GIT-11)
+	// (POST /projects/{project}/schedules/{schedule}/detach)
+	DetachSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string)
+	// ListScheduleEvents List a schedule's recent fire times (started, skipped, missed or failed)
+	// (GET /projects/{project}/schedules/{schedule}/events)
+	ListScheduleEvents(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string, params ListScheduleEventsParams)
+	// ListWebhooks List webhooks
+	// (GET /projects/{project}/webhooks)
+	ListWebhooks(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// CreateWebhook Create a webhook (job:edit)
+	// (POST /projects/{project}/webhooks)
+	CreateWebhook(w http.ResponseWriter, r *http.Request, project ProjectName)
+	// DeleteWebhook Delete a webhook (job:edit)
+	// (DELETE /projects/{project}/webhooks/{webhook})
+	DeleteWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// GetWebhook Get a webhook
+	// (GET /projects/{project}/webhooks/{webhook})
+	GetWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// UpdateWebhook Replace a webhook's description and spec (job:edit)
+	// (PUT /projects/{project}/webhooks/{webhook})
+	UpdateWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// ListWebhookDeliveries List a webhook's recent requests
+	// (GET /projects/{project}/webhooks/{webhook}/deliveries)
+	ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string, params ListWebhookDeliveriesParams)
+	// DetachWebhook Make a webhook from a repository local (GIT-11)
+	// (POST /projects/{project}/webhooks/{webhook}/detach)
+	DetachWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// RotateHookSecret Replace a webhook's generated secret (job:edit)
+	// (POST /projects/{project}/webhooks/{webhook}/secret)
+	RotateHookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
 	// ListUsers List users
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1988,6 +2437,198 @@ func (siw *ServerInterfaceWrapper) RunAdhoc(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunAdhoc(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChainRules operation middleware
+func (siw *ServerInterfaceWrapper) ListChainRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChainRules(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateChainRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateChainRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateChainRule(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteChainRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteChainRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteChainRule(w, r, project, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetChainRule operation middleware
+func (siw *ServerInterfaceWrapper) GetChainRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChainRule(w, r, project, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateChainRule operation middleware
+func (siw *ServerInterfaceWrapper) UpdateChainRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateChainRule(w, r, project, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DetachChainRule operation middleware
+func (siw *ServerInterfaceWrapper) DetachChainRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachChainRule(w, r, project, rule)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3546,6 +4187,527 @@ func (siw *ServerInterfaceWrapper) SetRoleBinding(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListSchedules operation middleware
+func (siw *ServerInterfaceWrapper) ListSchedules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSchedules(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSchedule operation middleware
+func (siw *ServerInterfaceWrapper) CreateSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSchedule(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSchedule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule" -------------
+	var schedule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule", r.PathValue("schedule"), &schedule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSchedule(w, r, project, schedule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSchedule operation middleware
+func (siw *ServerInterfaceWrapper) GetSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule" -------------
+	var schedule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule", r.PathValue("schedule"), &schedule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSchedule(w, r, project, schedule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSchedule operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule" -------------
+	var schedule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule", r.PathValue("schedule"), &schedule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSchedule(w, r, project, schedule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DetachSchedule operation middleware
+func (siw *ServerInterfaceWrapper) DetachSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule" -------------
+	var schedule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule", r.PathValue("schedule"), &schedule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachSchedule(w, r, project, schedule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScheduleEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduleEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule" -------------
+	var schedule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule", r.PathValue("schedule"), &schedule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListScheduleEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduleEvents(w, r, project, schedule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhooks(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebhook(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWebhook(w, r, project, webhook)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWebhook operation middleware
+func (siw *ServerInterfaceWrapper) GetWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWebhook(w, r, project, webhook)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWebhook(w, r, project, webhook)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWebhookDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWebhookDeliveriesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhookDeliveries(w, r, project, webhook, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DetachWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DetachWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachWebhook(w, r, project, webhook)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateHookSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateHookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateHookSecret(w, r, project, webhook)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -4035,6 +5197,27 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/detach", wrapper.DetachJob)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/detach", wrapper.DetachInventory)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/inventories/{inventory}/refresh", wrapper.RefreshInventory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/schedules", wrapper.ListSchedules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/schedules", wrapper.CreateSchedule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/schedules/{schedule}", wrapper.DeleteSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/schedules/{schedule}", wrapper.GetSchedule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project}/schedules/{schedule}", wrapper.UpdateSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/schedules/{schedule}/events", wrapper.ListScheduleEvents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/schedules/{schedule}/detach", wrapper.DetachSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/webhooks", wrapper.ListWebhooks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/webhooks", wrapper.CreateWebhook)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}", wrapper.DeleteWebhook)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}", wrapper.GetWebhook)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}", wrapper.UpdateWebhook)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}/deliveries", wrapper.ListWebhookDeliveries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}/secret", wrapper.RotateHookSecret)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/webhooks/{webhook}/detach", wrapper.DetachWebhook)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/chain-rules", wrapper.ListChainRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/chain-rules", wrapper.CreateChainRule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.DeleteChainRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.GetChainRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.UpdateChainRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}/detach", wrapper.DetachChainRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/run", wrapper.RunJob)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/adhoc", wrapper.RunAdhoc)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/executions", wrapper.ListExecutions)
@@ -4535,6 +5718,240 @@ type RunAdhocdefaultJSONResponse struct {
 }
 
 func (response RunAdhocdefaultJSONResponse) VisitRunAdhocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChainRulesRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListChainRulesResponseObject interface {
+	VisitListChainRulesResponse(w http.ResponseWriter) error
+}
+
+type ListChainRules200JSONResponse ChainRuleList
+
+func (response ListChainRules200JSONResponse) VisitListChainRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChainRulesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListChainRulesdefaultJSONResponse) VisitListChainRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateChainRuleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *CreateChainRuleJSONRequestBody
+}
+
+type CreateChainRuleResponseObject interface {
+	VisitCreateChainRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateChainRule201JSONResponse ChainRule
+
+func (response CreateChainRule201JSONResponse) VisitCreateChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateChainRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateChainRuledefaultJSONResponse) VisitCreateChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteChainRuleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Rule    string      `json:"rule"`
+}
+
+type DeleteChainRuleResponseObject interface {
+	VisitDeleteChainRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteChainRule204Response struct {
+}
+
+func (response DeleteChainRule204Response) VisitDeleteChainRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteChainRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteChainRuledefaultJSONResponse) VisitDeleteChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChainRuleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Rule    string      `json:"rule"`
+}
+
+type GetChainRuleResponseObject interface {
+	VisitGetChainRuleResponse(w http.ResponseWriter) error
+}
+
+type GetChainRule200JSONResponse ChainRule
+
+func (response GetChainRule200JSONResponse) VisitGetChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChainRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetChainRuledefaultJSONResponse) VisitGetChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChainRuleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Rule    string      `json:"rule"`
+	Body    *UpdateChainRuleJSONRequestBody
+}
+
+type UpdateChainRuleResponseObject interface {
+	VisitUpdateChainRuleResponse(w http.ResponseWriter) error
+}
+
+type UpdateChainRule200JSONResponse ChainRule
+
+func (response UpdateChainRule200JSONResponse) VisitUpdateChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChainRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateChainRuledefaultJSONResponse) VisitUpdateChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachChainRuleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Rule    string      `json:"rule"`
+}
+
+type DetachChainRuleResponseObject interface {
+	VisitDetachChainRuleResponse(w http.ResponseWriter) error
+}
+
+type DetachChainRule200JSONResponse ChainRule
+
+func (response DetachChainRule200JSONResponse) VisitDetachChainRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachChainRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DetachChainRuledefaultJSONResponse) VisitDetachChainRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6256,6 +7673,596 @@ func (response SetRoleBindingdefaultJSONResponse) VisitSetRoleBindingResponse(w 
 	return err
 }
 
+type ListSchedulesRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListSchedulesResponseObject interface {
+	VisitListSchedulesResponse(w http.ResponseWriter) error
+}
+
+type ListSchedules200JSONResponse ScheduleList
+
+func (response ListSchedules200JSONResponse) VisitListSchedulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSchedulesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListSchedulesdefaultJSONResponse) VisitListSchedulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScheduleRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *CreateScheduleJSONRequestBody
+}
+
+type CreateScheduleResponseObject interface {
+	VisitCreateScheduleResponse(w http.ResponseWriter) error
+}
+
+type CreateSchedule201JSONResponse Schedule
+
+func (response CreateSchedule201JSONResponse) VisitCreateScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScheduledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateScheduledefaultJSONResponse) VisitCreateScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteScheduleRequestObject struct {
+	Project  ProjectName `json:"project"`
+	Schedule string      `json:"schedule"`
+}
+
+type DeleteScheduleResponseObject interface {
+	VisitDeleteScheduleResponse(w http.ResponseWriter) error
+}
+
+type DeleteSchedule204Response struct {
+}
+
+func (response DeleteSchedule204Response) VisitDeleteScheduleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteScheduledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteScheduledefaultJSONResponse) VisitDeleteScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScheduleRequestObject struct {
+	Project  ProjectName `json:"project"`
+	Schedule string      `json:"schedule"`
+}
+
+type GetScheduleResponseObject interface {
+	VisitGetScheduleResponse(w http.ResponseWriter) error
+}
+
+type GetSchedule200JSONResponse Schedule
+
+func (response GetSchedule200JSONResponse) VisitGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScheduledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetScheduledefaultJSONResponse) VisitGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateScheduleRequestObject struct {
+	Project  ProjectName `json:"project"`
+	Schedule string      `json:"schedule"`
+	Body     *UpdateScheduleJSONRequestBody
+}
+
+type UpdateScheduleResponseObject interface {
+	VisitUpdateScheduleResponse(w http.ResponseWriter) error
+}
+
+type UpdateSchedule200JSONResponse Schedule
+
+func (response UpdateSchedule200JSONResponse) VisitUpdateScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateScheduledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateScheduledefaultJSONResponse) VisitUpdateScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachScheduleRequestObject struct {
+	Project  ProjectName `json:"project"`
+	Schedule string      `json:"schedule"`
+}
+
+type DetachScheduleResponseObject interface {
+	VisitDetachScheduleResponse(w http.ResponseWriter) error
+}
+
+type DetachSchedule200JSONResponse Schedule
+
+func (response DetachSchedule200JSONResponse) VisitDetachScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachScheduledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DetachScheduledefaultJSONResponse) VisitDetachScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScheduleEventsRequestObject struct {
+	Project  ProjectName `json:"project"`
+	Schedule string      `json:"schedule"`
+	Params   ListScheduleEventsParams
+}
+
+type ListScheduleEventsResponseObject interface {
+	VisitListScheduleEventsResponse(w http.ResponseWriter) error
+}
+
+type ListScheduleEvents200JSONResponse ScheduleEventList
+
+func (response ListScheduleEvents200JSONResponse) VisitListScheduleEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScheduleEventsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListScheduleEventsdefaultJSONResponse) VisitListScheduleEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhooksRequestObject struct {
+	Project ProjectName `json:"project"`
+}
+
+type ListWebhooksResponseObject interface {
+	VisitListWebhooksResponse(w http.ResponseWriter) error
+}
+
+type ListWebhooks200JSONResponse WebhookList
+
+func (response ListWebhooks200JSONResponse) VisitListWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhooksdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListWebhooksdefaultJSONResponse) VisitListWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhookRequestObject struct {
+	Project ProjectName `json:"project"`
+	Body    *CreateWebhookJSONRequestBody
+}
+
+type CreateWebhookResponseObject interface {
+	VisitCreateWebhookResponse(w http.ResponseWriter) error
+}
+
+type CreateWebhook201JSONResponse CreatedWebhook
+
+func (response CreateWebhook201JSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateWebhookdefaultJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhookRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+}
+
+type DeleteWebhookResponseObject interface {
+	VisitDeleteWebhookResponse(w http.ResponseWriter) error
+}
+
+type DeleteWebhook204Response struct {
+}
+
+func (response DeleteWebhook204Response) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteWebhookdefaultJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+}
+
+type GetWebhookResponseObject interface {
+	VisitGetWebhookResponse(w http.ResponseWriter) error
+}
+
+type GetWebhook200JSONResponse Webhook
+
+func (response GetWebhook200JSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetWebhookdefaultJSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWebhookRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+	Body    *UpdateWebhookJSONRequestBody
+}
+
+type UpdateWebhookResponseObject interface {
+	VisitUpdateWebhookResponse(w http.ResponseWriter) error
+}
+
+type UpdateWebhook200JSONResponse CreatedWebhook
+
+func (response UpdateWebhook200JSONResponse) VisitUpdateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateWebhookdefaultJSONResponse) VisitUpdateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhookDeliveriesRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+	Params  ListWebhookDeliveriesParams
+}
+
+type ListWebhookDeliveriesResponseObject interface {
+	VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type ListWebhookDeliveries200JSONResponse WebhookDeliveryList
+
+func (response ListWebhookDeliveries200JSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhookDeliveriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListWebhookDeliveriesdefaultJSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachWebhookRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+}
+
+type DetachWebhookResponseObject interface {
+	VisitDetachWebhookResponse(w http.ResponseWriter) error
+}
+
+type DetachWebhook200JSONResponse Webhook
+
+func (response DetachWebhook200JSONResponse) VisitDetachWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DetachWebhookdefaultJSONResponse) VisitDetachWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateHookSecretRequestObject struct {
+	Project ProjectName `json:"project"`
+	Webhook string      `json:"webhook"`
+}
+
+type RotateHookSecretResponseObject interface {
+	VisitRotateHookSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateHookSecret200JSONResponse WebhookSecret
+
+func (response RotateHookSecret200JSONResponse) VisitRotateHookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateHookSecretdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RotateHookSecretdefaultJSONResponse) VisitRotateHookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -6768,6 +8775,24 @@ type StrictServerInterface interface {
 	// RunAdhoc Run a one-off command on matching nodes (editor, D-021)
 	// (POST /projects/{project}/adhoc)
 	RunAdhoc(ctx context.Context, request RunAdhocRequestObject) (RunAdhocResponseObject, error)
+	// ListChainRules List chain rules
+	// (GET /projects/{project}/chain-rules)
+	ListChainRules(ctx context.Context, request ListChainRulesRequestObject) (ListChainRulesResponseObject, error)
+	// CreateChainRule Create a chain rule (job:edit)
+	// (POST /projects/{project}/chain-rules)
+	CreateChainRule(ctx context.Context, request CreateChainRuleRequestObject) (CreateChainRuleResponseObject, error)
+	// DeleteChainRule Delete a chain rule (job:edit)
+	// (DELETE /projects/{project}/chain-rules/{rule})
+	DeleteChainRule(ctx context.Context, request DeleteChainRuleRequestObject) (DeleteChainRuleResponseObject, error)
+	// GetChainRule Get a chain rule
+	// (GET /projects/{project}/chain-rules/{rule})
+	GetChainRule(ctx context.Context, request GetChainRuleRequestObject) (GetChainRuleResponseObject, error)
+	// UpdateChainRule Replace a chain rule's spec (job:edit)
+	// (PUT /projects/{project}/chain-rules/{rule})
+	UpdateChainRule(ctx context.Context, request UpdateChainRuleRequestObject) (UpdateChainRuleResponseObject, error)
+	// DetachChainRule Make a chain rule from a repository local (GIT-11)
+	// (POST /projects/{project}/chain-rules/{rule}/detach)
+	DetachChainRule(ctx context.Context, request DetachChainRuleRequestObject) (DetachChainRuleResponseObject, error)
 	// ListCredentials List a project's credentials (metadata only)
 	// (GET /projects/{project}/credentials)
 	ListCredentials(ctx context.Context, request ListCredentialsRequestObject) (ListCredentialsResponseObject, error)
@@ -6897,6 +8922,51 @@ type StrictServerInterface interface {
 	// SetRoleBinding Give a user a role in the project, replacing any existing role (project-admin)
 	// (PUT /projects/{project}/role-bindings/{username})
 	SetRoleBinding(ctx context.Context, request SetRoleBindingRequestObject) (SetRoleBindingResponseObject, error)
+	// ListSchedules List schedules
+	// (GET /projects/{project}/schedules)
+	ListSchedules(ctx context.Context, request ListSchedulesRequestObject) (ListSchedulesResponseObject, error)
+	// CreateSchedule Create a schedule (job:edit)
+	// (POST /projects/{project}/schedules)
+	CreateSchedule(ctx context.Context, request CreateScheduleRequestObject) (CreateScheduleResponseObject, error)
+	// DeleteSchedule Delete a schedule (job:edit)
+	// (DELETE /projects/{project}/schedules/{schedule})
+	DeleteSchedule(ctx context.Context, request DeleteScheduleRequestObject) (DeleteScheduleResponseObject, error)
+	// GetSchedule Get a schedule
+	// (GET /projects/{project}/schedules/{schedule})
+	GetSchedule(ctx context.Context, request GetScheduleRequestObject) (GetScheduleResponseObject, error)
+	// UpdateSchedule Replace a schedule's description and spec (job:edit)
+	// (PUT /projects/{project}/schedules/{schedule})
+	UpdateSchedule(ctx context.Context, request UpdateScheduleRequestObject) (UpdateScheduleResponseObject, error)
+	// DetachSchedule Make a schedule from a repository local (GIT-11)
+	// (POST /projects/{project}/schedules/{schedule}/detach)
+	DetachSchedule(ctx context.Context, request DetachScheduleRequestObject) (DetachScheduleResponseObject, error)
+	// ListScheduleEvents List a schedule's recent fire times (started, skipped, missed or failed)
+	// (GET /projects/{project}/schedules/{schedule}/events)
+	ListScheduleEvents(ctx context.Context, request ListScheduleEventsRequestObject) (ListScheduleEventsResponseObject, error)
+	// ListWebhooks List webhooks
+	// (GET /projects/{project}/webhooks)
+	ListWebhooks(ctx context.Context, request ListWebhooksRequestObject) (ListWebhooksResponseObject, error)
+	// CreateWebhook Create a webhook (job:edit)
+	// (POST /projects/{project}/webhooks)
+	CreateWebhook(ctx context.Context, request CreateWebhookRequestObject) (CreateWebhookResponseObject, error)
+	// DeleteWebhook Delete a webhook (job:edit)
+	// (DELETE /projects/{project}/webhooks/{webhook})
+	DeleteWebhook(ctx context.Context, request DeleteWebhookRequestObject) (DeleteWebhookResponseObject, error)
+	// GetWebhook Get a webhook
+	// (GET /projects/{project}/webhooks/{webhook})
+	GetWebhook(ctx context.Context, request GetWebhookRequestObject) (GetWebhookResponseObject, error)
+	// UpdateWebhook Replace a webhook's description and spec (job:edit)
+	// (PUT /projects/{project}/webhooks/{webhook})
+	UpdateWebhook(ctx context.Context, request UpdateWebhookRequestObject) (UpdateWebhookResponseObject, error)
+	// ListWebhookDeliveries List a webhook's recent requests
+	// (GET /projects/{project}/webhooks/{webhook}/deliveries)
+	ListWebhookDeliveries(ctx context.Context, request ListWebhookDeliveriesRequestObject) (ListWebhookDeliveriesResponseObject, error)
+	// DetachWebhook Make a webhook from a repository local (GIT-11)
+	// (POST /projects/{project}/webhooks/{webhook}/detach)
+	DetachWebhook(ctx context.Context, request DetachWebhookRequestObject) (DetachWebhookResponseObject, error)
+	// RotateHookSecret Replace a webhook's generated secret (job:edit)
+	// (POST /projects/{project}/webhooks/{webhook}/secret)
+	RotateHookSecret(ctx context.Context, request RotateHookSecretRequestObject) (RotateHookSecretResponseObject, error)
 	// ListUsers List users
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -7332,6 +9402,180 @@ func (sh *strictHandler) RunAdhoc(w http.ResponseWriter, r *http.Request, projec
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RunAdhocResponseObject); ok {
 		if err := validResponse.VisitRunAdhocResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListChainRules operation middleware
+func (sh *strictHandler) ListChainRules(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListChainRulesRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListChainRules(ctx, request.(ListChainRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListChainRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListChainRulesResponseObject); ok {
+		if err := validResponse.VisitListChainRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateChainRule operation middleware
+func (sh *strictHandler) CreateChainRule(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request CreateChainRuleRequestObject
+
+	request.Project = project
+
+	var body CreateChainRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateChainRule(ctx, request.(CreateChainRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateChainRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateChainRuleResponseObject); ok {
+		if err := validResponse.VisitCreateChainRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteChainRule operation middleware
+func (sh *strictHandler) DeleteChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string) {
+	var request DeleteChainRuleRequestObject
+
+	request.Project = project
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteChainRule(ctx, request.(DeleteChainRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteChainRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteChainRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteChainRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetChainRule operation middleware
+func (sh *strictHandler) GetChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string) {
+	var request GetChainRuleRequestObject
+
+	request.Project = project
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetChainRule(ctx, request.(GetChainRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetChainRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetChainRuleResponseObject); ok {
+		if err := validResponse.VisitGetChainRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateChainRule operation middleware
+func (sh *strictHandler) UpdateChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string) {
+	var request UpdateChainRuleRequestObject
+
+	request.Project = project
+	request.Rule = rule
+
+	var body UpdateChainRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateChainRule(ctx, request.(UpdateChainRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateChainRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateChainRuleResponseObject); ok {
+		if err := validResponse.VisitUpdateChainRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DetachChainRule operation middleware
+func (sh *strictHandler) DetachChainRule(w http.ResponseWriter, r *http.Request, project ProjectName, rule string) {
+	var request DetachChainRuleRequestObject
+
+	request.Project = project
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachChainRule(ctx, request.(DetachChainRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachChainRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachChainRuleResponseObject); ok {
+		if err := validResponse.VisitDetachChainRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8586,6 +10830,437 @@ func (sh *strictHandler) SetRoleBinding(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetRoleBindingResponseObject); ok {
 		if err := validResponse.VisitSetRoleBindingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSchedules operation middleware
+func (sh *strictHandler) ListSchedules(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListSchedulesRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSchedules(ctx, request.(ListSchedulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSchedules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSchedulesResponseObject); ok {
+		if err := validResponse.VisitListSchedulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSchedule operation middleware
+func (sh *strictHandler) CreateSchedule(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request CreateScheduleRequestObject
+
+	request.Project = project
+
+	var body CreateScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSchedule(ctx, request.(CreateScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateScheduleResponseObject); ok {
+		if err := validResponse.VisitCreateScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSchedule operation middleware
+func (sh *strictHandler) DeleteSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string) {
+	var request DeleteScheduleRequestObject
+
+	request.Project = project
+	request.Schedule = schedule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSchedule(ctx, request.(DeleteScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteScheduleResponseObject); ok {
+		if err := validResponse.VisitDeleteScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSchedule operation middleware
+func (sh *strictHandler) GetSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string) {
+	var request GetScheduleRequestObject
+
+	request.Project = project
+	request.Schedule = schedule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSchedule(ctx, request.(GetScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScheduleResponseObject); ok {
+		if err := validResponse.VisitGetScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSchedule operation middleware
+func (sh *strictHandler) UpdateSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string) {
+	var request UpdateScheduleRequestObject
+
+	request.Project = project
+	request.Schedule = schedule
+
+	var body UpdateScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSchedule(ctx, request.(UpdateScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateScheduleResponseObject); ok {
+		if err := validResponse.VisitUpdateScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DetachSchedule operation middleware
+func (sh *strictHandler) DetachSchedule(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string) {
+	var request DetachScheduleRequestObject
+
+	request.Project = project
+	request.Schedule = schedule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachSchedule(ctx, request.(DetachScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachScheduleResponseObject); ok {
+		if err := validResponse.VisitDetachScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListScheduleEvents operation middleware
+func (sh *strictHandler) ListScheduleEvents(w http.ResponseWriter, r *http.Request, project ProjectName, schedule string, params ListScheduleEventsParams) {
+	var request ListScheduleEventsRequestObject
+
+	request.Project = project
+	request.Schedule = schedule
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListScheduleEvents(ctx, request.(ListScheduleEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListScheduleEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListScheduleEventsResponseObject); ok {
+		if err := validResponse.VisitListScheduleEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWebhooks operation middleware
+func (sh *strictHandler) ListWebhooks(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request ListWebhooksRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWebhooks(ctx, request.(ListWebhooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWebhooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWebhooksResponseObject); ok {
+		if err := validResponse.VisitListWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWebhook operation middleware
+func (sh *strictHandler) CreateWebhook(w http.ResponseWriter, r *http.Request, project ProjectName) {
+	var request CreateWebhookRequestObject
+
+	request.Project = project
+
+	var body CreateWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateWebhook(ctx, request.(CreateWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateWebhookResponseObject); ok {
+		if err := validResponse.VisitCreateWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteWebhook operation middleware
+func (sh *strictHandler) DeleteWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string) {
+	var request DeleteWebhookRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteWebhook(ctx, request.(DeleteWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteWebhookResponseObject); ok {
+		if err := validResponse.VisitDeleteWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWebhook operation middleware
+func (sh *strictHandler) GetWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string) {
+	var request GetWebhookRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWebhook(ctx, request.(GetWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWebhookResponseObject); ok {
+		if err := validResponse.VisitGetWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateWebhook operation middleware
+func (sh *strictHandler) UpdateWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string) {
+	var request UpdateWebhookRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+
+	var body UpdateWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateWebhook(ctx, request.(UpdateWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateWebhookResponseObject); ok {
+		if err := validResponse.VisitUpdateWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWebhookDeliveries operation middleware
+func (sh *strictHandler) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string, params ListWebhookDeliveriesParams) {
+	var request ListWebhookDeliveriesRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWebhookDeliveries(ctx, request.(ListWebhookDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWebhookDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWebhookDeliveriesResponseObject); ok {
+		if err := validResponse.VisitListWebhookDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DetachWebhook operation middleware
+func (sh *strictHandler) DetachWebhook(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string) {
+	var request DetachWebhookRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachWebhook(ctx, request.(DetachWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachWebhookResponseObject); ok {
+		if err := validResponse.VisitDetachWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateHookSecret operation middleware
+func (sh *strictHandler) RotateHookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string) {
+	var request RotateHookSecretRequestObject
+
+	request.Project = project
+	request.Webhook = webhook
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RotateHookSecret(ctx, request.(RotateHookSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateHookSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateHookSecretResponseObject); ok {
+		if err := validResponse.VisitRotateHookSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

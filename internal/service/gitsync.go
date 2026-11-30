@@ -258,8 +258,14 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 			if res.Inventory.Kind != store.InventoryStatic {
 				pl.src, _ = json.Marshal(res.Inventory.Source)
 			}
+		default:
+			continue // triggers: planGitTriggers
 		}
 		plan = append(plan, pl)
+	}
+	trig, err := s.planGitTriggers(ctx, p, parsed, ours, owner, addProb)
+	if err != nil {
+		return store.SyncSummary{}, nil, err
 	}
 	if len(probs) > 0 {
 		if len(probs) > maxProblems {
@@ -306,6 +312,9 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 					changedInv = append(changedInv, res.Name)
 				}
 			}
+		}
+		if err := s.applyGitTriggers(ctx, q, p, r, trig, origin, &sum); err != nil {
+			return err
 		}
 		for _, j := range jobsHere {
 			if ours(j.Origin) && seen[resources.KindJob+"/"+j.Name].Name == "" {

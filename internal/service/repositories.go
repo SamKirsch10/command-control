@@ -221,7 +221,7 @@ func (s *Service) newWebhookSecret(repoID string) (secret, sealed string, err er
 }
 
 // RepositoryWebhookAAD binds a sealed webhook secret to its repository.
-func RepositoryWebhookAAD(id string) string { return "repository-webhook:" + id }
+func RepositoryWebhookAAD(id string) string { return secrets.RepositoryWebhookAAD(id) }
 
 // UpdateRepository changes a repository's settings (repository:manage).
 func (s *Service) UpdateRepository(ctx context.Context, project, name string, in RepositoryUpdate) (RepositoryView, error) {

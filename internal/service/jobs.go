@@ -340,11 +340,24 @@ func (s *Service) RunJob(ctx context.Context, project, name string, in RunInput)
 	if err != nil {
 		return store.Execution{}, err
 	}
+	trigger := in.Trigger
+	if trigger == "" {
+		trigger = "manual"
+	}
+	return s.startJob(ctx, p, j, trigger, byUser(pr), in.Options)
+}
+
+// startJob validates options and queues a run of a job, applying its
+// concurrency policy (D-033). Callers have authorized it.
+func (s *Service) startJob(ctx context.Context, p store.Project, j store.Job, trigger string, by runBy, given map[string][]string) (store.Execution, error) {
+	if s.dispatcher == nil {
+		return store.Execution{}, errors.New("execution engine not configured")
+	}
 	jv, err := toJobView(j)
 	if err != nil {
 		return store.Execution{}, err
 	}
-	options, secretValues, err := s.resolveOptions(ctx, p, jv.Spec, in.Options)
+	options, secretValues, err := s.resolveOptions(ctx, p, jv.Spec, given)
 	if err != nil {
 		return store.Execution{}, err
 	}
@@ -354,18 +367,14 @@ func (s *Service) RunJob(ctx context.Context, project, name string, in RunInput)
 			return store.Execution{}, err
 		}
 		if c.Pending > 0 {
-			return store.Execution{}, conflict("job_running", "job "+name+" is already queued or running (concurrency: skip)")
+			return store.Execution{}, conflict("job_running", "job "+j.Name+" is already queued or running (concurrency: skip)")
 		}
-	}
-	trigger := in.Trigger
-	if trigger == "" {
-		trigger = "manual"
 	}
 	pins, err := s.pinRepositories(ctx, p.ID, jv.Spec.Repositories(), j.Origin)
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil, pins)
+	return s.queue(ctx, p, by, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil, pins)
 }
 
 // authorizeRun checks perm and that executions can run at all.
@@ -381,7 +390,21 @@ func (s *Service) authorizeRun(ctx context.Context, project string, perm auth.Pe
 	return p, pr, err
 }
 
-func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal, jobID *string, kind, jobName string, version int,
+// runBy is who or what started an execution: a user, or a trigger.
+type runBy struct {
+	userID    *string
+	name      string
+	triggerID string // schedule, webhook or chain rule
+	parentID  *string
+	depth     int
+}
+
+func byUser(pr *auth.Principal) runBy {
+	id := pr.User.ID
+	return runBy{userID: &id, name: pr.User.Username}
+}
+
+func (s *Service) queue(ctx context.Context, p store.Project, by runBy, jobID *string, kind, jobName string, version int,
 	spec json.RawMessage, trigger string, options, secretValues map[string]string, retryOf *string, pins map[string]store.PinnedRepository) (store.Execution, error) {
 	id := store.NewID()
 	sealed := ""
@@ -394,11 +417,10 @@ func (s *Service) queue(ctx context.Context, p store.Project, pr *auth.Principal
 			return store.Execution{}, err
 		}
 	}
-	userID := pr.User.ID
 	ex, err := s.store.CreateExecution(ctx, store.NewExecution{
 		ID: id, ProjectID: p.ID, JobID: jobID, Kind: kind, JobName: jobName, JobVersion: version, Spec: spec,
-		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: &userID, TriggeredByName: pr.User.Username,
-		RetryOf: retryOf, Repositories: pins,
+		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: by.userID, TriggeredByName: by.name,
+		RetryOf: retryOf, Repositories: pins, TriggerID: by.triggerID, ParentExecutionID: by.parentID, ChainDepth: by.depth,
 	})
 	if err != nil {
 		return store.Execution{}, err
@@ -536,7 +558,7 @@ func (s *Service) RunAdhoc(ctx context.Context, project string, in AdhocInput) (
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil, nil, nil)
+	return s.queue(ctx, p, byUser(pr), nil, store.KindAdhoc, "ad-hoc", 0, raw, "adhoc", nil, nil, nil, nil)
 }
 
 // RetryAdhoc queues a finished ad-hoc command again (adhoc:run), on all of
@@ -588,7 +610,7 @@ func (s *Service) RetryAdhoc(ctx context.Context, project, id string, failedOnly
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queue(ctx, p, pr, nil, store.KindAdhoc, "ad-hoc", 0, raw, "retry", nil, nil, &ex.ID, nil)
+	return s.queue(ctx, p, byUser(pr), nil, store.KindAdhoc, "ad-hoc", 0, raw, "retry", nil, nil, &ex.ID, nil)
 }
 
 // renameFields maps spec paths to the input's own field names.

@@ -46,4 +46,5 @@ DELETE FROM inventories WHERE id = sqlc.arg(id);
 -- name: CountCredentialReferences :one
 SELECT (SELECT count(*) FROM inventories WHERE default_credential_id = sqlc.arg(credential_id))
      + (SELECT count(*) FROM nodes WHERE credential_id = sqlc.arg(credential_id))
-     + (SELECT count(*) FROM repositories WHERE credential_id = sqlc.arg(credential_id)) AS refs;
+     + (SELECT count(*) FROM repositories WHERE credential_id = sqlc.arg(credential_id))
+     + (SELECT count(*) FROM webhooks WHERE secret_credential_id = sqlc.arg(credential_id)) AS refs;

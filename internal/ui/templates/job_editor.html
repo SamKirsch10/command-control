@@ -315,6 +315,13 @@
   </fieldset>
 
   <fieldset class="section-box">
+    <legend>Outputs</legend>
+    <p class="muted small">Values this job hands to jobs chained after it, as <code>${parent.outputs.&lt;name&gt;}</code>. One <code>name=template</code> per line, such as <code>version=${steps.build.outputs.version}</code>.</p>
+    <textarea id="outputs" name="outputs" rows="2" class="mono" spellcheck="false" aria-label="Outputs" placeholder="version=${steps.build.outputs.version}">{{kvLines $d.Spec.Outputs}}</textarea>
+    {{template "field-error" (fieldError $d.Errors "spec.outputs")}}
+  </fieldset>
+
+  <fieldset class="section-box">
     <legend>Strategy</legend>
     <div class="grid-3">
       <div>

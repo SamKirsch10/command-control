@@ -112,7 +112,9 @@ func toExecution(r gen.Execution) (store.Execution, error) {
 		SecretOptions: r.SecretOptions, Trigger: r.Trigger, TriggeredBy: fromNullString(r.TriggeredBy),
 		TriggeredByName: r.TriggeredByName, Status: r.Status, Worker: r.Worker, CancelRequested: r.CancelRequested,
 		Error: r.Error, RetryOf: fromNullString(r.RetryOf), AvoidWorker: r.AvoidWorker, QueuedAt: c.time(r.QueuedAt),
-		Repositories: decodeCol[map[string]store.PinnedRepository](&c, r.Repositories, "repositories"),
+		Repositories:      decodeCol[map[string]store.PinnedRepository](&c, r.Repositories, "repositories"),
+		Outputs:           decodeCol[map[string]string](&c, r.Outputs, "outputs"),
+		ParentExecutionID: fromNullString(r.ParentExecutionID), ChainDepth: int(r.ChainDepth), TriggerID: r.TriggerID,
 		DispatchedAt: c.nullTime(r.DispatchedAt), StartedAt: c.nullTime(r.StartedAt), FinishedAt: c.nullTime(r.FinishedAt),
 	}
 	return e, c.err
@@ -136,7 +138,8 @@ func (q queries) CreateExecution(ctx context.Context, e store.NewExecution) (sto
 		JobVersion: intCol(e.JobVersion), Spec: rawCol(e.Spec), Options: jsonCol(e.Options, "{}"),
 		SecretOptions: e.SecretOptions, Trigger: e.Trigger, TriggeredBy: nullString(e.TriggeredBy),
 		TriggeredByName: e.TriggeredByName, RetryOf: nullString(e.RetryOf), AvoidWorker: e.AvoidWorker, QueuedAt: timeCol(store.Now()),
-		Repositories: jsonCol(e.Repositories, "{}"),
+		Repositories: jsonCol(e.Repositories, "{}"), ParentExecutionID: nullString(e.ParentExecutionID),
+		ChainDepth: intCol(e.ChainDepth), TriggerID: e.TriggerID,
 	})
 	if err != nil {
 		return store.Execution{}, mapErr(err, "create execution")
@@ -236,6 +239,19 @@ func (q queries) ListActiveExecutionsForWorker(ctx context.Context, worker strin
 	rows, err := q.q.ListActiveExecutionsForWorker(ctx, worker)
 	if err != nil {
 		return nil, mapErr(err, "list worker executions")
+	}
+	return toExecutions(rows)
+}
+
+func (q queries) SetExecutionOutputs(ctx context.Context, id string, outputs map[string]string) error {
+	n, err := q.q.SetExecutionOutputs(ctx, gen.SetExecutionOutputsParams{ID: id, Outputs: jsonCol(outputs, "{}")})
+	return rowsOrNotFound(n, err, "execution "+id)
+}
+
+func (q queries) ListChildExecutions(ctx context.Context, parentID string) ([]store.Execution, error) {
+	rows, err := q.q.ListChildExecutions(ctx, nullString(&parentID))
+	if err != nil {
+		return nil, mapErr(err, "list child executions")
 	}
 	return toExecutions(rows)
 }

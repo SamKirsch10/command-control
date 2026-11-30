@@ -111,10 +111,17 @@ type Execution struct {
 	AvoidWorker string
 	// Repositories are pinned commits by repository name.
 	Repositories map[string]PinnedRepository
-	QueuedAt     time.Time
-	DispatchedAt *time.Time
-	StartedAt    *time.Time
-	FinishedAt   *time.Time
+	// Outputs are the declared job outputs, set when it finished (D-026).
+	Outputs map[string]string
+	// ParentExecutionID and ChainDepth link a chained execution to the one
+	// that triggered it; TriggerID is the schedule, webhook or chain rule.
+	ParentExecutionID *string
+	ChainDepth        int
+	TriggerID         string
+	QueuedAt          time.Time
+	DispatchedAt      *time.Time
+	StartedAt         *time.Time
+	FinishedAt        *time.Time
 }
 
 // NewExecution holds the fields for queuing an execution. The caller picks
@@ -135,6 +142,10 @@ type NewExecution struct {
 	RetryOf         *string
 	AvoidWorker     string
 	Repositories    map[string]PinnedRepository
+	// ParentExecutionID, ChainDepth and TriggerID: see Execution.
+	ParentExecutionID *string
+	ChainDepth        int
+	TriggerID         string
 }
 
 // ExecutionFilter selects executions, newest first.
@@ -235,6 +246,10 @@ type ExecutionQueries interface {
 	RequestExecutionCancel(ctx context.Context, id string) (bool, error)
 	ListActiveExecutionsForWorker(ctx context.Context, worker string) ([]Execution, error)
 
+	// SetExecutionOutputs stores an execution's job outputs.
+	SetExecutionOutputs(ctx context.Context, id string, outputs map[string]string) error
+	// ListChildExecutions lists executions a chain started from parentID.
+	ListChildExecutions(ctx context.Context, parentID string) ([]Execution, error)
 	// DeleteExecutionNodes removes resolved targets, before re-dispatching.
 	DeleteExecutionNodes(ctx context.Context, executionID string) error
 	CreateExecutionNode(ctx context.Context, n ExecutionNode) error

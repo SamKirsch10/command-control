@@ -35,12 +35,13 @@ Repositories make "jobs-as-code" possible (D-004), and also supply playbooks, sc
 - GIT-10: Running, scheduling (for schedules defined in the DB) and viewing history are unaffected. Only the definition is locked.
 - GIT-11: To take ownership of a resource, a user can **detach** it, which makes it local. The YAML must then be deleted from the repo, or the next sync fails with a conflict.
 - GIT-12: If two repositories (or a repo and a local resource) define the same name, the sync fails for the newer definition. There are no silent overwrites.
+- GIT-13: Schedules, webhooks and chain rules can target jobs from the same commit or from elsewhere in the project. Webhooks defined in Git read their secret from a generic credential (`auth.credential`); their URL is generated on the first sync and kept afterwards. Chain rules are checked for cycles together with the project's other rules. A schedule whose timing didn't change keeps its next fire time across syncs.
 
 ## Post-sync actions
 
 After a successful sync that changes the commit, the server queues inventory sync system executions for the Ansible inventories that read files from that repository, and for Ansible inventories whose definition the sync created or changed (D-024).
 
-Deleting a repository deletes the jobs and inventories it defines (executions are kept). It is refused while other jobs or inventories use it by name.
+Deleting a repository deletes the jobs, inventories, schedules, webhooks and chain rules it defines (executions are kept). It is refused while other jobs or inventories use it by name.
 
 ## Security notes
 

@@ -465,3 +465,18 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** A bare word in a node filter (`os_linux`) matches nodes with that exact name or that exact tag. `name:` and `tags:` still mean only one of them, with globs.
 - **Why:** nodes often come from Ansible inventories, where groups become tags, and Ansible's `--limit os_linux` means "the host or group os_linux". Requiring `tags:` surprised users who typed a group name.
 - **Consequences:** an existing filter that named a node also matches nodes with a tag of that name, so job targets can grow when names and tags overlap. Filters the server builds from node names use `name:` to stay exact.
+
+## D-090: Schedules claim fire times instead of electing a leader (amends TRG-S2)
+- **Decision:** Every server looks for due schedules every second. A fire time is claimed by moving the schedule's `next_fire_at` from that time to the next with a conditional update (`WHERE next_fire_at = <the fire time>`); only the server whose update succeeds starts the run and records the events. Misfires are worked out by the same claim: the fire times between the stored `next_fire_at` and now are missed, except the last one when it is under a minute old (on time) or when `misfire: run-once` allows one catch-up within `misfire_grace`.
+- **Why:** it gives the property leader election was for (each fire time runs once) with one database update, works the same on SQLite and Postgres, and has no lease to expire or hand over when a server stops.
+- **Alternatives:** a Postgres advisory lock or lease row naming one scheduler.
+- **Consequences:** every server queries due schedules once a second (an indexed query). Fire times are claimed one schedule at a time, so a slow database delays later schedules rather than duplicating them.
+
+## D-091: Webhook URLs, secrets and responses
+- **Decision:** A webhook's URL carries a random token (`/api/v1/hooks/<token>`) that only finds the webhook; requests authenticate separately with an HMAC-SHA256 signature of the body or with the secret itself in a header. The secret is generated and shown once (sealed with the master key), or comes from a generic credential, which Git-defined webhooks must use. Filters that don't pass give `204`; a disabled webhook or a run skipped by `concurrency: skip` gives `409`; options that can't be resolved or are invalid give `422`. The last 50 requests are kept per webhook with the reason.
+- **Why:** the URL token keeps webhooks unguessable without a user, and the separate secret lets Git hosts sign payloads. Credentials keep secrets out of repositories. Recording why a request did nothing is what people need when a hook "doesn't work".
+- **Consequences:** rate limiting is not in place yet; a client that has the URL but not the secret only gets `401`s, which are recorded.
+
+## D-092: Chain rule semantics
+- **Decision:** `on: failed` matches `failed` and `lost`; `on: any` matches succeeded and failed; a canceled execution starts nothing. Job outputs are evaluated before chain rules, when the execution finishes, and both write their notes (absent outputs, started runs, "chain trigger failed: …") at the end of the parent's output. Cycles are refused at definition time over all rules in the project, enabled or not; at run time a chain stops at depth 10 (11 jobs). Chained executions record their parent and depth, and are started by the rule (not by a user).
+- **Why:** a lost run usually needs the same follow-up as a failed one, while a cancel is a person deciding to stop. Counting disabled rules in cycle checks means enabling a rule can never create a loop.

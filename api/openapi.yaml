@@ -37,6 +37,8 @@ tags:
     description: Job definitions (sdd/jobs.md)
   - name: executions
     description: Executions, output, ad-hoc commands and host keys
+  - name: triggers
+    description: Schedules, webhooks and chain rules. Webhook requests go to POST /api/v1/hooks/{token}, authenticated by the webhook's secret.
 
 paths:
   /me:
@@ -892,6 +894,319 @@ paths:
               schema: { $ref: "#/components/schemas/Execution" }
         default: { $ref: "#/components/responses/Error" }
 
+  /projects/{project}/schedules:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listSchedules
+      tags: [triggers]
+      summary: List schedules
+      responses:
+        "200":
+          description: Schedules
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScheduleList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSchedule
+      tags: [triggers]
+      summary: Create a schedule (job:edit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateScheduleRequest" }
+      responses:
+        "201":
+          description: Schedule created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/schedules/{schedule}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: schedule, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSchedule
+      tags: [triggers]
+      summary: Get a schedule
+      responses:
+        "200":
+          description: The schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateSchedule
+      tags: [triggers]
+      summary: Replace a schedule's description and spec (job:edit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateScheduleRequest" }
+      responses:
+        "200":
+          description: The schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSchedule
+      tags: [triggers]
+      summary: Delete a schedule (job:edit)
+      responses:
+        "204": { description: Schedule deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/schedules/{schedule}/events:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: schedule, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listScheduleEvents
+      tags: [triggers]
+      summary: List a schedule's recent fire times (started, skipped, missed or failed)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Events, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScheduleEventList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/schedules/{schedule}/detach:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: schedule, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: detachSchedule
+      tags: [triggers]
+      summary: Make a schedule from a repository local (GIT-11)
+      responses:
+        "200":
+          description: The schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listWebhooks
+      tags: [triggers]
+      summary: List webhooks
+      responses:
+        "200":
+          description: Webhooks
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createWebhook
+      tags: [triggers]
+      summary: Create a webhook (job:edit)
+      description: Without auth.credential the webhook gets a generated secret, returned only here (or when rotated).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateWebhookRequest" }
+      responses:
+        "201":
+          description: Webhook created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedWebhook" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/webhooks/{webhook}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: webhook, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getWebhook
+      tags: [triggers]
+      summary: Get a webhook
+      responses:
+        "200":
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateWebhook
+      tags: [triggers]
+      summary: Replace a webhook's description and spec (job:edit)
+      description: The URL stays. Switching from a credential to a generated secret returns the new secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateWebhookRequest" }
+      responses:
+        "200":
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedWebhook" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteWebhook
+      tags: [triggers]
+      summary: Delete a webhook (job:edit)
+      responses:
+        "204": { description: Webhook deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/webhooks/{webhook}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: webhook, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listWebhookDeliveries
+      tags: [triggers]
+      summary: List a webhook's recent requests
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Deliveries, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/webhooks/{webhook}/secret:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: webhook, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: rotateHookSecret
+      tags: [triggers]
+      summary: Replace a webhook's generated secret (job:edit)
+      responses:
+        "200":
+          description: The new secret
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/webhooks/{webhook}/detach:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: webhook, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: detachWebhook
+      tags: [triggers]
+      summary: Make a webhook from a repository local (GIT-11)
+      responses:
+        "200":
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/chain-rules:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: listChainRules
+      tags: [triggers]
+      summary: List chain rules
+      responses:
+        "200":
+          description: Chain rules
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChainRuleList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createChainRule
+      tags: [triggers]
+      summary: Create a chain rule (job:edit)
+      description: Rules that would make a cycle of jobs are refused (TRG-C3).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateChainRuleRequest" }
+      responses:
+        "201":
+          description: Chain rule created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChainRule" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/chain-rules/{rule}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: rule, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getChainRule
+      tags: [triggers]
+      summary: Get a chain rule
+      responses:
+        "200":
+          description: The chain rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChainRule" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateChainRule
+      tags: [triggers]
+      summary: Replace a chain rule's spec (job:edit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateChainRuleRequest" }
+      responses:
+        "200":
+          description: The chain rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChainRule" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteChainRule
+      tags: [triggers]
+      summary: Delete a chain rule (job:edit)
+      responses:
+        "204": { description: Chain rule deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/chain-rules/{rule}/detach:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+      - { name: rule, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: detachChainRule
+      tags: [triggers]
+      summary: Make a chain rule from a repository local (GIT-11)
+      responses:
+        "200":
+          description: The chain rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChainRule" }
+        default: { $ref: "#/components/responses/Error" }
+
   /projects/{project}/jobs/{job}/run:
     parameters:
       - $ref: "#/components/parameters/ProjectName"
@@ -1645,6 +1960,9 @@ components:
           properties:
             attempts: { type: integer, minimum: 1, maximum: 5 }
         steps: { type: array, items: { $ref: "#/components/schemas/JobStep" } }
+        outputs:
+          $ref: "#/components/schemas/StringMap"
+          description: 'Declared job outputs (D-026), templates over ${steps.*} and ${option.*}, evaluated when the job finishes. Chained jobs read them as ${parent.outputs.<key>}.'
 
     Origin:
       type: object
@@ -1730,6 +2048,12 @@ components:
         error: { type: string }
         cancel_requested: { type: boolean }
         retry_of: { type: string, description: The execution this one retries. }
+        trigger_name: { type: string, description: The schedule, webhook or chain rule that started it. }
+        parent_execution: { type: string, description: The execution whose chain rule started this one. }
+        chain_depth: { type: integer, description: How many chain links precede it. }
+        outputs:
+          $ref: "#/components/schemas/StringMap"
+          description: The declared job outputs, once it finished.
         options:
           $ref: "#/components/schemas/StringMap"
           description: Resolved options; secret values are shown as ****.
@@ -1780,6 +2104,7 @@ components:
             nodes: { type: array, items: { $ref: "#/components/schemas/ExecutionNode" } }
             steps: { type: array, items: { $ref: "#/components/schemas/StepResult" } }
             queue_reason: { type: string, description: Why a queued execution waits, when no connected worker can run it. }
+            chained: { type: array, items: { $ref: "#/components/schemas/Execution" }, description: Executions its chain rules started. }
             worker_disconnected: { type: boolean, description: The execution's worker is disconnected; it keeps running and reports when it reconnects. }
 
     Repository:
@@ -1866,6 +2191,202 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/RepositorySync" } }
+
+    ScheduleSpec:
+      type: object
+      required: [job, cron]
+      properties:
+        job: { type: string }
+        cron: { type: string, description: 'Five fields (minute hour day-of-month month day-of-week) or @yearly, @monthly, @weekly, @daily, @hourly.', example: "0 2 * * *" }
+        timezone: { type: string, default: UTC, description: An IANA time zone. }
+        options: { $ref: "#/components/schemas/StringMap" }
+        enabled: { type: boolean, default: true }
+        misfire: { type: string, enum: [skip, run-once], default: skip }
+        misfire_grace: { $ref: "#/components/schemas/Duration" }
+
+    Schedule:
+      type: object
+      required: [id, name, description, spec, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/ScheduleSpec" }
+        next_fire_at: { type: string, format: date-time, description: Absent when disabled. }
+        last_fire_at: { type: string, format: date-time }
+        upcoming: { type: array, items: { type: string, format: date-time }, description: The next fire times. }
+        origin: { $ref: "#/components/schemas/Origin" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ScheduleList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Schedule" } }
+
+    CreateScheduleRequest:
+      type: object
+      required: [name, spec]
+      properties:
+        name: { type: string, example: nightly }
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/ScheduleSpec" }
+
+    UpdateScheduleRequest:
+      type: object
+      required: [spec]
+      properties:
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/ScheduleSpec" }
+
+    ScheduleEvent:
+      type: object
+      required: [id, fire_at, status, execution_id, message]
+      properties:
+        id: { type: string }
+        fire_at: { type: string, format: date-time }
+        status: { type: string, enum: [started, skipped, missed, failed] }
+        execution_id: { type: string }
+        message: { type: string }
+
+    ScheduleEventList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ScheduleEvent" } }
+
+    WebhookFilter:
+      type: object
+      required: [value]
+      description: Set exactly one of equals, not_equals, matches and exists.
+      properties:
+        value: { type: string, description: 'A template over the request, such as ${header.X-GitHub-Event} or ${payload.ref}.' }
+        equals: { type: string }
+        not_equals: { type: string }
+        matches: { type: string, description: An RE2 regular expression. }
+        exists: { type: boolean }
+
+    WebhookAuth:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [hmac-sha256, token] }
+        header: { type: string, description: 'Default X-Hub-Signature-256 (hmac-sha256) or Authorization (token).' }
+        credential: { type: string, description: A generic credential holding the secret; without one a secret is generated. }
+        key: { type: string, description: The credential's secret to use, if it has several. }
+
+    WebhookSpec:
+      type: object
+      required: [job, auth]
+      properties:
+        job: { type: string }
+        auth: { $ref: "#/components/schemas/WebhookAuth" }
+        filters: { type: array, items: { $ref: "#/components/schemas/WebhookFilter" } }
+        options:
+          $ref: "#/components/schemas/StringMap"
+          description: 'Values may use ${payload.<path>}, ${header.<Name>} and ${query.<name>}.'
+        enabled: { type: boolean, default: true }
+
+    Webhook:
+      type: object
+      required: [id, name, description, spec, url, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/WebhookSpec" }
+        url: { type: string, description: 'The path to POST to: 202 with the execution ID, 204 when filtered out.' }
+        origin: { $ref: "#/components/schemas/Origin" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    WebhookList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+
+    CreateWebhookRequest:
+      type: object
+      required: [name, spec]
+      properties:
+        name: { type: string, example: deploy-on-push }
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/WebhookSpec" }
+
+    UpdateWebhookRequest:
+      type: object
+      required: [spec]
+      properties:
+        description: { type: string }
+        spec: { $ref: "#/components/schemas/WebhookSpec" }
+
+    CreatedWebhook:
+      type: object
+      required: [webhook]
+      properties:
+        webhook: { $ref: "#/components/schemas/Webhook" }
+        secret: { type: string, description: A newly generated secret, shown once. }
+
+    WebhookDelivery:
+      type: object
+      required: [id, received_at, status, http_status, execution_id, message]
+      properties:
+        id: { type: string }
+        received_at: { type: string, format: date-time }
+        status: { type: string, enum: [accepted, filtered, skipped, rejected, failed] }
+        http_status: { type: integer }
+        execution_id: { type: string }
+        message: { type: string }
+
+    WebhookDeliveryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
+
+    ChainRuleSpec:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, description: The job whose finish triggers the rule. }
+        to: { type: string, description: The job it runs. }
+        "on": { type: string, enum: [succeeded, failed, any], default: succeeded }
+        options:
+          $ref: "#/components/schemas/StringMap"
+          description: 'Values may use ${parent.option.<name>}, ${parent.outputs.<key>} and ${parent.execution.(id|job|status|trigger|user)}.'
+        enabled: { type: boolean, default: true }
+
+    ChainRule:
+      type: object
+      required: [id, name, spec, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        spec: { $ref: "#/components/schemas/ChainRuleSpec" }
+        origin: { $ref: "#/components/schemas/Origin" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ChainRuleList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChainRule" } }
+
+    CreateChainRuleRequest:
+      type: object
+      required: [name, spec]
+      properties:
+        name: { type: string, example: build-then-deploy }
+        spec: { $ref: "#/components/schemas/ChainRuleSpec" }
+
+    UpdateChainRuleRequest:
+      type: object
+      required: [spec]
+      properties:
+        spec: { $ref: "#/components/schemas/ChainRuleSpec" }
 
     Worker:
       type: object

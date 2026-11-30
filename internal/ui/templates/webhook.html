@@ -1,0 +1,66 @@
+{{define "title"}}Webhook {{.Data.Webhook.Name}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$w := $d.Webhook}}
+{{template "crumbs" $d.Crumbs}}
+{{$url := printf "/projects/%s/webhooks/%s" $d.Project $w.Name}}
+<div class="page-head">
+  <div>
+    <h1>Webhook <span class="mono">{{$w.Name}}</span> {{if not $w.Enabled}}<span class="status status-canceled">disabled</span>{{end}}</h1>
+    <p class="muted">Runs <a class="mono" href="/projects/{{$d.Project}}/jobs/{{$w.Spec.Job}}">{{$w.Spec.Job}}</a>{{with $w.Description}} · {{.}}{{end}}</p>
+  </div>
+  {{if and $d.CanEdit (not $w.Origin.FromGit)}}
+  <div class="head-actions">
+    {{template "enabled-toggle" (dict "URL" $url "Enabled" $w.Enabled "Off" "Disable" "On" "Enable")}}
+    <a class="button secondary" href="{{$url}}/edit">Edit</a>
+  </div>
+  {{end}}
+</div>
+{{template "origin" (dict "Kind" "webhook" "Repo" $w.OriginRepository "Origin" $w.Origin "Project" $d.Project "DetachURL" (printf "%s/detach" $url) "CanDetach" $d.CanEdit)}}
+
+{{with $d.Secret}}
+<div class="card wide notice" role="status">
+  <p><strong>Webhook secret — copy it now.</strong> It isn't shown again.</p>
+  <pre class="mono wrap">{{.}}</pre>
+  <p class="muted small">{{if eq $w.AuthType "token"}}Send it in the <code>{{$w.AuthHeader}}</code> header{{if eq $w.AuthHeader "Authorization"}} as <code>Bearer &lt;secret&gt;</code>{{end}}.{{else}}Sign each request body with it: <code>{{$w.AuthHeader}}: sha256=&lt;hex HMAC-SHA256&gt;</code>. In GitHub or Gitea, paste it as the webhook's secret, content type JSON.{{end}}</p>
+</div>
+{{end}}
+
+<dl class="kv">
+  <dt>URL</dt><dd><code class="wrap">{{$d.URL}}</code></dd>
+  <dt>Authentication</dt><dd>{{if eq $w.AuthType "token"}}secret in <code>{{$w.AuthHeader}}</code>{{else}}HMAC-SHA256 signature in <code>{{$w.AuthHeader}}</code>{{end}} ·
+    {{with $w.Spec.Auth.Credential}}secret from credential <span class="mono">{{.}}</span>{{with $w.Spec.Auth.Key}} ({{.}}){{end}}{{else}}generated secret
+    {{if and $d.CanEdit (not $w.Origin.FromGit)}}<form method="post" action="{{$url}}/secret" class="inline"><button type="submit" class="link-button">New secret</button></form>{{end}}{{end}}</dd>
+  <dt>Filters</dt><dd>{{range $w.Filters}}<div><code>{{.Value}}</code> {{filterLabel .}}</div>{{else}}<span class="muted">none: every authenticated request runs the job</span>{{end}}</dd>
+  <dt>Options</dt><dd>{{range $k, $v := $w.Options}}<div><span class="mono">{{$k}}</span> = <code>{{$v}}</code></div>{{else}}<span class="muted">job defaults</span>{{end}}</dd>
+</dl>
+<details class="section">
+  <summary>Try it</summary>
+  <pre class="small">{{if eq $w.AuthType "token"}}curl -X POST -H '{{$w.AuthHeader}}: {{if eq $w.AuthHeader "Authorization"}}Bearer {{end}}&lt;secret&gt;' -H 'Content-Type: application/json' \
+  -d '{"ref": "refs/heads/main"}' {{$d.URL}}{{else}}body='{"ref": "refs/heads/main"}'
+sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac '&lt;secret&gt;' | sed 's/^.* //')
+curl -X POST -H "{{$w.AuthHeader}}: sha256=$sig" -H 'Content-Type: application/json' -d "$body" {{$d.URL}}{{end}}</pre>
+  <p class="muted small">Responses: 202 with the execution ID, 204 when a filter didn't pass, 401 for a bad secret, 409 when the job's concurrency setting skips it, 422 when an option is invalid.</p>
+</details>
+
+<section class="section">
+  <h2>Recent requests</h2>
+  {{if $d.Deliveries}}
+  <table class="table">
+    <thead><tr><th>Received</th><th>Result</th><th>Execution</th><th>Detail</th></tr></thead>
+    <tbody>
+    {{range $d.Deliveries}}
+      <tr>
+        <td class="small nowrap">{{ts .ReceivedAt}}</td>
+        <td><span class="status status-{{eventClass .Status}}">{{.Status}}</span> <span class="muted small">{{.HTTPStatus}}</span></td>
+        <td>{{with .ExecutionID}}<a class="mono" href="/projects/{{$d.Project}}/executions/{{.}}">{{short .}}</a>{{end}}</td>
+        <td class="small">{{.Message}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty muted">No requests yet.</p>
+  {{end}}
+  {{if and $d.CanEdit (not $w.Origin.FromGit)}}<p class="small"><a class="danger-text" href="{{$url}}/delete">Delete this webhook</a></p>{{end}}
+</section>
+{{end}}

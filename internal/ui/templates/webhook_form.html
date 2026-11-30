@@ -1,0 +1,80 @@
+{{define "title"}}{{if .Data.Editing}}Edit webhook {{.Data.Name}}{{else}}New webhook{{end}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>{{if $d.Editing}}Edit webhook <span class="mono">{{$d.Name}}</span>{{else}}Webhook for <span class="mono">{{$d.Spec.Job}}</span>{{end}}</h1>
+<p class="muted small">A POST to the webhook's URL runs the job. The request authenticates with a secret, its filters decide whether it runs, and its JSON body, headers and query fill in the job's options.</p>
+{{template "form-errors" $d.Errors}}
+<form method="post" class="form" action="{{if $d.Editing}}/projects/{{$d.Project}}/webhooks/{{$d.Name}}/edit{{else}}/projects/{{$d.Project}}/webhooks/new{{end}}">
+  <input type="hidden" name="job" value="{{$d.Spec.Job}}">
+  <label for="name">Name</label>
+  {{if $d.Editing}}<input id="name" value="{{$d.Name}}" disabled>
+  {{else}}<input id="name" name="name" value="{{$d.Name}}" required autofocus placeholder="deploy-on-push" spellcheck="false">
+  {{template "field-error" (fieldError $d.Errors "name")}}{{end}}
+
+  <fieldset class="section-box">
+    <legend>Authentication</legend>
+    <div class="grid-2">
+      <div>
+        <label for="auth_type">Requests carry</label>
+        <select id="auth_type" name="auth_type">
+          <option value="hmac-sha256" {{if eq $d.Spec.Auth.Type "hmac-sha256"}}selected{{end}}>An HMAC-SHA256 signature of the body (GitHub, Gitea)</option>
+          <option value="token" {{if eq $d.Spec.Auth.Type "token"}}selected{{end}}>The secret itself (GitLab, Bearer token)</option>
+        </select>
+        {{template "field-error" (fieldError $d.Errors "spec.auth.type")}}
+      </div>
+      <div>
+        <label for="auth_header">In header</label>
+        <input id="auth_header" name="auth_header" value="{{$d.Spec.Auth.Header}}" class="mono" placeholder="X-Hub-Signature-256 or Authorization" spellcheck="false">
+        <p class="muted small">GitHub: <code>X-Hub-Signature-256</code>; Gitea: <code>X-Gitea-Signature</code>; GitLab: <code>X-Gitlab-Token</code> (token).</p>
+        {{template "field-error" (fieldError $d.Errors "spec.auth.header")}}
+      </div>
+    </div>
+    <label class="check"><input type="radio" name="secret_source" value="generated" {{if not $d.UseCredential}}checked{{end}}> Generate a secret{{if $d.Editing}} (keeps the current one){{end}}</label>
+    <label class="check"><input type="radio" name="secret_source" value="credential" {{if $d.UseCredential}}checked{{end}}> Use a generic credential's secret</label>
+    <div class="grid-2">
+      <div>
+        <select name="credential" aria-label="Credential">
+          <option value="">-</option>
+          {{range $d.Credentials}}<option value="{{.}}" {{if eq . $d.Spec.Auth.Credential}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "field-error" (fieldError $d.Errors "spec.auth.credential")}}
+      </div>
+      <div>
+        <input name="key" value="{{$d.Spec.Auth.Key}}" class="mono" placeholder="secret name, if it has several" aria-label="Secret name" spellcheck="false">
+        {{template "field-error" (fieldError $d.Errors "spec.auth.key")}}
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Filters</legend>
+    <p class="muted small">All must pass, or the request gets 204 and nothing runs. Values are templates such as <code>${header.X-GitHub-Event}</code>, <code>${payload.ref}</code> or <code>${query.env}</code>. Leave a row's value empty to remove it.</p>
+    {{range $i, $f := $d.Filters}}
+    <div class="cond-row">
+      <input name="filter_value" value="{{$f.Value}}" class="mono" placeholder="${payload.ref}" aria-label="Value" spellcheck="false">
+      <select name="filter_op" aria-label="Condition">{{range $d.Ops}}<option value="{{.}}" {{if eq . $f.Op}}selected{{end}}>{{opLabel .}}</option>{{end}}</select>
+      <input name="filter_arg" value="{{$f.Arg}}" class="mono" placeholder="refs/heads/main" aria-label="Compared with" spellcheck="false">
+    </div>
+    {{template "field-error" (fieldError $d.Errors (printf "spec.filters[%d]" $i))}}
+    {{end}}
+  </fieldset>
+
+  <fieldset class="section-box">
+    <legend>Options</legend>
+    <p class="muted small">Fixed values, or templates over the request such as <code>${payload.after}</code> or <code>release-${payload.ref}</code>. Values are validated like any run, and quoted where commands use them.</p>
+    {{template "trigger-options" (dict "Options" $d.Options "Errors" $d.Errors "Templates" "${payload.…}")}}
+  </fieldset>
+
+  <label class="check"><input type="checkbox" name="enabled" value="1" {{if enabled $d.Spec.Enabled}}checked{{end}}> Enabled</label>
+  <label for="description">Description</label>
+  <input id="description" name="description" value="{{$d.Description}}">
+  {{template "field-error" (fieldError $d.Errors "description")}}
+
+  <div class="form-actions">
+    <button type="submit" class="primary inline">{{if $d.Editing}}Save{{else}}Create webhook{{end}}</button>
+    <a href="{{$d.CancelURL}}">Cancel</a>
+    {{if $d.Editing}}<a class="danger-link" href="/projects/{{$d.Project}}/webhooks/{{$d.Name}}/delete">Delete webhook</a>{{end}}
+  </div>
+</form>
+{{end}}

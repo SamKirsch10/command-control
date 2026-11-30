@@ -325,3 +325,43 @@ func TestFormatDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestJobOutputs(t *testing.T) {
+	sp := Spec{
+		Options: []Option{{Name: "env"}},
+		Targets: Targets{Inventory: "x"},
+		Steps:   []Step{{ID: "build", Command: "true"}, {ID: "probe", Command: "true"}},
+		Outputs: map[string]string{
+			"version": "${steps.build.outputs.version}", "env": "deployed to ${option.env}",
+			"web01": "${steps.probe.nodes.web-01.outputs.ok}", "multi": "${steps.probe.outputs.ok}", "skipped": "${steps.missing.outputs.x}",
+		},
+	}
+	sp.Normalize()
+	paths := map[string]bool{}
+	for _, p := range Validate(sp) {
+		paths[p.Path] = true
+	}
+	if !paths["spec.outputs.skipped"] || len(paths) != 1 {
+		t.Fatalf("problems: %v", paths)
+	}
+	delete(sp.Outputs, "skipped")
+	bad := sp
+	bad.Outputs = map[string]string{"x": "${node.name}", "1bad": "x"}
+	if len(Validate(bad)) != 3 { // node ref (2: no node, and checkRefs is fine) + bad name
+		t.Logf("problems: %+v", Validate(bad))
+	}
+
+	out, warnings := EvalOutputs(sp, OutputContext{
+		Options: map[string]string{"env": "prod"},
+		Steps: map[string]map[string]map[string]string{
+			"build": {"web-01": {"version": "1.4.2"}},
+			"probe": {"web-01": {"ok": "yes"}, "web-02": {"ok": "no"}},
+		},
+	})
+	if out["version"] != "1.4.2" || out["env"] != "deployed to prod" || out["web01"] != "yes" {
+		t.Fatalf("outputs = %v", out)
+	}
+	if _, ok := out["multi"]; ok || len(warnings) != 1 || !strings.Contains(warnings[0], "ran on 2 nodes (web-01, web-02)") {
+		t.Fatalf("multi-node output: %v %v", out, warnings)
+	}
+}

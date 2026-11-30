@@ -1,4 +1,5 @@
-// Package resources parses YAML resource files (Job, Inventory) in the D-045
+// Package resources parses YAML resource files (Job, Inventory, Schedule,
+// Webhook, ChainRule) in the D-045
 // envelope, as found in a repository's resource directory (GIT-4).
 package resources
 
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,12 +17,16 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/triggers"
 )
 
 // Kinds of resources.
 const (
 	KindJob       = jobs.KindJob
 	KindInventory = "Inventory"
+	KindSchedule  = triggers.KindSchedule
+	KindWebhook   = triggers.KindWebhook
+	KindChainRule = triggers.KindChainRule
 )
 
 // Resource is one parsed document.
@@ -35,6 +41,9 @@ type Resource struct {
 
 	Job       *jobs.Spec
 	Inventory *InventorySpec
+	Schedule  *triggers.ScheduleSpec
+	Webhook   *triggers.WebhookSpec
+	ChainRule *triggers.ChainRuleSpec
 }
 
 // Key identifies a resource within a project, such as "Job/deploy".
@@ -92,9 +101,6 @@ type document[T any] struct {
 	Spec       T             `yaml:"spec"`
 }
 
-// laterKinds are resource kinds that arrive with triggers (milestone 8).
-var laterKinds = map[string]bool{"Schedule": true, "Webhook": true, "ChainRule": true}
-
 // ParseFile parses every document in a file.
 func ParseFile(file string, data []byte) ([]Resource, []Problem) {
 	var out []Resource
@@ -116,22 +122,38 @@ func ParseFile(file string, data []byte) ([]Resource, []Problem) {
 		case env.APIVersion != jobs.APIVersion:
 			fail(doc.line, "apiVersion must be %s", jobs.APIVersion)
 			continue
-		case laterKinds[env.Kind]:
-			fail(doc.line, "%s resources aren't supported yet (they arrive with triggers)", env.Kind)
-			continue
-		case env.Kind != KindJob && env.Kind != KindInventory:
-			fail(doc.line, "kind must be Job or Inventory, not %q", env.Kind)
+		case !slices.Contains([]string{KindJob, KindInventory, KindSchedule, KindWebhook, KindChainRule}, env.Kind):
+			fail(doc.line, "kind must be Job, Inventory, Schedule, Webhook or ChainRule, not %q", env.Kind)
 			continue
 		}
 		r := Resource{Kind: env.Kind, Name: env.Metadata.Name, Project: env.Metadata.Project, Description: env.Metadata.Description, File: file, Line: doc.contentLine()}
 		var err error
-		if env.Kind == KindJob {
+		switch env.Kind {
+		case KindJob:
 			var d document[jobs.Spec]
 			if err = strictDecode(doc.text, &d); err == nil {
 				d.Spec.Normalize()
 				r.Job = &d.Spec
 			}
-		} else {
+		case KindSchedule:
+			var d document[triggers.ScheduleSpec]
+			if err = strictDecode(doc.text, &d); err == nil {
+				d.Spec.Normalize()
+				r.Schedule = &d.Spec
+			}
+		case KindWebhook:
+			var d document[triggers.WebhookSpec]
+			if err = strictDecode(doc.text, &d); err == nil {
+				d.Spec.Normalize()
+				r.Webhook = &d.Spec
+			}
+		case KindChainRule:
+			var d document[triggers.ChainRuleSpec]
+			if err = strictDecode(doc.text, &d); err == nil {
+				d.Spec.Normalize()
+				r.ChainRule = &d.Spec
+			}
+		default:
 			var d document[InventorySpec]
 			if err = strictDecode(doc.text, &d); err == nil {
 				if d.Spec.Kind == "" {

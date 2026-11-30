@@ -382,3 +382,129 @@ func TestMapAnsibleInventoryUnwrapsUnsafe(t *testing.T) {
 		t.Fatalf("odd hostname = %q", odd.Hostname)
 	}
 }
+
+const gitTriggerJobs = `apiVersion: command-control/v1
+kind: Job
+metadata: {name: build}
+spec:
+  targets: {inventory: lab}
+  steps: [{id: build, command: "echo ::set-output version=1"}]
+  outputs: {version: "${steps.build.outputs.version}"}
+---
+apiVersion: command-control/v1
+kind: Job
+metadata: {name: ship}
+spec:
+  options: [{name: version, required: true}]
+  targets: {inventory: lab}
+  steps: [{command: "echo ${option.version}"}]
+---
+apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: lab}
+spec:
+  nodes: [{name: lab-01, hostname: 10.0.0.1}]
+`
+
+const triggerDocs = `apiVersion: command-control/v1
+kind: Schedule
+metadata: {name: nightly}
+spec: {job: build, cron: "0 3 * * *", timezone: Europe/Berlin}
+---
+apiVersion: command-control/v1
+kind: Webhook
+metadata: {name: on-push}
+spec:
+  job: ship
+  auth: {type: hmac-sha256, credential: hook-secret}
+  options: {version: "${payload.after}"}
+---
+apiVersion: command-control/v1
+kind: ChainRule
+metadata: {name: build-then-ship}
+spec: {from: build, to: ship, options: {version: "${parent.outputs.version}"}}
+`
+
+func TestRepositorySyncTriggers(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	_, pa, editor, _, viewer := f.projectWithRoles()
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+	src := newGitSource(t)
+	src.write(".command-control/jobs.yaml", gitTriggerJobs)
+	src.write(".command-control/triggers.yaml", strings.Replace(triggerDocs, "to: ship", "to: nope", 1))
+	src.commit("first")
+
+	if _, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: src.dir}); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncFailed || !strings.Contains(rec.Error, "no credential named hook-secret") || !strings.Contains(rec.Error, "spec.to: no job named nope") {
+		t.Fatalf("sync = %+v", rec)
+	}
+
+	if _, err := f.svc.CreateCredential(pa, "web", CredentialInput{Name: "hook-secret", Type: store.CredentialGeneric, Secrets: map[string]string{"SECRET": "s3"}}); err != nil {
+		t.Fatal(err)
+	}
+	src.write(".command-control/triggers.yaml", triggerDocs)
+	src.commit("fix")
+	rec, _ = f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncSucceeded || len(rec.Summary.Created) != 6 {
+		t.Fatalf("sync = %+v", rec)
+	}
+	trig, err := f.svc.ListJobTriggers(viewer, "web", "build")
+	if err != nil || len(trig.Schedules) != 1 || len(trig.ChainsFrom) != 1 || trig.Schedules[0].OriginRepository != "infra" {
+		t.Fatalf("build triggers = %+v %v", trig, err)
+	}
+	wv, err := f.svc.GetWebhook(viewer, "web", "on-push")
+	if err != nil || wv.Spec.Auth.Credential != "hook-secret" || wv.OriginRepository != "infra" {
+		t.Fatalf("webhook = %+v %v", wv, err)
+	}
+	if _, err := f.svc.UpdateSchedule(editor, "web", "nightly", ScheduleInput{}); AsError(err).Code != "read_only" {
+		t.Fatalf("update a Git schedule: %v", err)
+	}
+
+	// The webhook works with the credential's secret, and keeps its URL
+	// across syncs.
+	body := `{"after":"v9"}`
+	mac := hmac.New(sha256.New, []byte("s3"))
+	mac.Write([]byte(body))
+	token := strings.TrimPrefix(wv.Path, "/api/v1/hooks/")
+	res := f.svc.HandleHook(context.Background(), token, http.Header{"X-Hub-Signature-256": {"sha256=" + hex.EncodeToString(mac.Sum(nil))}}, nil, []byte(body))
+	if res.Status != http.StatusAccepted {
+		t.Fatalf("hook = %+v", res)
+	}
+
+	src.write(".command-control/triggers.yaml", strings.Replace(triggerDocs, `"0 3 * * *"`, `"0 4 * * *"`, 1))
+	src.commit("later")
+	rec, _ = f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncSucceeded || len(rec.Summary.Updated) != 1 || rec.Summary.Updated[0] != "Schedule/nightly" {
+		t.Fatalf("update sync = %+v", rec)
+	}
+	if again, _ := f.svc.GetWebhook(viewer, "web", "on-push"); again.Path != wv.Path {
+		t.Fatal("the webhook's URL changed")
+	}
+
+	// A chain rule that would close a cycle, and a removed file.
+	src.write(".command-control/back.yaml", `apiVersion: command-control/v1
+kind: ChainRule
+metadata: {name: zz-back}
+spec: {from: ship, to: build}
+`)
+	src.commit("cycle")
+	rec, _ = f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncFailed || !strings.Contains(rec.Error, "cycle: ship → build → ship") {
+		t.Fatalf("cycle sync = %+v", rec)
+	}
+	src.remove(".command-control/back.yaml")
+	src.remove(".command-control/triggers.yaml")
+	src.commit("remove")
+	rec, _ = f.svc.SyncRepository(editor, "web", "infra")
+	if rec.Status != store.SyncSucceeded || len(rec.Summary.Deleted) != 3 {
+		t.Fatalf("remove sync = %+v", rec)
+	}
+}

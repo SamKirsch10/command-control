@@ -331,3 +331,17 @@ ol.steps pre { margin: 0.25rem 0 0.75rem; }
   .grid-2 { grid-template-columns: 1fr; }
   .card { padding: 1.5rem; }
 }
+
+/* Triggers (schedules, webhooks, chain rules) */
+h3, .h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.section-head h3 { margin: 0; }
+.section-head:has(h3) { margin: 1rem 0 0.25rem; }
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.preview { margin: 0.25rem 0 1rem; }
+.preview ul { margin: 0.25rem 0 0; }
+.cond-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 0.5rem; margin-bottom: 0.5rem; }
+.cond-row input, .cond-row select { width: 100%; min-width: 0; }
+code.wrap { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .cond-row { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,74 @@
+{{define "title"}}{{if .Data.Editing}}Edit schedule {{.Data.Name}}{{else}}New schedule{{end}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<h1>{{if $d.Editing}}Edit schedule <span class="mono">{{$d.Name}}</span>{{else}}Schedule <span class="mono">{{$d.Spec.Job}}</span>{{end}}</h1>
+{{template "form-errors" $d.Errors}}
+<form method="post" class="form" action="{{if $d.Editing}}/projects/{{$d.Project}}/schedules/{{$d.Name}}/edit{{else}}/projects/{{$d.Project}}/schedules/new{{end}}">
+  <input type="hidden" name="job" value="{{$d.Spec.Job}}">
+  <label for="name">Name</label>
+  {{if $d.Editing}}<input id="name" value="{{$d.Name}}" disabled>
+  {{else}}<input id="name" name="name" value="{{$d.Name}}" required autofocus placeholder="nightly" spellcheck="false">
+  {{template "field-error" (fieldError $d.Errors "name")}}{{end}}
+
+  <div class="grid-2">
+    <div>
+      <label for="cron">Cron expression</label>
+      <input id="cron" name="cron" value="{{$d.Spec.Cron}}" required class="mono" placeholder="0 2 * * *" spellcheck="false"
+        hx-get="/projects/{{$d.Project}}/schedules/preview" hx-trigger="input changed delay:400ms" hx-include="#cron, #timezone" hx-target="#schedule-preview" hx-swap="outerHTML">
+      <p class="muted small">minute hour day-of-month month day-of-week, such as <code>*/15 * * * *</code> or <code>30 6 * * mon-fri</code>; or <code>@hourly</code>, <code>@daily</code>, <code>@weekly</code>, <code>@monthly</code>.</p>
+      {{template "field-error" (fieldError $d.Errors "spec.cron")}}
+    </div>
+    <div>
+      <label for="timezone">Time zone</label>
+      <input id="timezone" name="timezone" value="{{$d.Spec.Timezone}}" class="mono" placeholder="UTC" spellcheck="false" list="timezones"
+        hx-get="/projects/{{$d.Project}}/schedules/preview" hx-trigger="input changed delay:400ms" hx-include="#cron, #timezone" hx-target="#schedule-preview" hx-swap="outerHTML">
+      <datalist id="timezones">{{range list "UTC" "Europe/London" "Europe/Berlin" "America/New_York" "America/Chicago" "America/Denver" "America/Los_Angeles" "Asia/Tokyo" "Australia/Sydney"}}<option value="{{.}}">{{end}}</datalist>
+      {{template "field-error" (fieldError $d.Errors "spec.timezone")}}
+    </div>
+  </div>
+  {{template "schedule-preview" $d}}
+
+  <fieldset class="section-box">
+    <legend>Options</legend>
+    {{template "trigger-options" (dict "Options" $d.Options "Errors" $d.Errors "Templates" "")}}
+    {{template "field-error" (fieldErrorExact $d.Errors "spec.options")}}
+  </fieldset>
+
+  <div class="grid-2">
+    <div>
+      <label for="misfire">If the server was down at a fire time</label>
+      <select id="misfire" name="misfire">
+        <option value="skip" {{if eq $d.Spec.Misfire "skip"}}selected{{end}}>Skip it (record it as missed)</option>
+        <option value="run-once" {{if eq $d.Spec.Misfire "run-once"}}selected{{end}}>Run once when back, within the grace period</option>
+      </select>
+    </div>
+    <div>
+      <label for="misfire_grace">Grace period</label>
+      <input id="misfire_grace" name="misfire_grace" value="{{$d.Spec.MisfireGrace}}" placeholder="1h">
+      {{template "field-error" (fieldError $d.Errors "spec.misfire_grace")}}
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {{if enabled $d.Spec.Enabled}}checked{{end}}> Enabled</label>
+
+  <label for="description">Description</label>
+  <input id="description" name="description" value="{{$d.Description}}">
+  {{template "field-error" (fieldError $d.Errors "description")}}
+
+  <p class="muted small">The job's concurrency setting applies: with <code>skip</code>, a fire time while it runs is skipped and recorded.</p>
+  <div class="form-actions">
+    <button type="submit" class="primary inline">{{if $d.Editing}}Save{{else}}Create schedule{{end}}</button>
+    <a href="{{$d.CancelURL}}">Cancel</a>
+    {{if $d.Editing}}<a class="danger-link" href="/projects/{{$d.Project}}/schedules/{{$d.Name}}/delete">Delete schedule</a>{{end}}
+  </div>
+</form>
+{{end}}
+
+{{define "schedule-preview"}}
+<div id="schedule-preview" class="preview small" aria-live="polite">
+  {{if .Upcoming}}<p class="muted">Next runs ({{.Spec.Timezone}}):</p>
+  <ul class="plain mono">{{range .Upcoming}}<li>{{zoned . $.Spec.Timezone}}</li>{{end}}</ul>
+  {{else if .Errors}}{{range .Errors}}<p class="field-error">{{.Message}}</p>{{end}}
+  {{else if .Spec.Cron}}<p class="muted">It never runs.</p>{{end}}
+</div>
+{{end}}

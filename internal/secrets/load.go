@@ -198,10 +198,57 @@ func RewrapAll(ctx context.Context, st store.Store, k *Keyring) (int, error) {
 				n++
 			}
 		}
+		repos, err := q.ListAllRepositories(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range repos {
+			if r.WebhookSecret == "" {
+				continue
+			}
+			out, changed, err := k.Rewrap(r.WebhookSecret, RepositoryWebhookAAD(r.ID))
+			if err != nil {
+				return fmt.Errorf("repository %s webhook secret: %w", r.ID, err)
+			}
+			if changed {
+				r.WebhookSecret = out
+				if _, err := q.UpdateRepository(ctx, r); err != nil {
+					return err
+				}
+				n++
+			}
+		}
+		hooks, err := q.ListAllWebhooks(ctx)
+		if err != nil {
+			return err
+		}
+		for _, w := range hooks {
+			if w.Secret == "" {
+				continue
+			}
+			out, changed, err := k.Rewrap(w.Secret, WebhookAAD(w.ID))
+			if err != nil {
+				return fmt.Errorf("webhook %s secret: %w", w.ID, err)
+			}
+			if changed {
+				w.Secret = out
+				if _, err := q.UpdateWebhook(ctx, w); err != nil {
+					return err
+				}
+				n++
+			}
+		}
 		return nil
 	})
 	return n, err
 }
+
+// RepositoryWebhookAAD is the associated data for a repository's push
+// webhook secret.
+func RepositoryWebhookAAD(id string) string { return "repository-webhook:" + id }
+
+// WebhookAAD is the associated data for a job webhook's secret.
+func WebhookAAD(id string) string { return "webhook:" + id }
 
 // ExecutionAAD is the associated data for an execution's sealed secret options.
 func ExecutionAAD(id string) string { return "execution:" + id }

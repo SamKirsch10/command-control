@@ -105,3 +105,43 @@
 {{range .Selected}}<input type="hidden" name="{{$d.Name}}" value="{{.}}">{{end}}
 {{end}}
 {{end}}
+
+{{/* trigger-options: a job's option fields in a schedule, webhook or chain
+     rule form. Templates allows ${...} values, so every field is text. */}}
+{{define "trigger-options"}}{{$errs := .Errors}}{{$tmpl := .Templates}}
+{{range .Options}}
+  {{$id := printf "opt-%s" .Name}}
+  <label for="{{$id}}">{{.Name}}{{if and .Required (not .Default)}} <span class="muted">(required)</span>{{end}}</label>
+  {{if and (not $tmpl) (eq .Type "enum")}}
+    {{$v := .Value}}
+    <select id="{{$id}}" name="opt.{{.Name}}">
+      <option value="">{{if .Default}}default ({{.Default}}){{else}}-{{end}}</option>
+      {{range .Choices}}<option value="{{.}}" {{if eq . $v}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  {{else if and (not $tmpl) (eq .Type "bool")}}
+    {{$v := .Value}}
+    <select id="{{$id}}" name="opt.{{.Name}}">
+      <option value="">{{if .Default}}default ({{.Default}}){{else}}-{{end}}</option>
+      <option value="true" {{if eq $v "true"}}selected{{end}}>true</option>
+      <option value="false" {{if eq $v "false"}}selected{{end}}>false</option>
+    </select>
+  {{else}}
+    <input id="{{$id}}" name="opt.{{.Name}}" value="{{.Value}}" class="mono" spellcheck="false"
+      placeholder="{{if .Default}}default: {{.Default}}{{else if $tmpl}}{{$tmpl}}{{end}}">
+  {{end}}
+  {{with .Description}}<p class="muted small">{{.}}</p>{{end}}
+  {{if and $tmpl .Choices}}<p class="muted small">One of {{join .Choices ", "}}.</p>{{end}}
+  {{template "field-error" (fieldError $errs (printf "spec.options.%s" .Name))}}
+{{else}}
+  <p class="muted small">The job has no options to set.</p>
+{{end}}
+{{end}}
+
+{{/* enabled-toggle: pause or resume a trigger. */}}
+{{define "enabled-toggle"}}
+<form method="post" action="{{.URL}}/enabled" class="inline">
+  <input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
+  {{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+  <button type="submit" class="link-button">{{if .Enabled}}{{or .Off "Pause"}}{{else}}{{or .On "Resume"}}{{end}}</button>
+</form>
+{{end}}

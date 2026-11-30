@@ -88,7 +88,8 @@ func TestRepositoriesAPI(t *testing.T) {
 	if refresh.StatusCode() != http.StatusAccepted || refresh.JSON202.Kind != "system" || *refresh.JSON202.Job != "inventory/prod" {
 		t.Fatalf("refresh: %d %s", refresh.StatusCode(), refresh.Body)
 	}
-	if got, _ := admin.GetInventoryWithResponse(ctx, "web", "prod"); got.JSON200.Sync == nil || got.JSON200.Sync.Status != "queued" {
+	// The embedded worker may already have picked it up.
+	if got, _ := admin.GetInventoryWithResponse(ctx, "web", "prod"); got.JSON200.Sync == nil || got.JSON200.Sync.Execution == nil || *got.JSON200.Sync.Execution != refresh.JSON202.Id {
 		t.Fatalf("sync state: %s", got.Body)
 	}
 	if r, _ := admin.ListRepositorySyncsWithResponse(ctx, "web", "infra", nil); r.StatusCode() != http.StatusOK || len(r.JSON200.Items) != 1 {

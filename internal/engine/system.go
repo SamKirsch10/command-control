@@ -11,13 +11,16 @@ import (
 	"github.com/samkirsch10/command-control/internal/workerapi"
 )
 
-// SystemHooks handle the results of system executions (inventory syncs);
-// the service implements them.
+// SystemHooks handle the results of system executions (inventory syncs)
+// and finished jobs; the service implements them.
 type SystemHooks interface {
 	// InventoryResult applies ansible-inventory output and returns notes
 	// for the execution's output.
 	InventoryResult(ctx context.Context, ex store.Execution, data []byte) []string
 	SystemFinished(ctx context.Context, ex store.Execution, status, msg string)
+	// JobFinished evaluates a job execution's outputs and starts chained
+	// jobs; it returns notes for the execution's output.
+	JobFinished(ctx context.Context, ex store.Execution, status string) []string
 }
 
 // SnapshotFunc returns the path of a repository commit's snapshot.

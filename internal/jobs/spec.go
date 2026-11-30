@@ -72,6 +72,9 @@ type Spec struct {
 	Idempotent bool       `json:"idempotent,omitempty" yaml:"idempotent,omitempty"`
 	RetryLost  *RetryLost `json:"retry_lost,omitempty" yaml:"retry_lost,omitempty"`
 	Steps      []Step     `json:"steps" yaml:"steps"`
+	// Outputs are the job's public outputs, templates over its steps and
+	// options, evaluated when it finishes (D-026).
+	Outputs map[string]string `json:"outputs,omitempty" yaml:"outputs,omitempty"`
 	// InventorySync is the task of an inventory sync (an execution of kind
 	// system, D-024). It is internal: job definitions can't set it.
 	InventorySync *InventorySync `json:"inventory_sync,omitempty" yaml:"-"`
@@ -652,6 +655,27 @@ func Validate(sp Spec) []Problem {
 		seen[s.ID] = true
 	}
 	slices.SortStableFunc(p, func(a, b Problem) int { return strings.Compare(a.Path, b.Path) })
+	if len(sp.Outputs) > maxJobOutputs {
+		p.add("spec.outputs", "at most %d outputs", maxJobOutputs)
+	}
+	allSteps := map[string]bool{}
+	for _, st := range sp.Steps {
+		allSteps[st.ID] = true
+	}
+	for _, k := range slices.Sorted(maps.Keys(sp.Outputs)) {
+		path := "spec.outputs." + k
+		if !outputNameRe.MatchString(k) {
+			p.add("spec.outputs", "%q: names are letters, digits and _, not starting with a digit", k)
+			continue
+		}
+		v := sp.Outputs[k]
+		for _, r := range subst.Refs(v) {
+			if r.Namespace == "node" {
+				p.add(path, "%s: there is no node when the job finishes; use steps.<id>.nodes.<node>.outputs.<key>", r.Text)
+			}
+		}
+		checkRefs(&p, path, v, names, allSteps)
+	}
 	return p
 }
 

@@ -46,6 +46,7 @@ type executionData struct {
 	Outputs     []outputRow
 	BaseURL     string
 	NodeList    []string
+	Chain       service.ChainLinks
 }
 
 type outputRow struct {
@@ -76,6 +77,9 @@ func (u *UI) executionData(r *http.Request) (executionData, error) {
 		if n.Status == store.ResultFailed {
 			d.FailedNodes++
 		}
+	}
+	if d.Chain, err = u.svc.ExecutionChain(r.Context(), pname, id); err != nil {
+		return executionData{}, err
 	}
 	var selfLabeled []string
 	for i, st := range v.Spec.Steps {

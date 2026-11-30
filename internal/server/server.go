@@ -183,6 +183,8 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	app.Handle("/api/", apiHandler)
 	// Push webhooks authenticate with the repository's secret, not a user.
 	app.HandleFunc("POST "+api.BasePath+"/repositories/{repository}/sync-hook", s.repositoryWebhook)
+	// Job webhooks authenticate with the webhook's secret (TRG-W1, TRG-W2).
+	app.HandleFunc("POST "+api.BasePath+"/hooks/{token}", s.jobWebhook)
 	app.Handle("/", web.Handler())
 
 	// Reject cross-origin state-changing browser requests (CSRF, SEC-A4).
@@ -288,6 +290,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	g.Go(func() error { s.engine.Run(gctx); return nil })
 	g.Go(func() error { s.syncLoop(gctx); return nil })
+	g.Go(func() error { s.scheduleLoop(gctx); return nil })
 	if s.grpcLn != nil {
 		g.Go(func() error { return s.workers.Serve(gctx, s.grpcLn) })
 	}
@@ -353,6 +356,43 @@ func (s *Server) syncLoop(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// scheduleTick is how often the server looks for due schedules.
+const scheduleTick = time.Second
+
+// scheduleLoop starts scheduled runs (TRG-S2).
+func (s *Server) scheduleLoop(ctx context.Context) {
+	t := time.NewTicker(scheduleTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			s.svc.RunDueSchedules(ctx, now)
+		}
+	}
+}
+
+func (s *Server) jobWebhook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBody))
+	if err != nil {
+		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	res := s.svc.HandleHook(r.Context(), r.PathValue("token"), r.Header, r.URL.Query(), body)
+	if res.Status == http.StatusNoContent {
+		w.WriteHeader(res.Status)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(res.Status)
+	out := map[string]string{"message": res.Message}
+	if res.ExecutionID != "" {
+		out["execution_id"] = res.ExecutionID
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // maxWebhookBody bounds push webhook payloads.

@@ -54,6 +54,7 @@ type Queries interface {
 	HostKeyQueries
 	WorkerQueries
 	RepositoryQueries
+	TriggerQueries
 }
 
 // SettingQueries manages runtime settings.

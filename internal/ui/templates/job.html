@@ -45,6 +45,18 @@
 </section>
 {{end}}
 
+{{with $d.Job.Spec.Outputs}}
+<section class="section">
+  <h2>Outputs</h2>
+  <p class="muted small">Chained jobs read these as <code>${parent.outputs.&lt;name&gt;}</code>.</p>
+  <table class="table">
+    <tbody>{{range $k, $v := .}}<tr><td class="mono">{{$k}}</td><td><code>{{$v}}</code></td></tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}
+
+{{template "job-triggers" $d}}
+
 <section class="section">
   <h2>Recent executions</h2>
   {{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions)}}
@@ -56,5 +68,80 @@
     <pre>{{$d.YAML}}</pre>
   </details>
   {{if $d.CanEdit}}<p class="small"><a class="danger-text" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/delete">Delete this job</a></p>{{end}}
+</section>
+{{end}}
+
+{{define "job-triggers"}}{{$d := .}}{{$t := $d.Triggers}}{{$p := $d.Project}}{{$job := $d.Job.Name}}
+<section class="section" id="triggers">
+  <h2>Triggers</h2>
+  <div class="section-head">
+    <h3>Schedules</h3>
+    {{if $d.CanEdit}}<a class="small" href="/projects/{{$p}}/schedules/new?job={{$job}}">Add schedule</a>{{end}}
+  </div>
+  {{if $t.Schedules}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>When</th><th>Next run</th><th>Options</th><th></th></tr></thead>
+    <tbody>
+    {{range $t.Schedules}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$p}}/schedules/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}</td>
+        <td><code>{{.Cron}}</code> <span class="muted small">{{.Timezone}}</span></td>
+        <td class="small">{{if .NextFireAt}}{{zoned (derefTime .NextFireAt) .Timezone}}{{else}}<span class="status status-canceled">paused</span>{{end}}</td>
+        <td class="small">{{range $k, $v := .Options}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</td>
+        <td class="small">{{if and $d.CanEdit (not .Origin.FromGit)}}{{template "enabled-toggle" (dict "URL" (printf "/projects/%s/schedules/%s" $p .Name) "Enabled" .Enabled "Back" (printf "/projects/%s/jobs/%s#triggers" $p $job))}}{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted small">None.</p>{{end}}
+
+  <div class="section-head">
+    <h3>Webhooks</h3>
+    {{if $d.CanEdit}}<a class="small" href="/projects/{{$p}}/webhooks/new?job={{$job}}">Add webhook</a>{{end}}
+  </div>
+  {{if $t.Webhooks}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Authentication</th><th>Filters</th><th></th></tr></thead>
+    <tbody>
+    {{range $t.Webhooks}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$p}}/webhooks/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}
+          {{if not .Enabled}} <span class="status status-canceled">disabled</span>{{end}}</td>
+        <td class="small">{{.AuthType}} · <code>{{.AuthHeader}}</code></td>
+        <td class="small">{{len .Filters}}</td>
+        <td class="small">{{if and $d.CanEdit (not .Origin.FromGit)}}{{template "enabled-toggle" (dict "URL" (printf "/projects/%s/webhooks/%s" $p .Name) "Enabled" .Enabled "Off" "Disable" "On" "Enable" "Back" (printf "/projects/%s/jobs/%s#triggers" $p $job))}}{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted small">None.</p>{{end}}
+
+  <div class="section-head">
+    <h3>Chains</h3>
+    {{if $d.CanEdit}}<a class="small" href="/projects/{{$p}}/chain-rules/new?from={{$job}}">Run another job after this one</a>{{end}}
+  </div>
+  {{if or $t.ChainsTo $t.ChainsFrom}}
+  <table class="table">
+    <thead><tr><th>Rule</th><th>Chain</th><th>Options</th><th></th></tr></thead>
+    <tbody>
+    {{range $t.ChainsTo}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
+        <td>after <a class="mono" href="/projects/{{$p}}/jobs/{{.Spec.From}}">{{.Spec.From}}</a> {{chainVerb .On}} → <span class="mono">{{$job}}</span>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
+        <td class="small">{{range $k, $v := .Options}}<div><span class="mono">{{$k}}</span> = <code>{{$v}}</code></div>{{end}}</td>
+        <td></td>
+      </tr>
+    {{end}}
+    {{range $t.ChainsFrom}}
+      <tr>
+        <td><a class="mono" href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
+        <td><span class="mono">{{$job}}</span> {{chainVerb .On}} → <a class="mono" href="/projects/{{$p}}/jobs/{{.Spec.To}}">{{.Spec.To}}</a>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
+        <td class="small">{{range $k, $v := .Options}}<div><span class="mono">{{$k}}</span> = <code>{{$v}}</code></div>{{end}}</td>
+        <td class="small">{{if and $d.CanEdit (not .Origin.FromGit)}}{{template "enabled-toggle" (dict "URL" (printf "/projects/%s/chain-rules/%s" $p .Name) "Enabled" .Enabled "Off" "Turn off" "On" "Turn on" "Back" (printf "/projects/%s/jobs/%s#triggers" $p $job))}}{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted small">None.</p>{{end}}
 </section>
 {{end}}

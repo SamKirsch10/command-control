@@ -1,0 +1,63 @@
+{{define "title"}}{{if .Data.Editing}}Chain rule {{.Data.Name}}{{else}}New chain rule{{end}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+{{$url := printf "/projects/%s/chain-rules/%s" $d.Project $d.Name}}
+<h1>{{if $d.Editing}}Chain rule <span class="mono">{{$d.Name}}</span>{{else}}After <span class="mono">{{$d.Spec.From}}</span>, run another job{{end}}</h1>
+{{if $d.Editing}}{{template "origin" (dict "Kind" "chain rule" "Repo" $d.Origin.OriginRepository "Origin" $d.Origin.Origin "Project" $d.Project "DetachURL" (printf "%s/detach" $url) "CanDetach" $d.CanEdit)}}{{end}}
+{{template "form-errors" $d.Errors}}
+{{$ro := or (not $d.CanEdit) $d.Origin.Origin.FromGit}}
+<form method="post" class="form" action="{{if $d.Editing}}{{$url}}/edit{{else}}/projects/{{$d.Project}}/chain-rules/new{{end}}">
+  <fieldset class="plain" {{if $ro}}disabled{{end}}>
+  <input type="hidden" name="from" value="{{$d.Spec.From}}">
+  <label for="name">Name</label>
+  {{if $d.Editing}}<input id="name" value="{{$d.Name}}" disabled>
+  {{else}}<input id="name" name="name" value="{{$d.Name}}" required autofocus placeholder="{{$d.Spec.From}}-then-deploy" spellcheck="false">
+  {{template "field-error" (fieldError $d.Errors "name")}}{{end}}
+
+  <div class="grid-2">
+    <div>
+      <label for="on">When <span class="mono">{{$d.Spec.From}}</span></label>
+      <select id="on" name="on">
+        <option value="succeeded" {{if eq $d.Spec.On "succeeded"}}selected{{end}}>succeeds</option>
+        <option value="failed" {{if eq $d.Spec.On "failed"}}selected{{end}}>fails (or is lost)</option>
+        <option value="any" {{if eq $d.Spec.On "any"}}selected{{end}}>finishes either way (not when canceled)</option>
+      </select>
+    </div>
+    <div>
+      <label for="to">Run</label>
+      <select id="to" name="to" required hx-get="/projects/{{$d.Project}}/chain-rules/options" hx-target="#chain-options" hx-swap="outerHTML" hx-trigger="change">
+        <option value="">Choose a job…</option>
+        {{range $d.Jobs}}<option value="{{.}}" {{if eq . $d.Spec.To}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      {{template "field-error" (fieldError $d.Errors "spec.to")}}
+    </div>
+  </div>
+
+  <fieldset class="section-box">
+    <legend>Options for the job it runs</legend>
+    <p class="muted small">Fixed values, or values from <span class="mono">{{$d.Spec.From}}</span>:
+      {{range $d.ParentOutputs}}<code>${parent.outputs.{{.}}}</code> {{end}}
+      {{range $d.ParentOptions}}<code>${parent.option.{{.}}}</code> {{end}}
+      <code>${parent.execution.id}</code>.
+      {{if not $d.ParentOutputs}}To pass on values its steps produce, declare them under <code>outputs:</code> in its definition.{{end}}</p>
+    {{template "chain-options" $d}}
+    {{template "field-error" (fieldErrorExact $d.Errors "spec.options")}}
+  </fieldset>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {{if enabled $d.Spec.Enabled}}checked{{end}}> Enabled</label>
+  </fieldset>
+
+  <div class="form-actions">
+    {{if not $ro}}<button type="submit" class="primary inline">{{if $d.Editing}}Save{{else}}Create chain rule{{end}}</button>{{end}}
+    <a href="{{$d.CancelURL}}">{{if $ro}}Back{{else}}Cancel{{end}}</a>
+    {{if and $d.Editing (not $ro)}}<a class="danger-link" href="{{$url}}/delete">Delete chain rule</a>{{end}}
+  </div>
+</form>
+<p class="muted small">Chained runs link back to the run that started them. Rules can't form a loop, and a chain stops after 11 jobs.</p>
+{{end}}
+
+{{define "chain-options"}}
+<div id="chain-options">
+  {{template "trigger-options" (dict "Options" .Options "Errors" .Errors "Templates" "${parent.outputs.…}")}}
+</div>
+{{end}}

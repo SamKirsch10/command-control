@@ -20,6 +20,22 @@ type ApiToken struct {
 	CreatedAt  time.Time
 }
 
+type ChainRule struct {
+	ID                 string
+	ProjectID          string
+	Name               string
+	FromJobID          string
+	ToJobID            string
+	OnStatus           string
+	Options            json.RawMessage
+	Enabled            bool
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
 type Credential struct {
 	ID          string
 	ProjectID   string
@@ -34,29 +50,33 @@ type Credential struct {
 }
 
 type Execution struct {
-	ID              string
-	ProjectID       string
-	JobID           sql.NullString
-	Kind            string
-	JobName         string
-	JobVersion      int32
-	Spec            json.RawMessage
-	Options         json.RawMessage
-	SecretOptions   string
-	Trigger         string
-	TriggeredBy     sql.NullString
-	TriggeredByName string
-	Status          string
-	Worker          string
-	CancelRequested bool
-	Error           string
-	RetryOf         sql.NullString
-	QueuedAt        time.Time
-	StartedAt       sql.NullTime
-	FinishedAt      sql.NullTime
-	DispatchedAt    sql.NullTime
-	AvoidWorker     string
-	Repositories    json.RawMessage
+	ID                string
+	ProjectID         string
+	JobID             sql.NullString
+	Kind              string
+	JobName           string
+	JobVersion        int32
+	Spec              json.RawMessage
+	Options           json.RawMessage
+	SecretOptions     string
+	Trigger           string
+	TriggeredBy       sql.NullString
+	TriggeredByName   string
+	Status            string
+	Worker            string
+	CancelRequested   bool
+	Error             string
+	RetryOf           sql.NullString
+	QueuedAt          time.Time
+	StartedAt         sql.NullTime
+	FinishedAt        sql.NullTime
+	DispatchedAt      sql.NullTime
+	AvoidWorker       string
+	Repositories      json.RawMessage
+	Outputs           json.RawMessage
+	ParentExecutionID sql.NullString
+	ChainDepth        int32
+	TriggerID         string
 }
 
 type ExecutionNode struct {
@@ -182,6 +202,37 @@ type RoleBinding struct {
 	CreatedAt time.Time
 }
 
+type Schedule struct {
+	ID                  string
+	ProjectID           string
+	JobID               string
+	Name                string
+	Description         string
+	Cron                string
+	Timezone            string
+	Options             json.RawMessage
+	Enabled             bool
+	Misfire             string
+	MisfireGraceSeconds int32
+	NextFireAt          sql.NullTime
+	LastFireAt          sql.NullTime
+	OriginRepositoryID  sql.NullString
+	OriginPath          string
+	OriginCommit        string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type ScheduleEvent struct {
+	ID          string
+	ScheduleID  string
+	FireAt      time.Time
+	Status      string
+	ExecutionID string
+	Message     string
+	CreatedAt   time.Time
+}
+
 type Setting struct {
 	Key       string
 	Value     string
@@ -213,6 +264,38 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	LastLoginAt  sql.NullTime
+}
+
+type Webhook struct {
+	ID                 string
+	ProjectID          string
+	JobID              string
+	Name               string
+	Description        string
+	Token              string
+	AuthType           string
+	AuthHeader         string
+	Secret             string
+	SecretCredentialID sql.NullString
+	SecretKey          string
+	Filters            json.RawMessage
+	Options            json.RawMessage
+	Enabled            bool
+	OriginRepositoryID sql.NullString
+	OriginPath         string
+	OriginCommit       string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type WebhookDelivery struct {
+	ID          string
+	WebhookID   string
+	ReceivedAt  time.Time
+	Status      string
+	HttpStatus  int32
+	ExecutionID string
+	Message     string
 }
 
 type Worker struct {

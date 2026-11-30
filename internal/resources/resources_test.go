@@ -65,7 +65,7 @@ apiVersion: command-control/v2
 kind: Job
 ---
 apiVersion: command-control/v1
-kind: Schedule
+kind: Cron
 ---
 apiVersion: command-control/v1
 kind: Inventory
@@ -77,10 +77,56 @@ spec:
 	if len(rs) != 0 || len(probs) != 4 {
 		t.Fatalf("resources %+v, problems %v", rs, probs)
 	}
-	want := []string{"bad.yaml:6: field stepz not found", "bad.yaml:8: apiVersion must be", "bad.yaml:11: Schedule resources aren't supported yet", "bad.yaml:17: did not find expected"}
+	want := []string{"bad.yaml:6: field stepz not found", "bad.yaml:8: apiVersion must be", "bad.yaml:11: kind must be Job, Inventory, Schedule, Webhook or ChainRule", "bad.yaml:17: did not find expected"}
 	for i, w := range want {
 		if !strings.HasPrefix(probs[i].Error(), w) {
 			t.Errorf("problem %d = %q, want prefix %q", i, probs[i].Error(), w)
 		}
+	}
+}
+
+func TestParseTriggers(t *testing.T) {
+	data := `apiVersion: command-control/v1
+kind: Schedule
+metadata: {name: nightly}
+spec:
+  job: backup
+  cron: "0 2 * * *"
+  timezone: Europe/Berlin
+  options: {env: prod}
+---
+apiVersion: command-control/v1
+kind: Webhook
+metadata: {name: deploy-on-push}
+spec:
+  job: deploy-app
+  auth: { type: hmac-sha256, header: X-Hub-Signature-256, credential: github-hook-secret }
+  filters:
+    - value: "${header.X-GitHub-Event}"
+      equals: push
+  options:
+    commit: "${payload.after}"
+---
+apiVersion: command-control/v1
+kind: ChainRule
+metadata: {name: build-then-deploy}
+spec:
+  from: build-artifact
+  to: deploy-artifact
+  options:
+    version: "${parent.outputs.version}"
+`
+	rs, probs := ParseFile("triggers.yaml", []byte(data))
+	if len(probs) != 0 || len(rs) != 3 {
+		t.Fatalf("resources %+v, problems %v", rs, probs)
+	}
+	if s := rs[0].Schedule; s == nil || s.Misfire != "skip" || !*s.Enabled || s.Options["env"] != "prod" {
+		t.Fatalf("schedule = %+v", rs[0].Schedule)
+	}
+	if w := rs[1].Webhook; w == nil || w.Auth.Credential != "github-hook-secret" || *w.Filters[0].Equals != "push" {
+		t.Fatalf("webhook = %+v", rs[1].Webhook)
+	}
+	if c := rs[2].ChainRule; c == nil || c.On != "succeeded" || c.Options["version"] == "" {
+		t.Fatalf("chain rule = %+v", rs[2].ChainRule)
 	}
 }

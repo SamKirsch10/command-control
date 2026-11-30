@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,6 +53,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
+		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form",
 	} {
 		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
@@ -149,6 +151,37 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+job+"/run", u.runJob)
 	mux.HandleFunc("GET "+job+"/delete", u.deletePage(delJob))
 	mux.HandleFunc("POST "+job+"/delete", u.deleteAction(delJob))
+	delSchedule, delWebhook, delChain := u.triggerDeletions()
+	sched, hook, rule := proj+"/schedules/{schedule}", proj+"/webhooks/{webhook}", proj+"/chain-rules/{rule}"
+	mux.HandleFunc("GET "+proj+"/schedules/new", u.newSchedule)
+	mux.HandleFunc("POST "+proj+"/schedules/new", u.createSchedule)
+	mux.HandleFunc("GET "+proj+"/schedules/preview", u.schedulePreview)
+	mux.HandleFunc("GET "+sched, u.schedulePage)
+	mux.HandleFunc("GET "+sched+"/edit", u.editSchedule)
+	mux.HandleFunc("POST "+sched+"/edit", u.updateSchedule)
+	mux.HandleFunc("POST "+sched+"/enabled", u.setEnabled("schedule"))
+	mux.HandleFunc("POST "+sched+"/detach", u.detachTrigger("schedule"))
+	mux.HandleFunc("GET "+sched+"/delete", u.deletePage(delSchedule))
+	mux.HandleFunc("POST "+sched+"/delete", u.deleteAction(delSchedule))
+	mux.HandleFunc("GET "+proj+"/webhooks/new", u.newWebhook)
+	mux.HandleFunc("POST "+proj+"/webhooks/new", u.createWebhook)
+	mux.HandleFunc("GET "+hook, u.webhookPage)
+	mux.HandleFunc("GET "+hook+"/edit", u.editWebhook)
+	mux.HandleFunc("POST "+hook+"/edit", u.updateWebhook)
+	mux.HandleFunc("POST "+hook+"/enabled", u.setEnabled("webhook"))
+	mux.HandleFunc("POST "+hook+"/secret", u.rotateHookSecret)
+	mux.HandleFunc("POST "+hook+"/detach", u.detachTrigger("webhook"))
+	mux.HandleFunc("GET "+hook+"/delete", u.deletePage(delWebhook))
+	mux.HandleFunc("POST "+hook+"/delete", u.deleteAction(delWebhook))
+	mux.HandleFunc("GET "+proj+"/chain-rules/new", u.newChainRule)
+	mux.HandleFunc("POST "+proj+"/chain-rules/new", u.createChainRule)
+	mux.HandleFunc("GET "+proj+"/chain-rules/options", u.chainOptions)
+	mux.HandleFunc("GET "+rule+"/edit", u.editChainRule)
+	mux.HandleFunc("POST "+rule+"/edit", u.updateChainRule)
+	mux.HandleFunc("POST "+rule+"/enabled", u.setEnabled("chain-rule"))
+	mux.HandleFunc("POST "+rule+"/detach", u.detachTrigger("chain-rule"))
+	mux.HandleFunc("GET "+rule+"/delete", u.deletePage(delChain))
+	mux.HandleFunc("POST "+rule+"/delete", u.deleteAction(delChain))
 	mux.HandleFunc("GET "+proj+"/executions", u.executionsPage)
 	mux.HandleFunc("GET "+exec, u.executionPage)
 	mux.HandleFunc("GET "+exec+"/summary", u.executionSummary)
@@ -278,6 +311,51 @@ var funcs = template.FuncMap{
 		}
 	},
 	"statusLabel": func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+	"derefTime": func(t *time.Time) time.Time {
+		if t == nil {
+			return time.Time{}
+		}
+		return *t
+	},
+	// eventClass styles schedule events and webhook deliveries like
+	// execution statuses.
+	"eventClass": func(s string) string {
+		switch s {
+		case store.ScheduleStarted, store.DeliveryAccepted:
+			return "succeeded"
+		case store.ScheduleSkipped, store.DeliveryFiltered: // and DeliverySkipped
+			return "canceled"
+		}
+		return "failed"
+	},
+	"opLabel": func(op string) string {
+		return map[string]string{"equals": "equals", "not_equals": "doesn't equal", "matches": "matches (regex)", "exists": "is present", "absent": "is absent"}[op]
+	},
+	"filterLabel": func(f store.WebhookFilter) string {
+		switch {
+		case f.Equals != nil:
+			return "equals " + strconv.Quote(*f.Equals)
+		case f.NotEquals != nil:
+			return "doesn't equal " + strconv.Quote(*f.NotEquals)
+		case f.Matches != nil:
+			return "matches " + strconv.Quote(*f.Matches)
+		case f.Exists != nil && *f.Exists:
+			return "is present"
+		}
+		return "is absent"
+	},
+	"chainVerb": func(on string) string {
+		return map[string]string{"succeeded": "succeeds", "failed": "fails", "any": "finishes"}[on]
+	},
+	// enabled reads a trigger's enabled flag, which defaults to true.
+	"enabled": func(b *bool) bool { return b == nil || *b },
+	// zoned formats a time in an IANA time zone.
+	"zoned": func(t time.Time, zone string) string {
+		if loc, err := time.LoadLocation(zone); err == nil {
+			t = t.In(loc)
+		}
+		return t.Format("Mon Jan 2 2006 15:04 MST")
+	},
 	// ts formats a time (or *time.Time) compactly in UTC.
 	"ts": func(v any) string {
 		var t time.Time

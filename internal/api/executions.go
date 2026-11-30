@@ -55,7 +55,18 @@ func toExecution(e store.Execution) apigen.Execution {
 		Id: e.ID, Kind: apigen.ExecutionKind(e.Kind), JobVersion: e.JobVersion, Status: apigen.ExecutionStatus(e.Status),
 		Trigger: e.Trigger, TriggeredBy: e.TriggeredByName, Worker: e.Worker, Error: e.Error,
 		CancelRequested: e.CancelRequested, Options: opts, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt,
-		RetryOf: e.RetryOf,
+		RetryOf: e.RetryOf, ParentExecution: e.ParentExecutionID,
+	}
+	if e.TriggerID != "" {
+		// Started by a schedule, webhook or chain rule, not a user.
+		out.TriggerName, out.TriggeredBy = &e.TriggeredByName, ""
+	}
+	if e.ChainDepth > 0 {
+		out.ChainDepth = &e.ChainDepth
+	}
+	if len(e.Outputs) > 0 {
+		outs := apigen.StringMap(e.Outputs)
+		out.Outputs = &outs
 	}
 	if e.Kind != store.KindAdhoc {
 		out.Job = &e.JobName
@@ -198,7 +209,15 @@ func (h *handlers) GetExecution(ctx context.Context, req apigen.GetExecutionRequ
 		Trigger: e.Trigger, TriggeredBy: e.TriggeredBy, Worker: e.Worker, Error: e.Error, CancelRequested: e.CancelRequested,
 		Options: e.Options, QueuedAt: e.QueuedAt, StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Spec: spec, RetryOf: e.RetryOf,
 		Nodes: make([]apigen.ExecutionNode, len(v.Nodes)), Steps: make([]apigen.StepResult, len(v.Results)),
-		QueueReason: optional(v.QueueReason),
+		QueueReason: optional(v.QueueReason), TriggerName: e.TriggerName, ParentExecution: e.ParentExecution, ChainDepth: e.ChainDepth,
+		Outputs: e.Outputs,
+	}
+	if chain, err := h.svc.ExecutionChain(ctx, req.Project, req.Execution); err == nil && len(chain.Children) > 0 {
+		kids := make([]apigen.Execution, len(chain.Children))
+		for i, c := range chain.Children {
+			kids[i] = toExecution(c)
+		}
+		d.Chained = &kids
 	}
 	if v.WorkerDisconnected {
 		d.WorkerDisconnected = &v.WorkerDisconnected

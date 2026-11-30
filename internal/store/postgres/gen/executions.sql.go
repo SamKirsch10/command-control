@@ -33,31 +33,36 @@ func (q *Queries) CountJobExecutions(ctx context.Context, jobID sql.NullString) 
 
 const createExecution = `-- name: CreateExecution :one
 INSERT INTO executions (id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options,
-                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, repositories, queued_at)
+                        trigger, triggered_by, triggered_by_name, status, retry_of, avoid_worker, repositories,
+                        parent_execution_id, chain_depth, trigger_id, queued_at)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9, $10,
         $11, $12, 'queued', $13, $14,
-        $15, $16)
-RETURNING id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories
+        $15, $16, $17, $18,
+        $19)
+RETURNING id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id
 `
 
 type CreateExecutionParams struct {
-	ID              string
-	ProjectID       string
-	JobID           sql.NullString
-	Kind            string
-	JobName         string
-	JobVersion      int32
-	Spec            json.RawMessage
-	Options         json.RawMessage
-	SecretOptions   string
-	Trigger         string
-	TriggeredBy     sql.NullString
-	TriggeredByName string
-	RetryOf         sql.NullString
-	AvoidWorker     string
-	Repositories    json.RawMessage
-	QueuedAt        time.Time
+	ID                string
+	ProjectID         string
+	JobID             sql.NullString
+	Kind              string
+	JobName           string
+	JobVersion        int32
+	Spec              json.RawMessage
+	Options           json.RawMessage
+	SecretOptions     string
+	Trigger           string
+	TriggeredBy       sql.NullString
+	TriggeredByName   string
+	RetryOf           sql.NullString
+	AvoidWorker       string
+	Repositories      json.RawMessage
+	ParentExecutionID sql.NullString
+	ChainDepth        int32
+	TriggerID         string
+	QueuedAt          time.Time
 }
 
 func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams) (Execution, error) {
@@ -77,6 +82,9 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 		arg.RetryOf,
 		arg.AvoidWorker,
 		arg.Repositories,
+		arg.ParentExecutionID,
+		arg.ChainDepth,
+		arg.TriggerID,
 		arg.QueuedAt,
 	)
 	var i Execution
@@ -104,6 +112,10 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 		&i.DispatchedAt,
 		&i.AvoidWorker,
 		&i.Repositories,
+		&i.Outputs,
+		&i.ParentExecutionID,
+		&i.ChainDepth,
+		&i.TriggerID,
 	)
 	return i, err
 }
@@ -168,7 +180,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories FROM executions WHERE id = $1
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id string) (Execution, error) {
@@ -198,12 +210,16 @@ func (q *Queries) GetExecution(ctx context.Context, id string) (Execution, error
 		&i.DispatchedAt,
 		&i.AvoidWorker,
 		&i.Repositories,
+		&i.Outputs,
+		&i.ParentExecutionID,
+		&i.ChainDepth,
+		&i.TriggerID,
 	)
 	return i, err
 }
 
 const listActiveExecutionsForWorker = `-- name: ListActiveExecutionsForWorker :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories FROM executions WHERE worker = $1 AND status IN ('dispatched', 'running') ORDER BY id
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions WHERE worker = $1 AND status IN ('dispatched', 'running') ORDER BY id
 `
 
 func (q *Queries) ListActiveExecutionsForWorker(ctx context.Context, worker string) ([]Execution, error) {
@@ -239,6 +255,65 @@ func (q *Queries) ListActiveExecutionsForWorker(ctx context.Context, worker stri
 			&i.DispatchedAt,
 			&i.AvoidWorker,
 			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChildExecutions = `-- name: ListChildExecutions :many
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions WHERE parent_execution_id = $1 ORDER BY id
+`
+
+func (q *Queries) ListChildExecutions(ctx context.Context, parentExecutionID sql.NullString) ([]Execution, error) {
+	rows, err := q.db.QueryContext(ctx, listChildExecutions, parentExecutionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Execution
+	for rows.Next() {
+		var i Execution
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.JobID,
+			&i.Kind,
+			&i.JobName,
+			&i.JobVersion,
+			&i.Spec,
+			&i.Options,
+			&i.SecretOptions,
+			&i.Trigger,
+			&i.TriggeredBy,
+			&i.TriggeredByName,
+			&i.Status,
+			&i.Worker,
+			&i.CancelRequested,
+			&i.Error,
+			&i.RetryOf,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
+			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
 		); err != nil {
 			return nil, err
 		}
@@ -290,7 +365,7 @@ func (q *Queries) ListExecutionNodes(ctx context.Context, executionID string) ([
 }
 
 const listExecutions = `-- name: ListExecutions :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories FROM executions
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions
 WHERE project_id = $1
   AND (CAST($2 AS TEXT) IS NULL OR job_id = $2)
   AND (CAST($3 AS TEXT) IS NULL OR status = $3)
@@ -346,6 +421,10 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 			&i.DispatchedAt,
 			&i.AvoidWorker,
 			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
 		); err != nil {
 			return nil, err
 		}
@@ -361,7 +440,7 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 }
 
 const listQueuedExecutions = `-- name: ListQueuedExecutions :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories FROM executions WHERE status = 'queued' ORDER BY id LIMIT $1
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions WHERE status = 'queued' ORDER BY id LIMIT $1
 `
 
 func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Execution, error) {
@@ -397,6 +476,10 @@ func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Ex
 			&i.DispatchedAt,
 			&i.AvoidWorker,
 			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
 		); err != nil {
 			return nil, err
 		}
@@ -412,7 +495,7 @@ func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Ex
 }
 
 const listStaleDispatchedExecutions = `-- name: ListStaleDispatchedExecutions :many
-SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories FROM executions WHERE status = 'dispatched' AND dispatched_at < $1 ORDER BY id
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id FROM executions WHERE status = 'dispatched' AND dispatched_at < $1 ORDER BY id
 `
 
 func (q *Queries) ListStaleDispatchedExecutions(ctx context.Context, before sql.NullTime) ([]Execution, error) {
@@ -448,6 +531,10 @@ func (q *Queries) ListStaleDispatchedExecutions(ctx context.Context, before sql.
 			&i.DispatchedAt,
 			&i.AvoidWorker,
 			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
 		); err != nil {
 			return nil, err
 		}
@@ -564,6 +651,23 @@ type RequeueExecutionParams struct {
 
 func (q *Queries) RequeueExecution(ctx context.Context, arg RequeueExecutionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, requeueExecution, arg.ID, arg.Worker)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setExecutionOutputs = `-- name: SetExecutionOutputs :execrows
+UPDATE executions SET outputs = $1 WHERE id = $2
+`
+
+type SetExecutionOutputsParams struct {
+	Outputs json.RawMessage
+	ID      string
+}
+
+func (q *Queries) SetExecutionOutputs(ctx context.Context, arg SetExecutionOutputsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setExecutionOutputs, arg.Outputs, arg.ID)
 	if err != nil {
 		return 0, err
 	}

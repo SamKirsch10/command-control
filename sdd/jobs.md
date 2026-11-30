@@ -25,7 +25,7 @@ An ad-hoc command is a one-off command run against a node filter without a saved
 
 Implemented: the spec format, validation with path-style errors (`spec.steps[1].command`), `command` and inline `script` steps, options (all D-047 types), step outputs (D-022), templating (D-017, D-071), become (D-048: `sudo`, plus passwordless `doas`; `su` needs a PTY and is rejected at run time), both strategies and failure policies (D-042, D-043), retries and timeouts, the `allow`/`skip`/`queue` concurrency policies and job-level `max_concurrent` (D-033), job versioning (the version increments on every change; the history of old versions isn't kept yet), ad-hoc commands (D-078), and the forms + YAML editor (D-038, D-069).
 
-Not yet: job `outputs` and chaining (D-026, milestone 8), and project-level `max_concurrent`. Playbooks and scripts can come from a repository (`ansible.repository` with a relative `playbook`, `script.path` with `script.repository`); in a job defined in a repository, the repository may be omitted to mean that one. Absolute playbook paths on the worker still work (D-081).
+Job `outputs` and chaining were added in milestone 8 (D-026, [triggers.md](triggers.md#job-chaining)). Not yet: project-level `max_concurrent`. Playbooks and scripts can come from a repository (`ansible.repository` with a relative `playbook`, `script.path` with `script.repository`); in a job defined in a repository, the repository may be omitted to mean that one. Absolute playbook paths on the worker still work (D-081).
 
 ## Step types (D-046)
 
@@ -188,6 +188,7 @@ spec:
 - OUT-9: An output that can't be resolved (for example because its step was skipped) is **absent** and recorded as a warning on the execution. A chain mapping that references an absent output fails to trigger, and the failure is shown on the parent execution.
 - OUT-10: Chained jobs use `${parent.outputs.<key>}`. `parent.steps.*` is **not** available, so step ids can be renamed without breaking downstream jobs.
 - OUT-11: Job outputs appear in the execution view and the API (`GET /executions/{id}` → `outputs`).
+- OUT-12: Output names are letters, digits and `_`, not starting with a digit; at most 50. Templates may use `${option.*}`, `${job.*}`, `${execution.*}` and `${steps.*}`, but not `${node.*}` (there is no node when the job finishes). A `${steps.X.outputs.k}` of a step that ran on several nodes is absent, with a warning naming them; use `${steps.X.nodes.<node>.outputs.k}`.
 
 ## YAML format (D-045)
 

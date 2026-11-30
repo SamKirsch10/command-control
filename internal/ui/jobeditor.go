@@ -298,6 +298,11 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 	if len(selector) > 0 {
 		sp.WorkerSelector = selector
 	}
+	outputs, outErrs := parseKeyValues(f.Get("outputs"), "spec.outputs")
+	errs = append(errs, outErrs...)
+	if len(outputs) > 0 {
+		sp.Outputs = outputs
+	}
 	sp.Idempotent = f.Get("idempotent") != ""
 	if n := num("spec.retry_lost.attempts", get("retry_lost")); n > 0 {
 		sp.RetryLost = &jobs.RetryLost{Attempts: n}
@@ -383,6 +388,7 @@ type jobData struct {
 	CanEdit    bool
 	Executions []store.Execution
 	YAML       string
+	Triggers   service.JobTriggers
 }
 
 func (u *UI) jobPage(w http.ResponseWriter, r *http.Request) {
@@ -405,10 +411,16 @@ func (u *UI) jobPage(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
+	trig, err := u.svc.ListJobTriggers(r.Context(), pname, jname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
 	u.render(w, r, http.StatusOK, "job", jobData{
-		Project: pname,
-		Crumbs:  []crumb{{Label: pname, URL: projectURL(pname)}, {Label: jname}},
-		Job:     j, Access: access, CanRun: access.Can(auth.PermExecutionRun), CanEdit: access.Can(auth.PermJobEdit),
+		Triggers: trig,
+		Project:  pname,
+		Crumbs:   []crumb{{Label: pname, URL: projectURL(pname)}, {Label: jname}},
+		Job:      j, Access: access, CanRun: access.Can(auth.PermExecutionRun), CanEdit: access.Can(auth.PermJobEdit),
 		Executions: execs, YAML: u.toYAML(pname, editorData{Name: j.Name, Description: j.Description, Spec: j.Spec}),
 	})
 }

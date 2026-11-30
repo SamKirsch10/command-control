@@ -15,7 +15,8 @@ import (
 const countCredentialReferences = `-- name: CountCredentialReferences :one
 SELECT (SELECT count(*) FROM inventories WHERE default_credential_id = $1)
      + (SELECT count(*) FROM nodes WHERE credential_id = $1)
-     + (SELECT count(*) FROM repositories WHERE credential_id = $1) AS refs
+     + (SELECT count(*) FROM repositories WHERE credential_id = $1)
+     + (SELECT count(*) FROM webhooks WHERE secret_credential_id = $1) AS refs
 `
 
 func (q *Queries) CountCredentialReferences(ctx context.Context, credentialID sql.NullString) (int32, error) {

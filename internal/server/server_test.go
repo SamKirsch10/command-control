@@ -82,6 +82,16 @@ func TestServerEndpoints(t *testing.T) {
 	if code, _ := get(t, base+"/nope"); code != 404 {
 		t.Errorf("/nope = %d", code)
 	}
+	// Job webhooks need no user; the secret authenticates them.
+	resp, err := testClient.Post(base+"/api/v1/hooks/nope", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 404 || !strings.Contains(string(body), "no such webhook") {
+		t.Errorf("hook = %d %s", resp.StatusCode, body)
+	}
 }
 
 func TestSeparateMetricsListener(t *testing.T) {
