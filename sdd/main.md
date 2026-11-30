@@ -26,6 +26,8 @@ It lets users run Ansible and any script across remote servers. It has a web UI 
 
 ## Spec index
 
+This is the design spec: requirements and the reasoning behind them. User-facing documentation (guides, operations and reference) lives in [`docs/`](../docs/README.md) and describes what is built.
+
 | File | Contents |
 |------|----------|
 | [decisions.md](decisions.md) | Decision log: what was decided, the alternatives, and why |

@@ -19,6 +19,7 @@ queued ──> dispatched ──> running ──> succeeded
 - EXE-3: An execution that was `running` when its worker disappeared (heartbeat timeout) MUST be marked `lost`. It is retried automatically only when the job opts in with `idempotent: true` and `retry_lost` (D-037). See [jobs.md](jobs.md#lost-execution-retry-d-037).
 - EXE-4: Cancellation MUST reach the worker within a few seconds. The worker sends SIGTERM to remote and local processes, then SIGKILL after a grace period.
 - EXE-5: Timeouts (per step and per job) MUST be enforced on the worker and double-checked by the server.
+- EXE-6: When a job execution finishes, the server evaluates its declared outputs (D-026) and then its chain rules (D-092), and writes what they did (absent outputs, started runs, "chain trigger failed: …") as `[command-control]` lines at the end of its output, before the output is closed.
 
 ## Dispatch
 

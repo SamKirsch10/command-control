@@ -1,0 +1,36 @@
+---
+title: Backups and upgrades
+description: What to back up, and how upgrades and migrations work.
+---
+
+# Backups and upgrades
+
+## What to back up
+
+| What | Why |
+|------|-----|
+| The database (SQLite file or Postgres) | Everything: projects, jobs, inventories, credentials (encrypted), history. |
+| The master key | Without it, the credentials in the database can't be decrypted. Store it apart from the database backups. |
+| `data_dir/logs/` | Execution output. Without it history remains but logs are empty. |
+
+`data_dir/git/` is a cache and can be rebuilt by syncing. Workers can be re-enrolled with a
+new join token, so their data directories don't need backups.
+
+For SQLite, back up with SQLite's own online backup (for example `sqlite3 command-control.db
+".backup backup.db"`) rather than copying the file while the server runs.
+
+## Upgrades
+
+1. Back up (above).
+2. Replace the binary and restart. Pending database migrations run on startup.
+
+To control when migrations run, set `database.auto_migrate: false`; the server then refuses
+to start while migrations are pending, and you run:
+
+```sh
+command-control migrate status
+command-control migrate
+```
+
+Upgrade the server before its workers. command-control is in early development; read the
+release notes for breaking changes until 1.0.

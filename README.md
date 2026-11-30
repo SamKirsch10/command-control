@@ -8,7 +8,7 @@ Ansible playbooks across your servers over SSH, and follow their output live in 
 > workers, jobs and inventories from Git, and **triggers**: cron schedules, webhooks and job
 > chaining. Next is the CLI client. See [`sdd/roadmap.md`](sdd/roadmap.md).
 
-The full spec lives in [`sdd/`](sdd/main.md).
+User documentation lives in [`docs/`](docs/README.md), and the design spec in [`sdd/`](sdd/main.md).
 
 ## Quick start
 

@@ -36,7 +36,7 @@ A target host.
 
 ### Credential
 A typed secret. Plaintext is never returned by the API.
-- `id`, `project_id`, `name` (unique per project, immutable), `type` (see [security.md](security.md#credential-types)), `description`, `fields{}` (non-secret, plain JSON), `secret_keys[]` (which secrets are set), `secret_data` (sealed JSON of all secrets, D-064/D-065). `provider` (`builtin` | `vault` | …) for external secret references comes later.
+- `id`, `project_id`, `name` (unique per project, immutable), `type` (see [security.md](security.md#credential-types-d-049)), `description`, `fields{}` (non-secret, plain JSON), `secret_keys[]` (which secrets are set), `secret_data` (sealed JSON of all secrets, D-064/D-065). `provider` (`builtin` | `vault` | …) for external secret references comes later.
 
 ### Repository
 A Git source that holds job YAML, inventory files, playbooks and scripts.
@@ -53,17 +53,26 @@ One unit of work within a job, of type `command` | `script` | `ansible` (D-046).
 A typed input parameter of a job, which the user is prompted for at run time.
 
 ### Schedule
-A cron expression with a time zone that triggers a job with a set of option values.
+A cron expression with a time zone that triggers a job with a set of option values. See [triggers.md](triggers.md#cron-schedules).
+- `name`, `description`, `job_id`, `cron`, `timezone`, `options{}` (fixed values), `enabled`, `misfire` (`skip` | `run-once`), `misfire_grace`, `next_fire_at` (null when disabled; the scheduler claims fire times by moving it, D-090), `last_fire_at`, `origin` (repository, path, commit when defined in Git).
+
+### ScheduleEvent
+What happened at one fire time: `fire_at`, `status` (`started` | `skipped` | `missed` | `failed`), `execution_id`, `message`.
 
 ### Webhook
-An inbound HTTP trigger bound to a job, with auth settings and a payload-to-option mapping.
+An inbound HTTP trigger bound to a job, with auth settings and a payload-to-option mapping. See [triggers.md](triggers.md#webhooks).
+- `name`, `description`, `job_id`, `token` (the unguessable part of its URL), `auth_type` (`hmac-sha256` | `token`), `auth_header`, `secret` (sealed) or `secret_credential_id` + `secret_key` (a generic credential), `filters[]`, `options{}` (templates over the request), `enabled`, `origin`.
+
+### WebhookDelivery
+One request to a webhook: `received_at`, `status` (`accepted` | `filtered` | `skipped` | `rejected` | `failed`), `http_status`, `execution_id`, `message`. The newest 50 are kept per webhook (D-091).
 
 ### ChainRule
-"When job A ends with status X, run job B." See [triggers.md](triggers.md).
+"When job A ends with status X, run job B." See [triggers.md](triggers.md#job-chaining).
+- `name`, `from_job_id`, `to_job_id`, `on` (`succeeded` | `failed` | `any`, D-092), `options{}` (templates over `${parent.*}`), `enabled`, `origin`. Rules form no cycles (TRG-C3). A rule maps onto a workflow edge in v2 (D-009).
 
 ### Execution
 One run of a job. It is immutable once finished.
-- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry`), `triggered_by` (user, token, schedule or parent execution), `retry_of` (the lost or failed execution this retries, if any), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
+- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry` | `adhoc`, plus `interval` and `repository-sync` for inventory syncs), `triggered_by` (the user; null when a trigger started it), `triggered_by_name` (the user's or the trigger's name), `trigger_id` (the schedule, webhook or chain rule), `parent_execution_id` and `chain_depth` (for chained runs), `retry_of` (the lost or failed execution this retries, if any), `outputs{}` (declared job outputs once finished, D-026), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
 
 ### StepResult / NodeResult
 The status, timing, exit code and captured outputs (D-022) for each step on each node. These power the per-node result grid in the UI.

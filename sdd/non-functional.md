@@ -18,7 +18,7 @@ These are v1 release gates, checked by a load test (scripted standalone and Post
 
 - UI pages render in under 300 ms at p95 for typical lists.
 - Live output latency from worker to browser is under 1 s at p95.
-- The scheduler fires within 5 s of the scheduled time.
+- The scheduler fires within 5 s of the scheduled time. *(It checks every second (D-090); a fire time handled more than a minute late counts as missed.)*
 - Dispatch latency from queued to dispatched is under 2 s when capacity is free.
 
 ## Reliability

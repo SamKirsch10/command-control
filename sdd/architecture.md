@@ -40,12 +40,13 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 |-----------|----------------|
 | **HTTP API** | REST `/api/v1`, auth middleware, OpenAPI document |
 | **Web UI** | Server-rendered pages (html/template plus htmx), SSE endpoints for live output |
-| **Scheduler** | Evaluates cron schedules and enqueues executions. Exactly one active scheduler per cluster (leader election) |
+| **Scheduler** | Evaluates cron schedules every second and enqueues executions. Every server runs it; each fire time is claimed with a conditional update, so it runs once (D-090) |
 | **Dispatcher / queue** | Holds queued executions and matches them to capable, available workers (labels, runtime, capacity) |
 | **Worker gateway** | gRPC service: worker registration, heartbeats, leases, log and result streams |
 | **Git syncer** | Clones and pulls repositories, parses resource YAML, reconciles it into the DB |
 | **Inventory syncer** | Queues `ansible-inventory --list` system executions on workers after repo syncs and maps the resulting JSON into nodes (D-024) |
-| **Webhook receiver** | Authenticates inbound webhooks and maps payloads to job options |
+| **Webhook receiver** | Authenticates inbound webhooks (HMAC or token, D-091), rate-limits them per webhook (D-093), applies filters and maps payloads to job options |
+| **Chain hooks** | When a job execution finishes, evaluate its declared outputs and start the jobs its chain rules name (D-092) |
 | **Secret service** | Encrypts and decrypts credentials and resolves external secret references |
 | **Log service** | Writes execution output to the `LogStore`, keeps a live ring buffer, fans out to SSE subscribers |
 | **Audit** | Records security-relevant and mutating actions |

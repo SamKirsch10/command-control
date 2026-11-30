@@ -7,7 +7,7 @@
 - STO-3: Multi-server (HA) deployments require Postgres.
 - STO-4: Schema migrations are embedded in the binary and run on startup (with an opt-out), or via `command-control migrate`.
 - STO-5: Dialect differences (locking, upserts, JSON columns, time types) are isolated behind the store layer, and the same test suite runs against both databases in CI.
-- STO-6: Cluster coordination (scheduler leader, dispatcher) uses Postgres advisory locks or lease rows. With SQLite it is a no-op, because there is a single server.
+- STO-6: Cluster coordination uses conditional updates rather than leaders: the dispatcher claims an execution with `WHERE status = 'queued'` (D-072), and the scheduler claims a fire time with `WHERE next_fire_at = <fire time>` (D-090). Serializing claims across server replicas, so concurrency limits hold there too, comes with HA in milestone 10. With SQLite there is a single server.
 
 ### Data access: sqlc + goose (D-019)
 

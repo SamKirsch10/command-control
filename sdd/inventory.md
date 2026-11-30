@@ -17,10 +17,9 @@ metadata:
   name: production
   project: web
 spec:
-  defaults:
-    username: deploy
-    port: 22
-    credential: prod-ssh
+  default_username: deploy
+  default_port: 22
+  default_credential: prod-ssh
   nodes:
     - name: web-01
       hostname: 10.0.1.11

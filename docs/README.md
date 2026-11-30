@@ -1,0 +1,55 @@
+---
+title: command-control documentation
+description: Run commands, scripts and Ansible playbooks across your servers, on demand or on triggers, and follow them live.
+---
+
+# command-control documentation
+
+command-control runs commands, scripts and Ansible playbooks across your servers over SSH.
+You define **jobs** once, run them from the web UI, the API, a schedule, a webhook or after
+another job, and follow every run live, node by node.
+
+> These docs describe how to use and run command-control. The design spec, with the
+> reasoning behind each decision, lives in [`sdd/`](../sdd/main.md).
+
+## Getting started
+
+- [Installation](getting-started/installation.md): build the binary and pick a run mode.
+- [Quick start](getting-started/quick-start.md): from first start to a job running on your servers.
+- [Concepts](concepts.md): projects, inventories, credentials, jobs, executions, workers and triggers.
+
+## Guides
+
+- [Users, projects and roles](guides/users-and-projects.md)
+- [Credentials](guides/credentials.md)
+- [Inventories and nodes](guides/inventories.md)
+- [Node filters](guides/node-filters.md)
+- [Writing jobs](guides/jobs.md)
+- [Running jobs and ad-hoc commands](guides/running-jobs.md)
+- [Ansible](guides/ansible.md)
+- [Git repositories](guides/git-repositories.md)
+- [Schedules](guides/schedules.md)
+- [Webhooks](guides/webhooks.md)
+- [Job chaining and outputs](guides/job-chaining.md)
+- [Remote workers](guides/remote-workers.md)
+
+## Operations
+
+- [Deployment](operations/deployment.md): standalone, server plus workers, Postgres, TLS.
+- [Security](operations/security.md): the master key, secrets, network exposure.
+- [Backups and upgrades](operations/backup-and-upgrades.md)
+- [Monitoring](operations/monitoring.md): health checks, metrics and logs.
+
+## Reference
+
+- [Configuration](reference/configuration.md)
+- [Command line](reference/cli.md)
+- [REST API](reference/api.md)
+- [Resource YAML](reference/resources.md): `Job`, `Inventory`, `Schedule`, `Webhook`, `ChainRule`.
+- [Templating](reference/templating.md): `${option.x}` and friends.
+
+## Status
+
+command-control is in early development. Everything described here works today; features
+that are planned but not built yet are called out where they matter, such as the client
+CLI, single sign-on (OIDC), groups and the audit log. See the [roadmap](../sdd/roadmap.md).
