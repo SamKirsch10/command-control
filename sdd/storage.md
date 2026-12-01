@@ -54,10 +54,13 @@ type LogStore interface {
 | `db` | Simple installs. Chunks are stored in a table |
 | `filesystem` | Standalone default. One append-only file per execution, compressed when finalized |
 | `s3` | HA and multi-server. Chunks are buffered and uploaded as objects at finalize, with an S3-compatible API (MinIO etc.) |
+| `gcs` | Like `s3`, on Google Cloud Storage |
+
+*(Implemented in milestone 10, D-102: `db`, `s3` and `gcs` share one implementation that keeps running output in the database and, with a bucket, uploads it when the execution finishes.)*
 
 - STO-L0 *(implemented, D-073)*: the filesystem store writes `<data_dir>/logs/<execution>.jsonl`, gzips it to `.jsonl.gz` when the execution finishes, and ignores chunks at or below the last stored `seq`.
 - STO-L1: While an execution is running, the server fans output out to SSE subscribers through an in-memory hub. Viewers subscribe first, then read persisted output, de-duplicating by `seq`. A viewer that falls more than 256 events behind is dropped and resyncs from the store, so a slow viewer never slows an execution.
-- STO-L2: In multi-server setups, live tailing must work no matter which server the worker is streaming to. This uses **Postgres LISTEN/NOTIFY** (D-034):
+- STO-L2: In multi-server setups, live tailing must work no matter which server the worker is streaming to. This uses **Postgres LISTEN/NOTIFY** (D-034). *(Implemented in milestone 10 as described in D-102: one channel, `command_control_events`, carries output, status, wake and cancel hints.)*
   - The server receiving a worker's log stream persists each chunk batch to the `LogStore`, then runs `NOTIFY exec_logs, '<exec-id>:<last-seq>'` (one shared channel with the execution ID in the payload, to avoid unbounded channel names *(proposed)*).
   - Every server `LISTEN`s once. When a notification arrives for an execution it has SSE subscribers for, it reads chunks after the subscriber's cursor from the `LogStore` and pushes them out.
   - Notifications are hints, not data. A missed notification only delays output, because a fallback poll every 2 s *(proposed)* catches up.

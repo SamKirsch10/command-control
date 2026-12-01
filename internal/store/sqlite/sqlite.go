@@ -167,3 +167,7 @@ func toSetting(r gen.Setting) (store.Setting, error) {
 	}
 	return store.Setting{Key: r.Key, Value: r.Value, UpdatedAt: t}, nil
 }
+
+// WithLock just runs fn: a SQLite database has one server, whose callers
+// lock in process.
+func (s *Store) WithLock(_ context.Context, _ string, fn func() error) error { return fn() }

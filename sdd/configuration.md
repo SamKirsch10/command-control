@@ -57,11 +57,17 @@ secrets:
   master_key_file: /run/secrets/master_key
 
 logs:
-  store: s3                  # db | filesystem | s3
+  store: s3                  # filesystem | db | s3 | gcs
   s3:
     endpoint: https://s3.us-east-1.amazonaws.com
+    region: us-east-1
     bucket: command-control-logs
     prefix: executions/
+    # access_key_id / secret_access_key_file; without them the AWS credential chain
+  # gcs:
+  #   bucket: command-control-logs
+  #   prefix: executions/
+  #   credentials_file: /run/secrets/gcs.json   # else Application Default Credentials
 
 webhooks:
   rate_limit: 60             # authenticated requests a minute per job webhook; 0 = no limit

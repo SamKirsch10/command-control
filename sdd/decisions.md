@@ -536,3 +536,16 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Two limits, set on Admin → Settings or `/api/v1/settings/retention` (setting `retention.executions`): delete finished executions older than N days, and keep only the newest N executions of each job, counting each inventory's syncs as a job of their own. Ad-hoc commands follow the age limit only. Queued, dispatched and running executions are never deleted (they count toward a job's newest N). Deleting removes the execution, its per-node and per-step results, and its output. Both limits are off by default. Every server runs a bounded pass (up to 5,000) hourly; each pass that deleted something adds one `executions.prune` audit event. Schedule events, webhook deliveries and audit events that name a deleted execution are kept.
 - **Why:** off by default means an upgrade never deletes history nobody asked to delete. Counting syncs per inventory matters because plugin inventories refresh every 15 minutes.
 - **Alternatives:** per-project or per-job limits (later, if needed); archiving output to object storage before deleting (with the S3 log store).
+
+## D-102: Log stores and several servers as built (STO-L2, D-014, D-034)
+- **Decision:** `logs.store` is `filesystem` (default), `db`, `s3` or `gcs`.
+  - `db` keeps output as rows (`execution_log_chunks`, bytes, so NUL survives), which every server can read.
+  - `s3` and `gcs` keep a running execution's output in the same rows, then at finalize upload one gzipped JSON-lines object (the filesystem store's format) and delete the rows. A finalize whose upload fails leaves the rows, which still serve readers, and every server retries such output every 5 minutes.
+  - S3 uses minio-go (any S3-compatible service; static keys or the AWS credential chain). GCS uses its JSON API with Application Default Credentials or a service account key file (only that credential type is accepted from the file).
+- **Several servers** (Postgres):
+  - A relay on each server LISTENs on `command_control_events`. Payloads are hints (`<server> <kind> <execution> <arg>`): new output up to a seq, a status, `wake` or `cancel`.
+  - A server with viewers of an execution reads new output from the log store after its cursor and polls every 2 s for lost notifications.
+  - `wake` makes idle workers on every server look for work when something is queued or finishes. `cancel` reaches the worker's session wherever it is connected, and heartbeats re-check `cancel_requested` in case the signal was lost.
+  - Claims of jobs with `concurrency: queue` or `max_concurrent` check and dispatch under a Postgres advisory lock per job, so two servers can't both start the last allowed run.
+- **Why:** hints rather than data keep NOTIFY payloads small and make a lost notification only a delay. The rows-then-object design gives live output on every server without object storage appends, and keeps the object store optional.
+- **Alternatives:** routing viewers to the ingesting server; streaming output through NOTIFY; the official cloud SDKs (much larger dependencies for three calls).

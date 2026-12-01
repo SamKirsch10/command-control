@@ -32,7 +32,7 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 ```
 
 - SQLite implies exactly one server process. Remote workers are still allowed.
-- Multiple server replicas require Postgres plus a shared log store (S3 or DB) *(proposed)*.
+- Multiple server replicas require Postgres plus a shared log store (`db`, `s3` or `gcs`, D-102).
 
 ## Server components
 

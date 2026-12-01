@@ -310,6 +310,8 @@ type Event struct {
 type Hub struct {
 	mu   sync.Mutex
 	subs map[string]map[chan Event]struct{}
+	// relay, when set, connects this hub to other servers' (STO-L2).
+	relay *Relay
 }
 
 // NewHub creates a Hub.
@@ -325,6 +327,10 @@ func (h *Hub) Subscribe(executionID string) (<-chan Event, func()) {
 	}
 	h.subs[executionID][ch] = struct{}{}
 	h.mu.Unlock()
+	if h.relay != nil {
+		// Before the caller reads stored output, so nothing falls between.
+		h.relay.watch(executionID)
+	}
 	return ch, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -334,12 +340,24 @@ func (h *Hub) Subscribe(executionID string) (<-chan Event, func()) {
 		}
 		if len(h.subs[executionID]) == 0 {
 			delete(h.subs, executionID)
+			if h.relay != nil {
+				h.relay.forget(executionID)
+			}
 		}
 	}
 }
 
-// Publish sends an event to an execution's subscribers without blocking.
+// Publish sends an event to an execution's subscribers without blocking,
+// and tells other servers about it.
 func (h *Hub) Publish(executionID string, ev Event) {
+	h.deliver(executionID, ev)
+	if h.relay != nil {
+		h.relay.published(executionID, ev)
+	}
+}
+
+// deliver sends an event to this server's subscribers only.
+func (h *Hub) deliver(executionID string, ev Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.subs[executionID] {

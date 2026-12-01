@@ -49,8 +49,54 @@ Prefer `COMMAND_CONTROL_DATABASE_DSN_FILE` (or the environment variable) to keep
 out of the config file. Migrations run on startup unless `database.auto_migrate: false`;
 then run `command-control migrate` yourself.
 
-Running several replicas is not fully supported yet: concurrency limits and live output
-across replicas arrive with the high-availability work.
+## Several servers
+
+With Postgres you can run several `command-control server` replicas behind a load balancer.
+They share everything through the database: each schedule fire time is claimed once, workers
+can connect to any replica, live output and status reach viewers on every replica, a cancel
+reaches the worker wherever it's connected, and jobs' concurrency limits hold across replicas.
+Webhook rate limits are per replica.
+
+Run output must then be readable by every replica, so set `logs.store` to one of:
+
+| Store | Output is kept |
+|-------|----------------|
+| `db` | In the database. Simplest; fine for moderate output volumes. |
+| `s3` | In the database while a run is going, then uploaded as one compressed object to an S3 or S3-compatible bucket. |
+| `gcs` | The same, on Google Cloud Storage. |
+
+```yaml
+logs:
+  store: s3
+  s3:
+    endpoint: https://s3.eu-west-1.amazonaws.com
+    region: eu-west-1
+    bucket: acme-command-control
+    prefix: executions/
+    # Without keys, the AWS credential chain (instance or task role) is used:
+    # access_key_id: AKIA…
+    # secret_access_key_file: /run/secrets/s3-secret
+```
+
+```yaml
+logs:
+  store: gcs
+  gcs:
+    bucket: acme-command-control
+    prefix: executions/
+    # Without a key file, Application Default Credentials (workload identity,
+    # the VM's service account) are used.
+    # credentials_file: /run/secrets/gcs-service-account.json
+```
+
+The server needs to read, write and delete objects under the prefix (for S3,
+`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:ListBucket` for the startup check;
+for GCS, the Storage Object User role on the bucket). If the bucket can't be reached, output
+stays in the database and is uploaded once it can be; the server checks every 5 minutes.
+
+Changing `logs.store` doesn't move existing output: runs from before the change show no output.
+The `filesystem` store keeps output on each server's disk, so with several replicas only the
+replica that received it can show it.
 
 ## TLS and reverse proxies
 

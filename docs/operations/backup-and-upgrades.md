@@ -11,7 +11,7 @@ description: What to back up, and how upgrades and migrations work.
 |------|-----|
 | The database (SQLite file or Postgres) | Everything: projects, jobs, inventories, credentials (encrypted), history. |
 | The master key | Without it, the credentials in the database can't be decrypted. Store it apart from the database backups. |
-| `data_dir/logs/` | Execution output. Without it history remains but logs are empty. |
+| `data_dir/logs/` | Execution output with `logs.store: filesystem`. Without it history remains but logs are empty. With `db` it is in the database; with `s3` or `gcs`, back up (or version) the bucket too. |
 
 `data_dir/git/` is a cache and can be rebuilt by syncing. Workers can be re-enrolled with a
 new join token, so their data directories don't need backups.

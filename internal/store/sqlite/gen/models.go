@@ -92,6 +92,23 @@ type Execution struct {
 	TriggerID         string
 }
 
+type ExecutionLogChunk struct {
+	ExecutionID string
+	Seq         int64
+	Ts          string
+	Step        int64
+	Node        string
+	Stream      string
+	Data        []byte
+}
+
+type ExecutionLogState struct {
+	ExecutionID string
+	Finalized   bool
+	ObjectKey   string
+	LastSeq     int64
+}
+
 type ExecutionNode struct {
 	ExecutionID string
 	Name        string

@@ -417,6 +417,11 @@ func (s *Server) watchCancel(ctx context.Context, sess *session, id string) {
 	sess.watched[id] = true
 	sess.mu.Unlock()
 	if seen {
+		// Heartbeats re-check: a cancel taken by another server reaches
+		// this one as a signal, which can be lost (D-102).
+		if ex, err := s.store.GetExecution(ctx, id); err == nil && ex.CancelRequested {
+			s.eng.CancelRequested(id)
+		}
 		return
 	}
 	signal := s.eng.CancelSignal(id)

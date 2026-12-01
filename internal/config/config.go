@@ -28,8 +28,35 @@ type Server struct {
 	// Ansible configures the embedded worker in standalone mode.
 	Ansible  Ansible  `yaml:"ansible"`
 	Webhooks Webhooks `yaml:"webhooks"`
-	Log      Log      `yaml:"log"`
-	Metrics  Metrics  `yaml:"metrics"`
+	// Logs is where execution output is kept (STO-L*, D-102).
+	Logs    Logs    `yaml:"logs"`
+	Log     Log     `yaml:"log"`
+	Metrics Metrics `yaml:"metrics"`
+}
+
+// Logs chooses the execution output store (D-014, D-102).
+type Logs struct {
+	Store string  `yaml:"store" help:"where execution output is kept: filesystem (one server), db, s3 or gcs (several servers)"`
+	S3    LogsS3  `yaml:"s3"`
+	GCS   LogsGCS `yaml:"gcs"`
+}
+
+// LogsS3 is an S3 or S3-compatible bucket for finished output.
+type LogsS3 struct {
+	Endpoint        string `yaml:"endpoint" help:"S3 endpoint URL, such as https://s3.us-east-1.amazonaws.com"`
+	Region          string `yaml:"region" help:"bucket region (optional for most S3-compatible services)"`
+	Bucket          string `yaml:"bucket" help:"bucket for finished output"`
+	Prefix          string `yaml:"prefix" help:"key prefix for output objects, such as executions/"`
+	AccessKeyID     string `yaml:"access_key_id" help:"static access key; without one the AWS credential chain is used"`
+	SecretAccessKey string `yaml:"secret_access_key" secret:"true" help:"static secret key; prefer secret_access_key_file"`
+	PathStyle       bool   `yaml:"path_style" help:"address the bucket in the URL path (MinIO and most S3-compatible services)"`
+}
+
+// LogsGCS is a Google Cloud Storage bucket for finished output.
+type LogsGCS struct {
+	Bucket          string `yaml:"bucket" help:"bucket for finished output"`
+	Prefix          string `yaml:"prefix" help:"object name prefix, such as executions/"`
+	CredentialsFile string `yaml:"credentials_file" help:"service account key file; without one Application Default Credentials are used"`
 }
 
 // Webhooks limits job webhook requests (TRG-W6).
@@ -148,6 +175,7 @@ func DefaultServer() Server {
 		Auth:     Auth{SessionTTL: 12 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour},
 		Ansible:  defaultAnsible(),
 		Webhooks: Webhooks{RateLimit: 60, Burst: 20},
+		Logs:     Logs{Store: "filesystem"},
 		Log:      Log{Level: "info", Format: "json"},
 	}
 }
@@ -202,8 +230,28 @@ func (s Server) Validate() error {
 	if s.Auth.SessionMaxAge < s.Auth.SessionTTL {
 		errs = append(errs, errors.New("auth.session_max_age must be at least auth.session_ttl"))
 	}
-	errs = append(errs, s.Log.validate(), s.Ansible.validate())
+	errs = append(errs, s.Logs.validate(), s.Log.validate(), s.Ansible.validate())
 	return errors.Join(errs...)
+}
+
+func (l Logs) validate() error {
+	switch l.Store {
+	case "filesystem", "db":
+	case "s3":
+		if l.S3.Endpoint == "" || l.S3.Bucket == "" {
+			return errors.New("logs.store s3 needs logs.s3.endpoint and logs.s3.bucket")
+		}
+		if (l.S3.AccessKeyID == "") != (l.S3.SecretAccessKey == "") {
+			return errors.New("logs.s3.access_key_id and logs.s3.secret_access_key must be set together")
+		}
+	case "gcs":
+		if l.GCS.Bucket == "" {
+			return errors.New("logs.store gcs needs logs.gcs.bucket")
+		}
+	default:
+		return fmt.Errorf("logs.store must be filesystem, db, s3 or gcs, not %q", l.Store)
+	}
+	return nil
 }
 
 // SecureCookies reports whether cookies should carry the Secure flag: when

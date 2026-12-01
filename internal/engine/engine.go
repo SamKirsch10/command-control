@@ -80,6 +80,15 @@ func New(st store.Store, keyring *secrets.Keyring, logs logstore.Store, hub *log
 
 // Notify wakes waiting workers, e.g. after an execution was queued.
 func (e *Engine) Notify() {
+	e.Wake()
+	if e.hub != nil {
+		e.hub.Signal(logstore.SignalWake, "") // workers on other servers too
+	}
+}
+
+// Wake wakes this server's idle workers only (another server's
+// SignalWake).
+func (e *Engine) Wake() {
 	e.wakeMu.Lock()
 	close(e.wake)
 	e.wake = make(chan struct{})
@@ -156,15 +165,13 @@ func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerap
 		if ex.AvoidWorker == worker && time.Since(ex.QueuedAt) < avoidFor && e.othersCanRun(worker, spec) {
 			continue
 		}
-		if ok, err := e.withinLimits(ctx, ex, spec); err != nil {
-			return workerapi.Assignment{}, nil, err
-		} else if !ok {
-			held[*ex.JobID] = true
-			continue
-		}
-		ok, err := e.store.MarkExecutionDispatched(ctx, ex.ID, worker, store.Now())
+		ok, limited, err := e.dispatchWithinLimits(ctx, ex, spec, worker)
 		if err != nil {
 			return workerapi.Assignment{}, nil, err
+		}
+		if limited {
+			held[*ex.JobID] = true
+			continue
 		}
 		if !ok {
 			continue // claimed or cancelled meanwhile
@@ -184,6 +191,29 @@ func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerap
 		return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: e}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
 	}
 	return workerapi.Assignment{}, nil, nil
+}
+
+// dispatchWithinLimits marks an execution dispatched to worker unless its
+// job is at its concurrency limit. For a limited job, checking and marking
+// hold a lock every server respects (D-102), so servers sharing a
+// database can't both start the last allowed run.
+func (e *Engine) dispatchWithinLimits(ctx context.Context, ex store.Execution, spec jobs.Spec, worker string) (dispatched, limited bool, err error) {
+	mark := func() error {
+		dispatched, err = e.store.MarkExecutionDispatched(ctx, ex.ID, worker, store.Now())
+		return err
+	}
+	if ex.JobID == nil || (spec.Concurrency != jobs.ConcurrencyQueue && spec.MaxConcurrent == 0) {
+		return dispatched, false, mark()
+	}
+	err = e.store.WithLock(ctx, "job:"+*ex.JobID, func() error {
+		ok, err := e.withinLimits(ctx, ex, spec)
+		if err != nil || !ok {
+			limited = !ok
+			return err
+		}
+		return mark()
+	})
+	return dispatched, limited, err
 }
 
 // withinLimits applies the job's concurrency policy and max_concurrent (D-033).
@@ -477,8 +507,15 @@ func (e *Engine) Cancel(ctx context.Context, id string) (bool, error) {
 		return true, nil
 	}
 	e.closeCancel(id)
+	if e.hub != nil {
+		e.hub.Signal(logstore.SignalCancel, id) // the worker may be on another server
+	}
 	return true, nil
 }
+
+// CancelRequested passes on a cancel another server took (SignalCancel)
+// to this server's worker sessions.
+func (e *Engine) CancelRequested(id string) { e.closeCancel(id) }
 
 // Recover marks executions a worker was running as lost, e.g. after the
 // embedded worker's process restarted (EXE-3).

@@ -11,12 +11,16 @@ LDFLAGS := -s -w \
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres test-ansible ee generate check-generated vendor-assets vet fmt fmt-check run clean
+.PHONY: all build test test-postgres test-s3 test-ansible ee generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
 build: ## Build a static binary (no cgo)
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/command-control
+
+build-linux: ## Build a static binary (no cgo)
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)-linux ./cmd/command-control
+
 
 test: ## Unit tests (Postgres tests skip unless a DSN is set)
 	go test -race ./...
@@ -28,6 +32,9 @@ test-postgres: ## Store conformance tests against Postgres (DSN from env or .env
 	fi; \
 	if [ -z "$$dsn" ]; then echo "set COMMAND_CONTROL_TEST_POSTGRES_DSN or create .env.test (see .env.example)"; exit 1; fi; \
 	COMMAND_CONTROL_TEST_POSTGRES_DSN="$$dsn" go test -race -count=1 -v -run . ./internal/store/postgres/
+
+test-s3: ## Log store tests against S3 (a throwaway SeaweedFS container, needs Docker)
+	./tools/tests3/run.sh
 
 # Ansible tests use ansible-playbook from COMMAND_CONTROL_TEST_ANSIBLE or PATH,
 # and run the execution environment image when docker or podman is available.
@@ -42,6 +49,13 @@ ee-localdev:## Build the localdev execution environment image (EE_IMAGE)
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile.dev .
+
+ee-localdev-linux:## Build the localdev execution environment image (EE_IMAGE)
+	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build --platform=linux/amd64 -t $(EE_IMAGE) -f ee/Dockerfile .
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build --platform=linux/amd64 -t $(EE_IMAGE) -f ee/Dockerfile.dev .
+
+
 
 test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE image, with a container runtime)
 	@bin="$${COMMAND_CONTROL_TEST_ANSIBLE:-$$(command -v ansible-playbook)}"; \

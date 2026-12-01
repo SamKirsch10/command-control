@@ -57,6 +57,7 @@ type Queries interface {
 	TriggerQueries
 	GroupQueries
 	AuditQueries
+	LogQueries
 }
 
 // SettingQueries manages runtime settings.
@@ -83,6 +84,21 @@ type Store interface {
 	Ping(ctx context.Context) error
 	Dialect() Dialect
 	Close() error
+
+	// WithLock runs fn while holding a lock named key that every server
+	// sharing the database respects (Postgres advisory locks; SQLite has
+	// one server, so it just runs fn). fn uses the store as usual.
+	WithLock(ctx context.Context, key string, fn func() error) error
+}
+
+// Notifier signals other servers that share the database (Postgres
+// LISTEN/NOTIFY, STO-L2, D-034). Notifications are hints: they can be
+// lost, so listeners also poll.
+type Notifier interface {
+	Notify(ctx context.Context, channel, payload string) error
+	// Listen calls fn with each payload sent on channel until ctx ends or
+	// the connection fails; ready is called once it is listening.
+	Listen(ctx context.Context, channel string, ready func(), fn func(payload string)) error
 }
 
 // Now returns the current time at the precision every backend can store

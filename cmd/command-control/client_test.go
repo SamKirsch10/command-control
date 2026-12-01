@@ -62,6 +62,16 @@ func startStandalone(t *testing.T) string {
 }
 
 func TestClientCommands(t *testing.T) {
+	// Output follows the same way from the filesystem and database stores.
+	for _, logs := range []string{"filesystem", "db"} {
+		t.Run(logs, func(t *testing.T) {
+			t.Setenv("COMMAND_CONTROL_LOGS_STORE", logs)
+			testClientCommands(t)
+		})
+	}
+}
+
+func testClientCommands(t *testing.T) {
 	base := startStandalone(t)
 	cfgPath := filepath.Join(t.TempDir(), "cli.yaml")
 	t.Setenv(envCLIConfig, cfgPath)

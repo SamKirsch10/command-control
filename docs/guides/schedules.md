@@ -77,4 +77,5 @@ spec:
 ## With several servers
 
 Every server checks for due schedules once a second, and each fire time is claimed in the
-database by exactly one of them, so a run never happens twice.
+database by exactly one of them, so a run never happens twice. See
+[Several servers](../operations/deployment.md#several-servers).

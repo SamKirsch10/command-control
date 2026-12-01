@@ -34,10 +34,14 @@ func Migrations() fs.FS {
 type Store struct {
 	*store.Migrator
 	queries
-	db *sql.DB
+	db  *sql.DB
+	dsn string
 }
 
-var _ store.Store = (*Store)(nil)
+var (
+	_ store.Store    = (*Store)(nil)
+	_ store.Notifier = (*Store)(nil)
+)
 
 // Open connects using a postgres:// DSN.
 func Open(ctx context.Context, dsn string, logger *slog.Logger) (*Store, error) {
@@ -57,7 +61,7 @@ func Open(ctx context.Context, dsn string, logger *slog.Logger) (*Store, error) 
 		db.Close()
 		return nil, err
 	}
-	return &Store{Migrator: m, queries: queries{q: gen.New(db)}, db: db}, nil
+	return &Store{Migrator: m, queries: queries{q: gen.New(db)}, db: db, dsn: dsn}, nil
 }
 
 func (s *Store) Dialect() store.Dialect { return store.DialectPostgres }

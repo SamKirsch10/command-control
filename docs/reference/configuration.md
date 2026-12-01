@@ -51,6 +51,13 @@ shares them: single sign-on is set on the **Admin → Settings** page (see
 | `secrets.master_key_file` | `data_dir/master.key` (SQLite, generated) | File with the master key. Required with Postgres. |
 | `secrets.previous_master_key_files` | | Retired keys still needed during [rotation](../operations/security.md#rotating-it). |
 | `ansible.*` | | The built-in worker's Ansible settings; see the worker table. |
+| `logs.store` | `filesystem` | Where run output is kept: `filesystem` (in `data_dir`, one server), `db`, `s3` or `gcs`. See [Several servers](../operations/deployment.md#several-servers). |
+| `logs.s3.endpoint`, `logs.s3.bucket` | | The S3 or S3-compatible service and bucket, such as `https://s3.us-east-1.amazonaws.com`. |
+| `logs.s3.region`, `logs.s3.prefix` | | Bucket region, and a key prefix such as `executions/`. |
+| `logs.s3.access_key_id`, `logs.s3.secret_access_key` | | Static keys (the secret is Secret; prefer `_FILE`). Without them: AWS environment variables, the shared credentials file, then the instance or container role. |
+| `logs.s3.path_style` | `false` | Put the bucket in the URL path, as MinIO and most S3-compatible services want. |
+| `logs.gcs.bucket`, `logs.gcs.prefix` | | Google Cloud Storage bucket and object name prefix. |
+| `logs.gcs.credentials_file` | | A service account key file. Without one, Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, the VM's service account). |
 | `webhooks.rate_limit` | `60` | Authenticated requests a minute each webhook accepts. `0` turns the limit off. |
 | `webhooks.burst` | `20` | Requests accepted at once before the rate applies. |
 | `log.level` | `info` | `debug`, `info`, `warn` or `error`. |

@@ -50,7 +50,9 @@ type Server struct {
 	metricsLn  net.Listener
 
 	engine *engine.Engine
-	logs   *logstore.FS
+	// relay connects servers sharing a Postgres database (STO-L2).
+	relay *logstore.Relay
+	logs  logstore.Store
 
 	workers *workergw.Server
 	grpcLn  net.Listener
@@ -158,13 +160,27 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	if err := svc.ReloadSSO(ctx); err != nil {
 		return nil, fmt.Errorf("loading single sign-on settings: %w", err)
 	}
-	if s.logs, err = logstore.NewFS(filepath.Join(s.cfg.DataDir, "logs")); err != nil {
+	if s.logs, err = s.openLogStore(ctx); err != nil {
 		return nil, err
 	}
 	hub := logstore.NewHub()
 	s.engine = engine.New(s.store, keyring, s.logs, hub, s.logger.With("component", "engine"), reg)
 	s.engine.LeaseTimeout, s.engine.LostAfter = s.cfg.GRPC.LeaseTimeout, s.cfg.GRPC.HeartbeatGrace
 	svc.UseExecution(s.engine, s.logs, hub)
+	if n, ok := s.store.(store.Notifier); ok {
+		status := func(ctx context.Context, id string) (string, error) {
+			ex, err := s.store.GetExecution(ctx, id)
+			return ex.Status, err
+		}
+		s.relay = hub.Share(n, s.logs, status, func(kind, id string) {
+			switch kind {
+			case logstore.SignalWake:
+				s.engine.Wake()
+			case logstore.SignalCancel:
+				s.engine.CancelRequested(id)
+			}
+		}, s.logger.With("component", "relay"))
+	}
 	ca, err := pki.LoadOrCreate(ctx, s.store, keyring, s.cfg.GRPC.CA.CertFile, s.cfg.GRPC.CA.KeyFile)
 	if err != nil {
 		return nil, fmt.Errorf("worker CA: %w", err)
@@ -301,6 +317,9 @@ func (s *Server) Run(ctx context.Context) error {
 	g.Go(func() error { s.syncLoop(gctx); return nil })
 	g.Go(func() error { s.scheduleLoop(gctx); return nil })
 	g.Go(func() error { s.settingsLoop(gctx); return nil })
+	if s.relay != nil {
+		g.Go(func() error { s.relay.Run(gctx); return nil })
+	}
 	if s.grpcLn != nil {
 		g.Go(func() error { return s.workers.Serve(gctx, s.grpcLn) })
 	}
@@ -327,8 +346,8 @@ func (s *Server) closeAll() {
 			_ = ln.Close()
 		}
 	}
-	if s.logs != nil {
-		_ = s.logs.Close()
+	if c, ok := s.logs.(io.Closer); ok {
+		_ = c.Close()
 	}
 	if s.store != nil {
 		if err := s.store.Close(); err != nil {
@@ -379,7 +398,7 @@ const auditPrune = time.Hour
 func (s *Server) settingsLoop(ctx context.Context) {
 	t := time.NewTicker(settingsReload)
 	defer t.Stop()
-	var pruned time.Time
+	var pruned, finalized time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -401,9 +420,23 @@ func (s *Server) settingsLoop(ctx context.Context) {
 					s.logger.Info("pruned execution history", "deleted", n)
 				}
 			}
+			if fs, ok := s.logs.(interface {
+				FinalizeStale(context.Context) (int, error)
+			}); ok && time.Since(finalized) >= finalizeRetry {
+				finalized = time.Now()
+				if n, err := fs.FinalizeStale(ctx); err != nil && ctx.Err() == nil {
+					s.logger.Warn("finalizing execution output", "error", err)
+				} else if n > 0 {
+					s.logger.Info("finalized execution output that had failed to", "executions", n)
+				}
+			}
 		}
 	}
 }
+
+// finalizeRetry is how often output whose finalize (upload) failed is
+// tried again.
+const finalizeRetry = 5 * time.Minute
 
 // scheduleTick is how often the server looks for due schedules.
 const scheduleTick = time.Second
@@ -458,4 +491,47 @@ func (s *Server) repositoryWebhook(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(res.Status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"message": res.Message})
+}
+
+// openLogStore opens the configured execution output store (D-102).
+func (s *Server) openLogStore(ctx context.Context) (logstore.Store, error) {
+	cfg := s.cfg.Logs
+	var bucket interface {
+		logstore.Bucket
+		Check(context.Context) error
+	}
+	switch cfg.Store {
+	case "db":
+		return logstore.NewShared(s.store, nil, ""), nil
+	case "s3":
+		b, err := logstore.NewS3(logstore.S3Config{Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, Bucket: cfg.S3.Bucket,
+			AccessKeyID: cfg.S3.AccessKeyID, SecretAccessKey: cfg.S3.SecretAccessKey, PathStyle: cfg.S3.PathStyle})
+		if err != nil {
+			return nil, err
+		}
+		bucket = b
+	case "gcs":
+		b, err := logstore.NewGCS(ctx, logstore.GCSConfig{Bucket: cfg.GCS.Bucket, CredentialsFile: cfg.GCS.CredentialsFile})
+		if err != nil {
+			return nil, err
+		}
+		bucket = b
+	default:
+		if s.store.Dialect() == store.DialectPostgres {
+			s.logger.Info("execution output is kept on this server's disk; with several servers, set logs.store to db, s3 or gcs")
+		}
+		return logstore.NewFS(filepath.Join(s.cfg.DataDir, "logs"))
+	}
+	// A bucket that can't be reached only delays uploads: output stays in
+	// the database until it can be.
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := bucket.Check(cctx); err != nil {
+		s.logger.Warn("checking the output bucket", "error", err)
+	}
+	prefix := cfg.S3.Prefix
+	if cfg.Store == "gcs" {
+		prefix = cfg.GCS.Prefix
+	}
+	return logstore.NewShared(s.store, bucket, prefix), nil
 }
