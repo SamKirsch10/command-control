@@ -35,8 +35,11 @@
       </div>
     </div>
 
-    <p class="small">Register this redirect URI with the provider:
-      {{if $s.RedirectURL}}<code>{{$s.RedirectURL}}</code>{{else}}<span class="alert">set <code>http.public_url</code> in the server's configuration first</span>{{end}}</p>
+    {{if $s.RedirectURL}}
+    <p class="small">Register this redirect URI with the provider: <code class="wrap">{{$s.RedirectURL}}</code></p>
+    {{else}}
+    <p class="alert small">Set <code>http.public_url</code> in the server's configuration first. The provider sends people back to <code>&lt;public URL&gt;/auth/oidc/callback</code>, which you register with it.</p>
+    {{end}}
 
     <details {{if or $d.Errors (ne $s.UsernameClaim "preferred_username") (ne $s.GroupsClaim "groups")}}open{{end}}>
       <summary>Claims, scopes and the button</summary>

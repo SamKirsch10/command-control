@@ -220,13 +220,16 @@ button.primary.inline { width: auto; margin-top: 0; padding: 0.55rem 1.2rem; }
 .warn { color: var(--warn-text); font-size: 0.85rem; }
 
 .form { max-width: 640px; }
-.form label:first-child { margin-top: 0; }
+/* Only the form's own first label (or first row): labels inside grid
+   cells keep their spacing. */
+.form > label:first-child, .form > .grid-2:first-child label { margin-top: 0; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .field-error { color: var(--danger-text); font-size: 0.85rem; margin: 0.25rem 0 0; }
 .form-actions { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap; }
 .danger-link { color: var(--danger); margin-left: auto; }
-label.check { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0.4rem 0 0; }
-label.check input { width: auto; }
+label.check { display: flex; align-items: flex-start; gap: 0.4rem; font-weight: 400; margin: 0.4rem 0 0; }
+/* Line the box up with the first line of a label that wraps. */
+label.check input { width: auto; flex: none; margin-top: 0.2em; }
 .label { font-weight: 500; margin: 1rem 0 0.25rem; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 .alert ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
