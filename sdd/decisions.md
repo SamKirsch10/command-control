@@ -549,3 +549,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - Claims of jobs with `concurrency: queue` or `max_concurrent` check and dispatch under a Postgres advisory lock per job, so two servers can't both start the last allowed run.
 - **Why:** hints rather than data keep NOTIFY payloads small and make a lost notification only a delay. The rows-then-object design gives live output on every server without object storage appends, and keeps the object store optional.
 - **Alternatives:** routing viewers to the ingesting server; streaming output through NOTIFY; the official cloud SDKs (much larger dependencies for three calls).
+
+## D-103: Project pages with a sidebar
+- **Decision:** A project's sections are separate pages, listed in a sidebar on every page inside the project: Jobs (the landing page, with recent executions), Executions, Inventories, Repositories, Credentials, Host keys and Members (`/projects/{p}`, `/projects/{p}/executions`, `/inventories`, `/repositories`, `/credentials`, `/host-keys`, `/members`). The current section comes from the URL, so nested pages (a job, an inventory, a credential form) highlight their section without each handler saying so. Breadcrumbs of inventory, credential and repository pages include the section. At narrow widths the sidebar becomes a scrolling row of tabs. Error pages don't show it.
+- **Why:** the single project page had grown to seven sections; each page now loads only what it shows.

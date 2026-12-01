@@ -153,8 +153,11 @@ func TestJobEditorRunAndExecutionPages(t *testing.T) {
 		t.Fatalf("executions list:\n%s", body)
 	}
 	_, body = e.do(pa, "GET", "/projects/web", nil)
-	if !strings.Contains(body, "greet") || !strings.Contains(body, "Run command") || !strings.Contains(body, "Trusted host keys") || !strings.Contains(body, "SHA256:") {
+	if !strings.Contains(body, "greet") || !strings.Contains(body, "Run command") || strings.Contains(body, "Trusted host keys") {
 		t.Fatalf("project page:\n%s", body)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/host-keys", nil); !strings.Contains(body, "Trusted host keys") || !strings.Contains(body, "SHA256:") {
+		t.Fatalf("host keys page:\n%s", body)
 	}
 
 	// Ad-hoc command.

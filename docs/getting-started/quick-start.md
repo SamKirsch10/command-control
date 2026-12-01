@@ -43,7 +43,7 @@ Reload the home page and open the **web** project.
 
 ## 3. Add a credential
 
-On the project page choose **New credential**, type **SSH private key**. Give it a name
+In the project's sidebar open **Credentials** and choose **New credential**, type **SSH private key**. Give it a name
 (`deploy-key`), a username and the private key. Secrets are encrypted and never shown again.
 
 ## 4. Add an inventory and nodes

@@ -387,7 +387,7 @@ func (u *UI) forgetHostKey(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, projectURL(pname)+"#host-keys", http.StatusSeeOther)
+	http.Redirect(w, r, projectURL(pname)+"/host-keys", http.StatusSeeOther)
 }
 
 func shortID(id string) string {

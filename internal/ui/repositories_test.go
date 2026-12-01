@@ -42,8 +42,8 @@ func TestRepositoryPages(t *testing.T) {
 		!strings.Contains(body, "+ Job/uptime") || !strings.Contains(body, "/sync-hook") {
 		t.Fatalf("add repository: %d\n%s", resp.StatusCode, body)
 	}
-	if _, body = e.do(pa, "GET", "/projects/web", nil); !strings.Contains(body, `href="/projects/web/repositories/infra"`) {
-		t.Fatal("project page doesn't list the repository")
+	if _, body = e.do(pa, "GET", "/projects/web/repositories", nil); !strings.Contains(body, `href="/projects/web/repositories/infra"`) {
+		t.Fatal("repositories page doesn't list the repository")
 	}
 
 	// The job is read-only, with a way to detach it.

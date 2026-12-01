@@ -391,3 +391,29 @@ input.narrow { max-width: 8rem; }
 @media (max-width: 600px) {
   .menu-who { display: none; }
 }
+
+/* Project sidebar: the project's pages, on every page inside a project. */
+.shell { display: flex; align-items: flex-start; max-width: calc(960px + 12rem); margin: 0 auto; }
+.shell > .page { flex: 1; min-width: 0; margin: 0; }
+.project-nav {
+  flex: 0 0 11rem; position: sticky; top: 0; display: flex; flex-direction: column; gap: 1px;
+  padding: 1.5rem 0 1.5rem 1rem;
+}
+.project-nav a {
+  display: block; padding: 0.4rem 0.7rem; border-radius: 6px; color: var(--text); text-decoration: none; font-weight: 400;
+}
+.project-nav a:hover, .project-nav a:focus-visible { background: var(--code-bg); }
+.project-nav a[aria-current="page"] { background: var(--badge-bg); color: var(--badge-text); font-weight: 600; }
+.project-nav .project-nav-name {
+  font-weight: 600; color: var(--muted); font-size: 0.85rem; margin-bottom: 0.35rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .shell { flex-direction: column; align-items: stretch; }
+  .project-nav {
+    position: static; flex-direction: row; flex-basis: auto; gap: 0.25rem; overflow-x: auto;
+    padding: 0.75rem 1rem 0; border-bottom: 1px solid var(--border);
+  }
+  .project-nav a { white-space: nowrap; border-radius: 6px 6px 0 0; }
+  .project-nav .project-nav-name { display: none; }
+}

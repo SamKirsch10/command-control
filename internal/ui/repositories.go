@@ -51,7 +51,7 @@ func (u *UI) renderRepository(w http.ResponseWriter, r *http.Request, status int
 	d.Project = pname
 	d.CanManage, d.CanSync = access.Can(auth.PermRepositoryManage), access.Can(auth.PermJobEdit)
 	d.WebhookURL = u.baseURL(r) + "/api/v1/repositories/" + d.Repo.ID + "/sync-hook"
-	d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "Repositories"}, {Label: rname}}
+	d.Crumbs = append(sectionCrumbs(pname, "repositories"), crumb{Label: rname})
 	u.render(w, r, status, "repository", d)
 }
 
@@ -108,10 +108,10 @@ func (u *UI) repositoryFormPage(w http.ResponseWriter, r *http.Request, status i
 	}
 	if d.Editing {
 		d.CancelURL = repositoryURL(pname, d.Form.Name)
-		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: d.Form.Name, URL: d.CancelURL}, {Label: "Settings"}}
+		d.Crumbs = append(sectionCrumbs(pname, "repositories"), crumb{Label: d.Form.Name, URL: d.CancelURL}, crumb{Label: "Settings"})
 	} else {
-		d.CancelURL = projectURL(pname)
-		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New repository"}}
+		d.CancelURL = projectURL(pname) + "/repositories"
+		d.Crumbs = append(sectionCrumbs(pname, "repositories"), crumb{Label: "New repository"})
 	}
 	u.render(w, r, status, "repository_form", d)
 }
@@ -226,7 +226,7 @@ func (u *UI) repositoryDeletion() deletion {
 			p, name := r.PathValue("project"), r.PathValue("repository")
 			_, err := u.svc.GetRepository(r.Context(), p, name)
 			return confirmData{
-				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: name, URL: repositoryURL(p, name)}, {Label: "Delete"}},
+				Crumbs: append(sectionCrumbs(p, "repositories"), crumb{Label: name, URL: repositoryURL(p, name)}, crumb{Label: "Delete"}),
 				Title:  "Delete repository " + name + "?", Button: "Delete repository", CancelURL: repositoryURL(p, name),
 				Message: "This removes the repository and every job and inventory it defines. Their past executions are kept.",
 			}, err
@@ -234,7 +234,7 @@ func (u *UI) repositoryDeletion() deletion {
 		do: func(r *http.Request) error {
 			return u.svc.DeleteRepository(r.Context(), r.PathValue("project"), r.PathValue("repository"))
 		},
-		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) + "/repositories" },
 	}
 }
 

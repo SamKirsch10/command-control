@@ -19,7 +19,18 @@ import (
 
 type crumb struct{ Label, URL string }
 
-func projectURL(p string) string        { return "/projects/" + p }
+func projectURL(p string) string { return "/projects/" + p }
+
+// sectionCrumbs are the crumbs of a project section's page ("inventories",
+// "credentials", …), to which a page adds its own.
+func sectionCrumbs(p, section string) []crumb {
+	for _, sec := range projectSections {
+		if sec.Key == section {
+			return []crumb{{Label: p, URL: projectURL(p)}, {Label: sec.Label, URL: projectURL(p) + sec.Path}}
+		}
+	}
+	return []crumb{{Label: p, URL: projectURL(p)}}
+}
 func inventoryURL(p, inv string) string { return projectURL(p) + "/inventories/" + inv }
 func credentialURL(p, c string) string  { return projectURL(p) + "/credentials/" + c }
 
@@ -56,6 +67,7 @@ func formErrors(err error) []service.FieldError {
 type projectData struct {
 	Project              store.Project
 	Access               service.Access
+	Section              string // which of projectSections this page is
 	Crumbs               []crumb
 	Jobs                 []service.JobView
 	Executions           []store.Execution
@@ -74,46 +86,103 @@ type projectData struct {
 	CanForgetKeys        bool
 }
 
-func (u *UI) projectPage(w http.ResponseWriter, r *http.Request) {
-	if requireUser(w, r) == nil {
-		return
+// projectSection is an entry of the project sidebar.
+type projectSection struct {
+	Key, Label string
+	// Path follows the project's URL ("" for the landing page).
+	Path string
+}
+
+// projectSections are the project's pages, in sidebar order.
+var projectSections = []projectSection{
+	{"jobs", "Jobs", ""},
+	{"executions", "Executions", "/executions"},
+	{"inventories", "Inventories", "/inventories"},
+	{"repositories", "Repositories", "/repositories"},
+	{"credentials", "Credentials", "/credentials"},
+	{"host-keys", "Host keys", "/host-keys"},
+	{"members", "Members", "/members"},
+}
+
+// projectNav is the sidebar of pages inside a project.
+type projectNav struct {
+	Project  string
+	Section  string // the current section's Key
+	Sections []projectSection
+}
+
+// navFor returns the project sidebar for a request under /projects/{project}.
+func navFor(r *http.Request) *projectNav {
+	name := r.PathValue("project")
+	if name == "" {
+		return nil
 	}
-	ctx, name := r.Context(), r.PathValue("project")
-	p, access, err := u.svc.ProjectAccess(ctx, name)
-	if err != nil {
-		u.fail(w, r, err)
-		return
-	}
-	d := projectData{
-		Project: p, Access: access, Crumbs: []crumb{{Label: p.Name}},
-		CanEditInventory: access.Can(auth.PermInventoryEdit), CanManageCredentials: access.Can(auth.PermCredentialManage),
-		CanEditJobs: access.Can(auth.PermJobEdit), CanRun: access.Can(auth.PermExecutionRun),
-		CanAdhoc: access.Can(auth.PermAdhocRun), CanForgetKeys: access.Can(auth.PermHostKeyAccept),
-		CanManageRepos: access.Can(auth.PermRepositoryManage),
-	}
-	steps := []func() error{
-		func() (err error) { d.Jobs, err = u.svc.ListJobs(ctx, name); return },
-		func() (err error) {
-			d.Executions, _, err = u.svc.ListExecutions(ctx, name, service.ExecutionFilter{Limit: 10})
-			return
-		},
-		func() (err error) { d.Inventories, err = u.svc.ListInventories(ctx, name); return },
-		func() (err error) { d.Credentials, err = u.svc.ListCredentials(ctx, name); return },
-		func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return },
-		func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
-		func() (err error) { d.GroupMembers, err = u.svc.ListGroupRoleBindings(ctx, name); return },
-		func() (err error) { d.Repositories, err = u.svc.ListRepositories(ctx, name); return },
-	}
-	for _, step := range steps {
-		if err = step(); err != nil {
-			break
+	rest := strings.TrimPrefix(r.URL.Path, projectURL(name))
+	first, _, _ := strings.Cut(strings.TrimPrefix(rest, "/"), "/")
+	section := "jobs" // jobs, run-command, schedules, webhooks, chain-rules
+	for _, sec := range projectSections {
+		if sec.Path != "" && "/"+first == sec.Path {
+			section = sec.Key
 		}
 	}
-	if err != nil {
-		u.fail(w, r, err)
-		return
+	return &projectNav{Project: name, Section: section, Sections: projectSections}
+}
+
+// projectPage loads the project and what one of its pages shows.
+func (u *UI) projectPage(section string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requireUser(w, r) == nil {
+			return
+		}
+		ctx, name := r.Context(), r.PathValue("project")
+		p, access, err := u.svc.ProjectAccess(ctx, name)
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		d := projectData{
+			Project: p, Access: access, Section: section,
+			CanEditInventory: access.Can(auth.PermInventoryEdit), CanManageCredentials: access.Can(auth.PermCredentialManage),
+			CanEditJobs: access.Can(auth.PermJobEdit), CanRun: access.Can(auth.PermExecutionRun),
+			CanAdhoc: access.Can(auth.PermAdhocRun), CanForgetKeys: access.Can(auth.PermHostKeyAccept),
+			CanManageRepos: access.Can(auth.PermRepositoryManage),
+		}
+		d.Crumbs = sectionCrumbs(p.Name, section)
+		if section == "jobs" {
+			d.Crumbs = []crumb{{Label: p.Name}}
+		}
+		var steps []func() error
+		switch section {
+		case "jobs":
+			steps = []func() error{
+				func() (err error) { d.Jobs, err = u.svc.ListJobs(ctx, name); return },
+				func() (err error) {
+					d.Executions, _, err = u.svc.ListExecutions(ctx, name, service.ExecutionFilter{Limit: 10})
+					return
+				},
+			}
+		case "inventories":
+			steps = []func() error{func() (err error) { d.Inventories, err = u.svc.ListInventories(ctx, name); return }}
+		case "repositories":
+			steps = []func() error{func() (err error) { d.Repositories, err = u.svc.ListRepositories(ctx, name); return }}
+		case "credentials":
+			steps = []func() error{func() (err error) { d.Credentials, err = u.svc.ListCredentials(ctx, name); return }}
+		case "host-keys":
+			steps = []func() error{func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return }}
+		case "members":
+			steps = []func() error{
+				func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
+				func() (err error) { d.GroupMembers, err = u.svc.ListGroupRoleBindings(ctx, name); return },
+			}
+		}
+		for _, step := range steps {
+			if err = step(); err != nil {
+				u.fail(w, r, err)
+				return
+			}
+		}
+		u.render(w, r, http.StatusOK, "project", d)
 	}
-	u.render(w, r, http.StatusOK, "project", d)
 }
 
 // --- inventory page and node filter
@@ -182,7 +251,7 @@ func (u *UI) inventoryPage(w http.ResponseWriter, r *http.Request) {
 	u.render(w, r, http.StatusOK, "inventory", inventoryData{
 		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canEdit && !fromGit, CanDetach: canEdit && fromGit,
 		CanRefresh: canRefresh, Results: res,
-		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: iname}},
+		Crumbs: append(sectionCrumbs(pname, "inventories"), crumb{Label: iname}),
 	})
 }
 
@@ -326,10 +395,10 @@ func (u *UI) inventoryFormPage(w http.ResponseWriter, r *http.Request, status in
 	}
 	if d.Editing {
 		d.CancelURL = inventoryURL(pname, d.Form.Name)
-		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: d.Form.Name, URL: d.CancelURL}, {Label: "Settings"}}
+		d.Crumbs = append(sectionCrumbs(pname, "inventories"), crumb{Label: d.Form.Name, URL: d.CancelURL}, crumb{Label: "Settings"})
 	} else {
-		d.CancelURL = projectURL(pname)
-		d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New inventory"}}
+		d.CancelURL = projectURL(pname) + "/inventories"
+		d.Crumbs = append(sectionCrumbs(pname, "inventories"), crumb{Label: "New inventory"})
 	}
 	u.render(w, r, status, "inventory_form", d)
 }
@@ -491,7 +560,7 @@ func (u *UI) nodeFormPage(w http.ResponseWriter, r *http.Request, status int, d 
 		label = d.Form.Name
 		d.DeleteURL = inventoryURL(pname, iname) + "/nodes/" + d.Form.Name + "/delete"
 	}
-	d.Crumbs = []crumb{{Label: pname, URL: projectURL(pname)}, {Label: iname, URL: d.CancelURL}, {Label: label}}
+	d.Crumbs = append(sectionCrumbs(pname, "inventories"), crumb{Label: iname, URL: d.CancelURL}, crumb{Label: label})
 	u.render(w, r, status, "node_form", d)
 }
 
@@ -626,14 +695,14 @@ func (u *UI) newCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pname := r.PathValue("project")
-	crumbs := []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New credential"}}
+	crumbs := append(sectionCrumbs(pname, "credentials"), crumb{Label: "New credential"})
 	t, ok := service.LookupCredentialType(r.URL.Query().Get("type"))
 	if !ok {
 		u.render(w, r, http.StatusOK, "credential_types", credentialTypesData{Crumbs: crumbs, Types: service.CredentialTypes()})
 		return
 	}
 	u.render(w, r, http.StatusOK, "credential_form", credentialFormData{
-		Crumbs: crumbs, Type: t, Fields: map[string]string{}, CanManage: true, CancelURL: projectURL(pname),
+		Crumbs: crumbs, Type: t, Fields: map[string]string{}, CanManage: true, CancelURL: projectURL(pname) + "/credentials",
 	})
 }
 
@@ -691,8 +760,8 @@ func (u *UI) createCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	// Secrets are never echoed back into the form.
 	u.render(w, r, http.StatusBadRequest, "credential_form", credentialFormData{
-		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "New credential"}},
-		Type:   t, Name: name, Description: desc, Fields: fields, Errors: errs, CanManage: true, CancelURL: projectURL(pname),
+		Crumbs: append(sectionCrumbs(pname, "credentials"), crumb{Label: "New credential"}),
+		Type:   t, Name: name, Description: desc, Fields: fields, Errors: errs, CanManage: true, CancelURL: projectURL(pname) + "/credentials",
 	})
 }
 
@@ -710,10 +779,10 @@ func (u *UI) credentialPage(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	t, _ := service.LookupCredentialType(c.Type)
 	u.render(w, r, status, "credential_form", credentialFormData{
-		Crumbs: []crumb{{Label: pname, URL: projectURL(pname)}, {Label: c.Name}},
+		Crumbs: append(sectionCrumbs(pname, "credentials"), crumb{Label: c.Name}),
 		Type:   t, Name: c.Name, Description: c.Description, Fields: c.Fields, SecretKeys: c.SecretKeys, Errors: errs,
 		Editing: true, CanManage: access.Can(auth.PermCredentialManage),
-		CancelURL: projectURL(pname), DeleteURL: credentialURL(pname, c.Name) + "/delete",
+		CancelURL: projectURL(pname) + "/credentials", DeleteURL: credentialURL(pname, c.Name) + "/delete",
 	})
 }
 
@@ -742,7 +811,7 @@ func (u *UI) updateCredential(w http.ResponseWriter, r *http.Request) {
 			Description: &desc, Fields: fields, Secrets: secretValues,
 		})
 		if err == nil {
-			http.Redirect(w, r, projectURL(pname), http.StatusSeeOther)
+			http.Redirect(w, r, projectURL(pname)+"/credentials", http.StatusSeeOther)
 			return
 		}
 		if errs = formErrors(err); errs == nil {
@@ -835,7 +904,7 @@ func (u *UI) deletions() (inventory, node, credential deletion) {
 			p, i := r.PathValue("project"), r.PathValue("inventory")
 			inv, err := u.svc.GetInventory(r.Context(), p, i)
 			return confirmData{
-				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: i, URL: inventoryURL(p, i)}, {Label: "Delete"}},
+				Crumbs: append(sectionCrumbs(p, "inventories"), crumb{Label: i, URL: inventoryURL(p, i)}, crumb{Label: "Delete"}),
 				Title:  "Delete inventory " + i + "?", Button: "Delete inventory", CancelURL: inventoryURL(p, i),
 				Message: fmt.Sprintf("This removes the inventory and its %d nodes. It cannot be undone.", inv.NodeCount),
 			}, err
@@ -843,7 +912,7 @@ func (u *UI) deletions() (inventory, node, credential deletion) {
 		do: func(r *http.Request) error {
 			return u.svc.DeleteInventory(r.Context(), r.PathValue("project"), r.PathValue("inventory"))
 		},
-		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) + "/inventories" },
 	}
 	node = deletion{
 		perm: auth.PermInventoryEdit,
@@ -851,7 +920,7 @@ func (u *UI) deletions() (inventory, node, credential deletion) {
 			p, i, n := r.PathValue("project"), r.PathValue("inventory"), r.PathValue("node")
 			_, err := u.svc.GetNode(r.Context(), p, i, n)
 			return confirmData{
-				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: i, URL: inventoryURL(p, i)}, {Label: n}},
+				Crumbs: append(sectionCrumbs(p, "inventories"), crumb{Label: i, URL: inventoryURL(p, i)}, crumb{Label: n}),
 				Title:  "Remove node " + n + "?", Button: "Remove node", CancelURL: inventoryURL(p, i),
 				Message: "The node is removed from the inventory.",
 			}, err
@@ -867,7 +936,7 @@ func (u *UI) deletions() (inventory, node, credential deletion) {
 			p, c := r.PathValue("project"), r.PathValue("credential")
 			_, err := u.svc.GetCredential(r.Context(), p, c)
 			return confirmData{
-				Crumbs: []crumb{{Label: p, URL: projectURL(p)}, {Label: c, URL: credentialURL(p, c)}, {Label: "Delete"}},
+				Crumbs: append(sectionCrumbs(p, "credentials"), crumb{Label: c, URL: credentialURL(p, c)}, crumb{Label: "Delete"}),
 				Title:  "Delete credential " + c + "?", Button: "Delete credential", CancelURL: credentialURL(p, c),
 				Message: "Its secrets are destroyed. It cannot be undone.",
 			}, err
@@ -875,7 +944,7 @@ func (u *UI) deletions() (inventory, node, credential deletion) {
 		do: func(r *http.Request) error {
 			return u.svc.DeleteCredential(r.Context(), r.PathValue("project"), r.PathValue("credential"))
 		},
-		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) },
+		done: func(r *http.Request) string { return projectURL(r.PathValue("project")) + "/credentials" },
 	}
 	return
 }

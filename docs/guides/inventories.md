@@ -53,7 +53,7 @@ spec:
 Each inventory has a `host_key_policy`:
 
 - `tofu` (default): the first key a host presents is trusted and stored; a different key
-  later fails that node with "host key changed". The project page lists trusted keys; a
+  later fails that node with "host key changed". The project's **Host keys** page lists trusted keys; a
   project admin can **Forget** one after a legitimate change.
 - `strict`: only keys loaded ahead of time (a node's `host_key`) are accepted.
 - `insecure`: no checking. Every run logs a warning.

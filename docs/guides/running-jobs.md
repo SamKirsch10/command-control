@@ -66,5 +66,5 @@ finishes you can **Retry failed nodes** (the same command, only on the nodes tha
 
 ## History
 
-**All executions** on the project page lists runs, newest first, and filters by job and
+**Executions** in the project's sidebar lists runs, newest first, and filters by job and
 status. Through the API: `GET /api/v1/projects/{project}/executions?job=deploy&status=failed`.

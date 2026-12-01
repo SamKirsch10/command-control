@@ -9,7 +9,7 @@ A credential holds secrets for jobs and inventories to use. Secrets are encrypte
 server's master key, are never returned by the UI or API after saving, and are masked as
 `****` wherever they appear in job output.
 
-Create them on the project page with **New credential** (project admins). Editing one
+Create them on the project's **Credentials** page with **New credential** (project admins). Editing one
 replaces only the secrets you fill in; blank secret fields keep their stored value.
 
 ## Types

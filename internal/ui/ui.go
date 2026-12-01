@@ -116,7 +116,10 @@ func (u *UI) Handler() http.Handler {
 	const node = inv + "/nodes/{node}"
 	const cred = proj + "/credentials/{credential}"
 	delInv, delNode, delCred := u.deletions()
-	mux.HandleFunc("GET "+proj, u.projectPage)
+	mux.HandleFunc("GET "+proj, u.projectPage("jobs"))
+	for _, sec := range []string{"inventories", "repositories", "credentials", "host-keys", "members"} {
+		mux.HandleFunc("GET "+proj+"/"+sec, u.projectPage(sec))
+	}
 	mux.HandleFunc("GET "+proj+"/inventories/new", u.newInventory)
 	mux.HandleFunc("POST "+proj+"/inventories/new", u.createInventory)
 	mux.HandleFunc("GET "+inv, u.inventoryPage)
@@ -230,6 +233,8 @@ type page struct {
 	Admin        bool // effective global admin
 	Data         any
 	AssetVersion string
+	// Nav is the project sidebar on pages inside a project.
+	Nav *projectNav
 }
 
 type errorPage struct{ Title, Message string }
@@ -240,8 +245,12 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 	if p, _ := auth.FromContext(r.Context()); p != nil {
 		user, admin = &p.User, p.Admin
 	}
+	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion}
+	if status < 400 && name != "error" {
+		pg.Nav = navFor(r) // error pages may be for a project the user can't see
+	}
 	var buf bytes.Buffer
-	if err := u.pages[name].ExecuteTemplate(&buf, "layout", page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion}); err != nil {
+	if err := u.pages[name].ExecuteTemplate(&buf, "layout", pg); err != nil {
 		u.logger.Error("rendering page", "page", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

@@ -38,9 +38,21 @@
     </details>
   </header>
   {{end}}
+  {{if .Nav}}
+  <div class="shell">
+    <nav class="project-nav" aria-label="Project">
+      <a class="project-nav-name mono" href="/projects/{{.Nav.Project}}" title="{{.Nav.Project}}">{{.Nav.Project}}</a>
+      {{range .Nav.Sections}}<a href="/projects/{{$.Nav.Project}}{{.Path}}"{{if eq .Key $.Nav.Section}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+    <main class="page">
+      {{template "content" .}}
+    </main>
+  </div>
+  {{else}}
   <main class="{{block "main-class" .}}page{{end}}">
     {{block "content" .}}{{end}}
   </main>
+  {{end}}
 </body>
 </html>
 {{end}}

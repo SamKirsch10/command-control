@@ -57,7 +57,7 @@ command-control admin user set-password alice      # also signs them out everywh
 command-control admin user list
 ```
 
-The project page lists its members, the groups with roles, and their roles.
+The project's **Members** page lists its members, the groups with roles, and their roles.
 
 ## Groups
 

@@ -50,10 +50,13 @@ func TestInventoryAndCredentialCRUD(t *testing.T) {
 	e := newEnv(t)
 	pa := e.signIn("pa", store.RoleProjectAdmin, false)
 
-	// Project page shows both "New" buttons for a project-admin.
-	_, body := e.do(pa, "GET", "/projects/web", nil)
-	if !strings.Contains(body, "New inventory") || !strings.Contains(body, "New credential") {
-		t.Fatalf("project page:\n%s", body)
+	// The section pages show their "New" buttons to a project-admin.
+	_, body := e.do(pa, "GET", "/projects/web/inventories", nil)
+	if !strings.Contains(body, "New inventory") || !strings.Contains(body, `href="/projects/web/inventories" aria-current="page"`) {
+		t.Fatalf("inventories page:\n%s", body)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/credentials", nil); !strings.Contains(body, "New credential") {
+		t.Fatalf("credentials page:\n%s", body)
 	}
 
 	// Credentials: pick a type, then create.
@@ -143,7 +146,7 @@ func TestInventoryAndCredentialCRUD(t *testing.T) {
 
 	// Credential update keeps the secret when the input is blank.
 	resp, body = e.do(pa, "POST", "/projects/web/credentials/deploy", url.Values{"description": {"Deploy user"}, "field.username": {"root"}})
-	wantRedirect(t, resp, body, "/projects/web")
+	wantRedirect(t, resp, body, "/projects/web/credentials")
 	c, _ := e.ui.svc.GetCredential(e.asUser(t, "pa"), "web", "deploy")
 	if c.Fields["username"] != "root" || c.Description != "Deploy user" || strings.Join(c.SecretKeys, ",") != "password" {
 		t.Fatalf("updated credential = %+v", c)
@@ -157,9 +160,9 @@ func TestInventoryAndCredentialCRUD(t *testing.T) {
 	resp, body = e.do(pa, "POST", "/projects/web/inventories/prod/nodes/db-01/delete", url.Values{})
 	wantRedirect(t, resp, body, "/projects/web/inventories/prod")
 	resp, body = e.do(pa, "POST", "/projects/web/inventories/prod/delete", url.Values{})
-	wantRedirect(t, resp, body, "/projects/web")
+	wantRedirect(t, resp, body, "/projects/web/inventories")
 	resp, body = e.do(pa, "POST", "/projects/web/credentials/deploy/delete", url.Values{})
-	wantRedirect(t, resp, body, "/projects/web")
+	wantRedirect(t, resp, body, "/projects/web/credentials")
 }
 
 func TestCredentialInUseShowsConflict(t *testing.T) {
@@ -184,9 +187,12 @@ func TestViewerIsReadOnly(t *testing.T) {
 	e.do(pa, "POST", "/projects/web/credentials/new", url.Values{"type": {"generic"}, "name": {"aws"}, "freeform": {"AWS_KEY=abc"}})
 	viewer := e.signIn("vic", store.RoleViewer, false)
 
-	_, body := e.do(viewer, "GET", "/projects/web", nil)
-	if strings.Contains(body, "New inventory") || strings.Contains(body, "New credential") || !strings.Contains(body, "prod") {
-		t.Fatalf("viewer project page:\n%s", body)
+	_, body := e.do(viewer, "GET", "/projects/web/inventories", nil)
+	if strings.Contains(body, "New inventory") || !strings.Contains(body, "prod") {
+		t.Fatalf("viewer inventories page:\n%s", body)
+	}
+	if _, body = e.do(viewer, "GET", "/projects/web/credentials", nil); strings.Contains(body, "New credential") || !strings.Contains(body, "aws") {
+		t.Fatalf("viewer credentials page:\n%s", body)
 	}
 	_, body = e.do(viewer, "GET", "/projects/web/inventories/prod", nil)
 	if strings.Contains(body, "Add node") {
@@ -225,4 +231,51 @@ func readBody(t *testing.T, resp *http.Response) string {
 		t.Fatal(err)
 	}
 	return b.String()
+}
+
+func TestProjectSidebar(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.do(pa, "POST", "/projects/web/inventories/new", url.Values{"name": {"prod"}, "default_port": {"22"}, "host_key_policy": {"tofu"}})
+	current := func(path string) string {
+		t.Helper()
+		resp, body := e.do(pa, "GET", path, nil)
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+		i := strings.Index(body, `aria-current="page"`)
+		if i < 0 {
+			t.Fatalf("%s has no current section:\n%s", path, body)
+		}
+		start := strings.LastIndex(body[:i], `href="`) + len(`href="`)
+		return body[start : start+strings.Index(body[start:], `"`)]
+	}
+	for path, want := range map[string]string{
+		"/projects/web":                  "/projects/web",
+		"/projects/web/jobs/new":         "/projects/web",
+		"/projects/web/run-command":      "/projects/web",
+		"/projects/web/executions":       "/projects/web/executions",
+		"/projects/web/inventories":      "/projects/web/inventories",
+		"/projects/web/inventories/prod": "/projects/web/inventories",
+		"/projects/web/credentials/new":  "/projects/web/credentials",
+		"/projects/web/repositories/new": "/projects/web/repositories",
+		"/projects/web/host-keys":        "/projects/web/host-keys",
+		"/projects/web/members":          "/projects/web/members",
+	} {
+		if got := current(path); got != want {
+			t.Errorf("%s: current section %s, want %s", path, got, want)
+		}
+	}
+	_, body := e.do(pa, "GET", "/projects/web/inventories/prod", nil)
+	if !strings.Contains(body, `<a href="/projects/web/inventories">Inventories</a>`) {
+		t.Error("inventory crumbs lack the section")
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/members", nil); !strings.Contains(body, "<h1>Members</h1>") || !strings.Contains(body, "pa") {
+		t.Fatalf("members page:\n%s", body)
+	}
+	outsider := e.signIn("out", "", false)
+	resp, body := e.do(outsider, "GET", "/projects/web/members", nil)
+	if resp.StatusCode != 404 || strings.Contains(body, "project-nav") {
+		t.Fatalf("outsider: %d, sidebar shown: %v", resp.StatusCode, strings.Contains(body, "project-nav"))
+	}
 }

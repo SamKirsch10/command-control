@@ -14,7 +14,7 @@ A project can sync Git repositories. A repository does two things:
 
 ## Adding a repository
 
-Project admins choose **Add repository** on the project page:
+Project admins choose **Add repository** on the project's **Repositories** page:
 
 | Setting | Notes |
 |---------|-------|
