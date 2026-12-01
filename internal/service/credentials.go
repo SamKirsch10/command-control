@@ -97,6 +97,9 @@ func (s *Service) CreateCredential(ctx context.Context, project string, in Crede
 	if errors.Is(err, store.ErrConflict) {
 		return store.Credential{}, conflict("credential_exists", "credential "+name+" already exists in project "+project)
 	}
+	if err == nil {
+		s.audit(ctx, "credential.create", "credential", name, &p, map[string]any{"type": t.Name})
+	}
 	return c, err
 }
 
@@ -161,6 +164,9 @@ func (s *Service) UpdateCredential(ctx context.Context, project, name string, in
 		out, err = q.UpdateCredential(ctx, c)
 		return err
 	})
+	if err == nil {
+		s.audit(ctx, "credential.update", "credential", out.Name, &p, nil)
+	}
 	return out, err
 }
 
@@ -184,6 +190,9 @@ func (s *Service) DeleteCredential(ctx context.Context, project, name string) er
 	err = s.store.DeleteCredential(ctx, c.ID)
 	if errors.Is(err, store.ErrConflict) { // referenced concurrently
 		return credentialInUse(name, 1)
+	}
+	if err == nil {
+		s.audit(ctx, "credential.delete", "credential", name, &p, nil)
 	}
 	return err
 }

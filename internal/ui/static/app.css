@@ -352,3 +352,10 @@ code.wrap { overflow-wrap: anywhere; }
 .login details.local-login summary { cursor: pointer; margin-bottom: 0.5rem; }
 .topbar-user a.who { color: inherit; text-decoration: none; }
 .topbar-user a.who:hover { text-decoration: underline; }
+
+/* Audit log */
+form.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+form.filters input { flex: 1 1 10rem; min-width: 0; }
+.table.audit td.wrap-anywhere { overflow-wrap: anywhere; max-width: 32rem; }
+.row-inline { display: flex; gap: 0.5rem; align-items: center; }
+input.narrow { max-width: 8rem; }

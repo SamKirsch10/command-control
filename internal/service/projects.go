@@ -50,6 +50,9 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 	if errors.Is(err, store.ErrConflict) {
 		return store.Project{}, conflict("project_exists", "project "+name+" already exists")
 	}
+	if err == nil {
+		s.audit(ctx, "project.create", "project", p.Name, &p, nil)
+	}
 	return p, err
 }
 
@@ -72,7 +75,11 @@ func (s *Service) UpdateProject(ctx context.Context, name string, description *s
 		return store.Project{}, invalid("description", "must be at most %d characters", maxDescription)
 	}
 	p.Description = strings.TrimSpace(*description)
-	return s.store.UpdateProject(ctx, p)
+	p, err = s.store.UpdateProject(ctx, p)
+	if err == nil {
+		s.audit(ctx, "project.update", "project", p.Name, &p, nil)
+	}
+	return p, err
 }
 
 // DeleteProject deletes a project and everything in it (admin only).
@@ -87,7 +94,11 @@ func (s *Service) DeleteProject(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return s.store.DeleteProject(ctx, p.ID)
+	if err := s.store.DeleteProject(ctx, p.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "project.delete", "project", p.Name, &p, nil)
+	return nil
 }
 
 // ListRoleBindings lists who has which role in a project (any project member).
@@ -127,6 +138,9 @@ func (s *Service) SetRoleBinding(ctx context.Context, project, username, role st
 		out.Username, out.ProjectName = u.Username, p.Name
 		return err
 	})
+	if err == nil {
+		s.audit(ctx, "role_binding.set", "user", username, &p, map[string]any{"role": role})
+	}
 	return out, err
 }
 
@@ -137,7 +151,7 @@ func (s *Service) DeleteRoleBinding(ctx context.Context, project, username strin
 		return err
 	}
 	username = auth.NormalizeUsername(username)
-	return s.store.WithTx(ctx, func(q store.Queries) error {
+	err = s.store.WithTx(ctx, func(q store.Queries) error {
 		u, err := q.GetUserByUsername(ctx, username)
 		if errors.Is(err, store.ErrNotFound) {
 			return notFound("user " + username)
@@ -151,6 +165,10 @@ func (s *Service) DeleteRoleBinding(ctx context.Context, project, username strin
 		}
 		return err
 	})
+	if err == nil {
+		s.audit(ctx, "role_binding.delete", "user", username, &p, nil)
+	}
+	return err
 }
 
 func deleteBindingFor(ctx context.Context, q store.Queries, projectID, userID string) error {

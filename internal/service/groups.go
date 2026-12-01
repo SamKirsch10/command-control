@@ -91,6 +91,9 @@ func (s *Service) CreateGroup(ctx context.Context, in GroupInput) (store.Group, 
 	if errors.Is(err, store.ErrConflict) {
 		return store.Group{}, conflict("group_exists", "group "+name+" already exists")
 	}
+	if err == nil {
+		s.audit(ctx, "group.create", "group", g.Name, nil, map[string]any{"admin": g.IsAdmin})
+	}
 	return g, err
 }
 
@@ -113,7 +116,11 @@ func (s *Service) UpdateGroup(ctx context.Context, ref string, in GroupUpdate) (
 	if in.IsAdmin != nil {
 		g.IsAdmin = *in.IsAdmin
 	}
-	return s.store.UpdateGroup(ctx, g)
+	g, err = s.store.UpdateGroup(ctx, g)
+	if err == nil {
+		s.audit(ctx, "group.update", "group", g.Name, nil, map[string]any{"admin": g.IsAdmin, "source": g.Source})
+	}
+	return g, err
 }
 
 // DeleteGroup deletes a group and its project roles (admin). An OIDC group
@@ -126,7 +133,11 @@ func (s *Service) DeleteGroup(ctx context.Context, ref string) error {
 	if err != nil {
 		return err
 	}
-	return s.store.DeleteGroup(ctx, g.ID)
+	if err := s.store.DeleteGroup(ctx, g.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "group.delete", "group", g.Name, nil, map[string]any{"source": g.Source})
+	return nil
 }
 
 func (s *Service) localGroupAndUser(ctx context.Context, ref, username string) (store.Group, store.User, error) {
@@ -153,7 +164,11 @@ func (s *Service) AddGroupMember(ctx context.Context, ref, username string) erro
 	if err != nil {
 		return err
 	}
-	return s.store.AddGroupMember(ctx, g.ID, u.ID)
+	if err := s.store.AddGroupMember(ctx, g.ID, u.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "group.member_add", "group", g.Name, nil, map[string]any{"user": u.Username})
+	return nil
 }
 
 // RemoveGroupMember removes a user from a local group (admin).
@@ -165,6 +180,9 @@ func (s *Service) RemoveGroupMember(ctx context.Context, ref, username string) e
 	err = s.store.RemoveGroupMember(ctx, g.ID, u.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound(u.Username + " in group " + g.Name)
+	}
+	if err == nil {
+		s.audit(ctx, "group.member_remove", "group", g.Name, nil, map[string]any{"user": u.Username})
 	}
 	return err
 }
@@ -194,6 +212,9 @@ func (s *Service) SetGroupRoleBinding(ctx context.Context, project, ref, role st
 	}
 	b, err := s.store.SetGroupRoleBinding(ctx, p.ID, g.ID, role)
 	b.ProjectName, b.GroupName, b.GroupSource = p.Name, g.Name, g.Source
+	if err == nil {
+		s.audit(ctx, "group_role_binding.set", "group", g.Name, &p, map[string]any{"role": role})
+	}
 	return b, err
 }
 
@@ -210,6 +231,9 @@ func (s *Service) DeleteGroupRoleBinding(ctx context.Context, project, ref strin
 	err = s.store.DeleteGroupRoleBinding(ctx, p.ID, g.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound("role binding for group " + g.Name)
+	}
+	if err == nil {
+		s.audit(ctx, "group_role_binding.delete", "group", g.Name, &p, nil)
 	}
 	return err
 }

@@ -199,6 +199,7 @@ func (s *Service) CreateInventory(ctx context.Context, project string, in Invent
 	if inv.Kind != store.InventoryStatic {
 		view.Source, _ = parseSource(inv)
 	}
+	s.audit(ctx, "inventory.create", "inventory", view.Name, &p, map[string]any{"kind": view.Kind})
 	return view, nil
 }
 
@@ -257,6 +258,7 @@ func (s *Service) UpdateInventory(ctx context.Context, project, name string, in 
 	if err != nil {
 		return InventoryView{}, err
 	}
+	s.audit(ctx, "inventory.update", "inventory", inv.Name, &p, nil)
 	return s.inventoryView(ctx, inv, names)
 }
 
@@ -273,7 +275,11 @@ func (s *Service) DeleteInventory(ctx context.Context, project, name string) err
 	if err := s.writable(ctx, "inventory", inv.Name, inv.Origin); err != nil {
 		return err
 	}
-	return s.store.DeleteInventory(ctx, inv.ID)
+	if err := s.store.DeleteInventory(ctx, inv.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "inventory.delete", "inventory", inv.Name, &p, nil)
+	return nil
 }
 
 // DetachInventory makes an inventory defined in a repository local
@@ -298,6 +304,7 @@ func (s *Service) DetachInventory(ctx context.Context, project, name string) (In
 	if err != nil {
 		return InventoryView{}, err
 	}
+	s.audit(ctx, "inventory.detach", "inventory", inv.Name, &p, nil)
 	return s.inventoryView(ctx, inv, names)
 }
 
@@ -508,6 +515,7 @@ func (s *Service) CreateNode(ctx context.Context, project, inventory string, in 
 	if err != nil {
 		return NodeView{}, err
 	}
+	s.audit(ctx, "node.create", "node", inv.Name+"/"+created.Name, &p, nil)
 	return nodeView(created, inv, creds), nil
 }
 
@@ -566,6 +574,7 @@ func (s *Service) UpdateNode(ctx context.Context, project, inventory, name strin
 	if err != nil {
 		return NodeView{}, err
 	}
+	s.audit(ctx, "node.update", "node", inv.Name+"/"+n.Name, &p, nil)
 	return nodeView(n, inv, creds), nil
 }
 
@@ -586,7 +595,11 @@ func (s *Service) DeleteNode(ctx context.Context, project, inventory, name strin
 	if err != nil {
 		return err
 	}
-	return s.store.DeleteNode(ctx, n.ID)
+	if err := s.store.DeleteNode(ctx, n.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "node.delete", "node", inventory+"/"+n.Name, &p, nil)
+	return nil
 }
 
 func (s *Service) nodeByName(ctx context.Context, inventoryID, name string) (store.Node, error) {

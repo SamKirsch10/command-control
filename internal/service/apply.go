@@ -125,6 +125,15 @@ func (s *Service) Apply(ctx context.Context, project string, files []ApplyFile, 
 	if err != nil {
 		return nil, err
 	}
+	changes := map[string][]string{}
+	for _, r := range pl.results {
+		if r.Action != ApplyUnchanged {
+			changes[r.Action] = append(changes[r.Action], r.Kind+"/"+r.Name)
+		}
+	}
+	if len(changes) > 0 {
+		s.audit(ctx, "apply", "project", p.Name, &p, map[string]any{"changes": changes})
+	}
 	for _, inv := range syncs {
 		if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncManual, pr); err != nil {
 			s.logger.Warn("queueing inventory sync after apply", "inventory", inv.Name, "error", err)

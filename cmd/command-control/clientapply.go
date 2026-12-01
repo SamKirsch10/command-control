@@ -69,7 +69,7 @@ func newApplyCmd() *cobra.Command {
 			}
 			for _, it := range r.JSON200.Items {
 				fmt.Fprintf(w, "%s/%s %s%s\n", strings.ToLower(it.Kind), it.Name, it.Action, suffix)
-				if diff && it.Action != client.Unchanged {
+				if diff && it.Action != client.ApplyItemActionUnchanged {
 					writeDiff(w, deref(it.Before), deref(it.After))
 				}
 				if sec := deref(it.Secret); sec != "" {

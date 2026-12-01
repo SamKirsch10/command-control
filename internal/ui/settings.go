@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/samkirsch10/command-control/internal/service"
@@ -18,6 +19,8 @@ type settingsData struct {
 	Scopes string
 	Errors []service.FieldError
 	Notice string
+	// AuditDays is the audit retention as shown in the form.
+	AuditDays string
 }
 
 func (u *UI) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +42,14 @@ func (u *UI) settingsPage(w http.ResponseWriter, r *http.Request) {
 func (u *UI) renderSettings(w http.ResponseWriter, r *http.Request, status int, d settingsData) {
 	if d.Scopes == "" {
 		d.Scopes = strings.Join(d.SSO.Scopes, " ")
+	}
+	if d.AuditDays == "" {
+		days, err := u.svc.GetAuditRetention(r.Context())
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		d.AuditDays = strconv.Itoa(days)
 	}
 	d.Crumbs = []crumb{{Label: "Settings"}}
 	u.render(w, r, status, "settings", d)

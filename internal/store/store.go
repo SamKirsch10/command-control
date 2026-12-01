@@ -56,6 +56,7 @@ type Queries interface {
 	RepositoryQueries
 	TriggerQueries
 	GroupQueries
+	AuditQueries
 }
 
 // SettingQueries manages runtime settings.

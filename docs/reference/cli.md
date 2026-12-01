@@ -59,6 +59,7 @@ command-control job run -p web deploy --opt version=1.4.2 --follow
 | `repo sync <repository>` | Sync now and show what changed (exits 1 if the sync failed). |
 | `schedule list`, `webhook list`, `chain-rule list` | Triggers. |
 | `apply -f <file\|dir> [--dry-run] [--diff]` | Create or update resources from YAML; see below. |
+| `audit list [--actor a] [--action a] [--resource r] [-p project]` | The [audit log](../operations/audit-log.md), for admins. |
 
 Listings print a table; add `-o json` or `-o yaml` for the API's data.
 

@@ -120,7 +120,11 @@ func (s *Service) RevokeWorker(ctx context.Context, name string) error {
 	if w.RevokedAt != nil {
 		return conflict("worker_revoked", "worker "+name+" is already revoked")
 	}
-	return s.workerAdmin.Revoke(ctx, w.ID)
+	if err := s.workerAdmin.Revoke(ctx, w.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "worker.revoke", "worker", name, nil, nil)
+	return nil
 }
 
 // DeleteWorker revokes and removes a worker, so its name can be enrolled
@@ -130,7 +134,11 @@ func (s *Service) DeleteWorker(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return s.workerAdmin.Delete(ctx, w.ID)
+	if err := s.workerAdmin.Delete(ctx, w.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "worker.delete", "worker", name, nil, nil)
+	return nil
 }
 
 // JoinTokenInput describes a join token to create.
@@ -157,6 +165,9 @@ func (s *Service) CreateJoinToken(ctx context.Context, in JoinTokenInput) (strin
 	if errors.Is(err, workergw.ErrInvalidJoinToken) {
 		return "", store.JoinToken{}, invalid("token", "%s", strings.TrimPrefix(err.Error(), workergw.ErrInvalidJoinToken.Error()+": "))
 	}
+	if err == nil {
+		s.audit(ctx, "join_token.create", "join_token", t.ID, nil, map[string]any{"max_uses": t.MaxUses, "labels": t.Labels, "expires_at": t.ExpiresAt})
+	}
 	return token, t, err
 }
 
@@ -180,6 +191,7 @@ func (s *Service) RevokeJoinToken(ctx context.Context, id string) error {
 	if !ok {
 		return notFound("active join token " + id)
 	}
+	s.audit(ctx, "join_token.revoke", "join_token", id, nil, nil)
 	return nil
 }
 

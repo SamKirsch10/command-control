@@ -1,0 +1,43 @@
+{{define "title"}}Audit log · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p class="muted small">Who changed what, signed in, used a credential or started a run, newest first. Events are kept for the time set on the <a href="/admin/settings#audit">Settings</a> page.</p>
+  </div>
+</div>
+
+<form method="get" class="filters">
+  <input name="actor" value="{{$d.Filter.Actor}}" placeholder="actor" aria-label="Actor" spellcheck="false">
+  <input name="action" value="{{$d.Filter.Action}}" placeholder="action, e.g. job or job.update" aria-label="Action" spellcheck="false" class="mono">
+  <input name="project" value="{{$d.Filter.Project}}" placeholder="project" aria-label="Project" spellcheck="false">
+  <input name="resource" value="{{$d.Filter.Resource}}" placeholder="resource name" aria-label="Resource" spellcheck="false">
+  <button type="submit" class="secondary">Filter</button>
+  {{if or $d.Filter.Actor $d.Filter.Action $d.Filter.Project $d.Filter.Resource}}<a href="/admin/audit" class="small">Clear</a>{{end}}
+</form>
+
+{{if $d.Events}}
+<div class="table-wrap">
+<table class="table audit">
+  <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Resource</th><th>Project</th><th>Details</th></tr></thead>
+  <tbody>
+  {{range $d.Events}}
+    <tr>
+      <td class="small nowrap">{{ts .At}}</td>
+      <td><a class="mono" href="/admin/audit?actor={{.ActorName}}">{{.ActorName}}</a>{{if ne .ActorType "user"}} <span class="tag">{{.ActorType}}</span>{{end}}{{with .SourceIP}}<div class="muted small mono">{{.}}</div>{{end}}</td>
+      <td class="mono"><a href="/admin/audit?action={{.Action}}">{{.Action}}</a></td>
+      <td>{{if .ResourceName}}<span class="muted small">{{.ResourceType}}</span> <a class="mono" href="/admin/audit?resource={{.ResourceName}}">{{.ResourceName}}</a>{{end}}</td>
+      <td>{{with .ProjectName}}<a class="mono" href="/admin/audit?project={{.}}">{{.}}</a>{{end}}</td>
+      <td class="small mono wrap-anywhere">{{auditDetails .Details}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{with $d.OlderURL}}<p><a href="{{.}}">Older events</a></p>{{end}}
+{{else}}
+<p class="empty muted">No events{{if or $d.Filter.Actor $d.Filter.Action $d.Filter.Project $d.Filter.Resource}} match these filters{{end}}.</p>
+{{end}}
+{{end}}

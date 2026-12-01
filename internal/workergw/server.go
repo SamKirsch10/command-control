@@ -210,6 +210,15 @@ func (s *Server) Enroll(ctx context.Context, req *pb.EnrollRequest) (*pb.EnrollR
 		return nil, status.Error(codes.Internal, "enrollment failed")
 	}
 	s.logger.Info("worker enrolled", "name", req.Name, "id", resp.WorkerId)
+	ip := ""
+	if pr, ok := peer.FromContext(ctx); ok && pr.Addr != nil {
+		ip, _, _ = net.SplitHostPort(pr.Addr.String())
+	}
+	if err := s.store.CreateAuditEvent(context.WithoutCancel(ctx), store.AuditEvent{ActorID: resp.WorkerId, ActorName: req.Name,
+		ActorType: store.ActorWorker, Action: "worker.enroll", ResourceType: "worker", ResourceName: req.Name, SourceIP: ip,
+		Details: map[string]any{"join_token": id}}); err != nil {
+		s.logger.Error("recording audit event", "action", "worker.enroll", "error", err)
+	}
 	return resp, nil
 }
 

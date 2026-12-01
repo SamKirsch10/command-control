@@ -440,6 +440,7 @@ func (s *Service) CreateSchedule(ctx context.Context, project string, in Schedul
 	if err != nil {
 		return ScheduleView{}, err
 	}
+	s.audit(ctx, "schedule.create", "schedule", sc.Name, &p, map[string]any{"job": j.Name, "cron": sc.Cron, "enabled": sc.Enabled})
 	return s.scheduleView(ctx, sc, map[string]string{j.ID: j.Name}), nil
 }
 
@@ -490,6 +491,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, project, name string, in S
 	if sc, err = s.store.UpdateSchedule(ctx, sc); err != nil {
 		return ScheduleView{}, err
 	}
+	s.audit(ctx, "schedule.update", "schedule", sc.Name, &p, map[string]any{"job": j.Name, "cron": sc.Cron, "enabled": sc.Enabled})
 	return s.scheduleView(ctx, sc, map[string]string{j.ID: j.Name}), nil
 }
 
@@ -516,7 +518,11 @@ func (s *Service) DeleteSchedule(ctx context.Context, project, name string) erro
 	if err := s.writable(ctx, "schedule", sc.Name, sc.Origin); err != nil {
 		return err
 	}
-	return s.store.DeleteSchedule(ctx, sc.ID)
+	if err := s.store.DeleteSchedule(ctx, sc.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "schedule.delete", "schedule", sc.Name, &p, nil)
+	return nil
 }
 
 // DetachSchedule makes a schedule defined in a repository local (GIT-11).
@@ -533,7 +539,9 @@ func (s *Service) DetachSchedule(ctx context.Context, project, name string) erro
 		return conflict("not_from_git", "schedule "+name+" isn't defined in a repository")
 	}
 	sc.Origin = store.Origin{}
-	_, err = s.store.UpdateSchedule(ctx, sc)
+	if _, err = s.store.UpdateSchedule(ctx, sc); err == nil {
+		s.audit(ctx, "schedule.detach", "schedule", sc.Name, &p, nil)
+	}
 	return err
 }
 
@@ -648,6 +656,7 @@ func (s *Service) CreateWebhook(ctx context.Context, project string, in WebhookI
 	if err != nil {
 		return WebhookView{}, "", err
 	}
+	s.audit(ctx, "webhook.create", "webhook", w.Name, &p, map[string]any{"job": j.Name, "auth": w.AuthType, "enabled": w.Enabled})
 	return s.webhookView(ctx, w, map[string]string{j.ID: j.Name}), secret, nil
 }
 
@@ -722,6 +731,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, project, name string, in We
 	if w, err = s.store.UpdateWebhook(ctx, w); err != nil {
 		return WebhookView{}, "", err
 	}
+	s.audit(ctx, "webhook.update", "webhook", w.Name, &p, map[string]any{"job": j.Name, "auth": w.AuthType, "enabled": w.Enabled})
 	return s.webhookView(ctx, w, map[string]string{j.ID: j.Name}), secret, nil
 }
 
@@ -756,6 +766,9 @@ func (s *Service) RotateHookSecret(ctx context.Context, project, name string) (s
 	}
 	w.Secret = sealed
 	_, err = s.store.UpdateWebhook(ctx, w)
+	if err == nil {
+		s.audit(ctx, "webhook.secret_rotate", "webhook", w.Name, &p, nil)
+	}
 	return secret, err
 }
 
@@ -772,7 +785,11 @@ func (s *Service) DeleteWebhook(ctx context.Context, project, name string) error
 	if err := s.writable(ctx, "webhook", w.Name, w.Origin); err != nil {
 		return err
 	}
-	return s.store.DeleteWebhook(ctx, w.ID)
+	if err := s.store.DeleteWebhook(ctx, w.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "webhook.delete", "webhook", w.Name, &p, nil)
+	return nil
 }
 
 // DetachWebhook makes a webhook defined in a repository local (GIT-11).
@@ -789,7 +806,9 @@ func (s *Service) DetachWebhook(ctx context.Context, project, name string) error
 		return conflict("not_from_git", "webhook "+name+" isn't defined in a repository")
 	}
 	w.Origin = store.Origin{}
-	_, err = s.store.UpdateWebhook(ctx, w)
+	if _, err = s.store.UpdateWebhook(ctx, w); err == nil {
+		s.audit(ctx, "webhook.detach", "webhook", w.Name, &p, nil)
+	}
 	return err
 }
 
@@ -909,6 +928,7 @@ func (s *Service) CreateChainRule(ctx context.Context, project string, in ChainR
 	if err != nil {
 		return ChainRuleView{}, err
 	}
+	s.audit(ctx, "chain_rule.create", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
 	return s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name}), nil
 }
 
@@ -947,6 +967,7 @@ func (s *Service) UpdateChainRule(ctx context.Context, project, name string, in 
 	if r, err = s.store.UpdateChainRule(ctx, r); err != nil {
 		return ChainRuleView{}, err
 	}
+	s.audit(ctx, "chain_rule.update", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
 	return s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name}), nil
 }
 
@@ -973,7 +994,11 @@ func (s *Service) DeleteChainRule(ctx context.Context, project, name string) err
 	if err := s.writable(ctx, "chain rule", r.Name, r.Origin); err != nil {
 		return err
 	}
-	return s.store.DeleteChainRule(ctx, r.ID)
+	if err := s.store.DeleteChainRule(ctx, r.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "chain_rule.delete", "chain_rule", r.Name, &p, nil)
+	return nil
 }
 
 // DetachChainRule makes a chain rule defined in a repository local (GIT-11).
@@ -990,7 +1015,9 @@ func (s *Service) DetachChainRule(ctx context.Context, project, name string) err
 		return conflict("not_from_git", "chain rule "+name+" isn't defined in a repository")
 	}
 	r.Origin = store.Origin{}
-	_, err = s.store.UpdateChainRule(ctx, r)
+	if _, err = s.store.UpdateChainRule(ctx, r); err == nil {
+		s.audit(ctx, "chain_rule.detach", "chain_rule", r.Name, &p, nil)
+	}
 	return err
 }
 

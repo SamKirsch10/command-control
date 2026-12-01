@@ -47,7 +47,11 @@ func (s *Service) CreateUser(ctx context.Context, in CreateUserInput) (store.Use
 	if _, err := requireAdmin(ctx); err != nil {
 		return store.User{}, err
 	}
-	return CreateUserUnchecked(ctx, s.store, in)
+	u, err := CreateUserUnchecked(ctx, s.store, in)
+	if err == nil {
+		s.audit(ctx, "user.create", "user", u.Username, nil, map[string]any{"admin": u.IsAdmin})
+	}
+	return u, err
 }
 
 // CreateUserUnchecked validates and creates a user without an authorization
@@ -135,6 +139,9 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 		out, err = q.UpdateUser(ctx, u)
 		return err
 	})
+	if err == nil {
+		s.audit(ctx, "user.update", "user", out.Username, nil, map[string]any{"admin": out.IsAdmin, "disabled": out.Disabled})
+	}
 	return out, err
 }
 
@@ -147,7 +154,8 @@ func (s *Service) DeleteUser(ctx context.Context, id string) error {
 	if p.User.ID == id {
 		return conflict("cannot_delete_self", "you cannot delete your own account")
 	}
-	return s.store.WithTx(ctx, func(q store.Queries) error {
+	var username string
+	err = s.store.WithTx(ctx, func(q store.Queries) error {
 		u, err := q.GetUser(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return notFound("user")
@@ -160,8 +168,13 @@ func (s *Service) DeleteUser(ctx context.Context, id string) error {
 				return err
 			}
 		}
+		username = u.Username
 		return q.DeleteUser(ctx, id)
 	})
+	if err == nil {
+		s.audit(ctx, "user.delete", "user", username, nil, nil)
+	}
+	return err
 }
 
 func ensureAnotherAdmin(ctx context.Context, q store.Queries) error {
@@ -181,7 +194,11 @@ func (s *Service) SetUserPassword(ctx context.Context, id, password string) (sto
 	if _, err := requireAdmin(ctx); err != nil {
 		return store.User{}, err
 	}
-	return SetPasswordUnchecked(ctx, s.store, id, password)
+	u, err := SetPasswordUnchecked(ctx, s.store, id, password)
+	if err == nil {
+		s.audit(ctx, "user.password_set", "user", u.Username, nil, nil)
+	}
+	return u, err
 }
 
 // SetPasswordUnchecked validates and sets a password without an
@@ -214,6 +231,9 @@ func (s *Service) RevokeUserSessions(ctx context.Context, id string) (store.User
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, notFound("user")
 	}
+	if err == nil {
+		s.audit(ctx, "user.sessions_revoke", "user", u.Username, nil, nil)
+	}
 	return u, err
 }
 
@@ -245,7 +265,11 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) (sto
 	if current == next {
 		return store.User{}, invalid("new_password", "must differ from the current password")
 	}
-	return SetPasswordUnchecked(ctx, s.store, u.ID, next)
+	u, err = SetPasswordUnchecked(ctx, s.store, u.ID, next)
+	if err == nil {
+		s.audit(ctx, "user.password_change", "user", u.Username, nil, nil)
+	}
+	return u, err
 }
 
 // ListMyTokens lists the caller's API tokens.
@@ -286,6 +310,7 @@ func (s *Service) CreateMyToken(ctx context.Context, name string, expiresAt *tim
 	if err != nil {
 		return store.APIToken{}, "", err
 	}
+	s.audit(ctx, "token.create", "token", t.Name, nil, map[string]any{"id": t.ID, "expires_at": t.ExpiresAt})
 	return t, g.Token, nil
 }
 
@@ -298,6 +323,9 @@ func (s *Service) DeleteMyToken(ctx context.Context, id string) error {
 	err = s.store.DeleteAPIToken(ctx, p.User.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound("API token")
+	}
+	if err == nil {
+		s.audit(ctx, "token.delete", "token", id, nil, nil)
 	}
 	return err
 }

@@ -17,19 +17,46 @@ import (
 
 // Defines values for ApplyItemAction.
 const (
-	Created   ApplyItemAction = "created"
-	Unchanged ApplyItemAction = "unchanged"
-	Updated   ApplyItemAction = "updated"
+	ApplyItemActionCreated   ApplyItemAction = "created"
+	ApplyItemActionUnchanged ApplyItemAction = "unchanged"
+	ApplyItemActionUpdated   ApplyItemAction = "updated"
 )
 
 // Valid indicates whether the value is a known member of the ApplyItemAction enum.
 func (e ApplyItemAction) Valid() bool {
 	switch e {
-	case Created:
+	case ApplyItemActionCreated:
 		return true
-	case Unchanged:
+	case ApplyItemActionUnchanged:
 		return true
-	case Updated:
+	case ApplyItemActionUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditEventActorType.
+const (
+	AuditEventActorTypeSystem  AuditEventActorType = "system"
+	AuditEventActorTypeToken   AuditEventActorType = "token"
+	AuditEventActorTypeTrigger AuditEventActorType = "trigger"
+	AuditEventActorTypeUser    AuditEventActorType = "user"
+	AuditEventActorTypeWorker  AuditEventActorType = "worker"
+)
+
+// Valid indicates whether the value is a known member of the AuditEventActorType enum.
+func (e AuditEventActorType) Valid() bool {
+	switch e {
+	case AuditEventActorTypeSystem:
+		return true
+	case AuditEventActorTypeToken:
+		return true
+	case AuditEventActorTypeTrigger:
+		return true
+	case AuditEventActorTypeUser:
+		return true
+	case AuditEventActorTypeWorker:
 		return true
 	default:
 		return false
@@ -191,19 +218,19 @@ func (e GroupRoleBindingGroupSource) Valid() bool {
 
 // Defines values for HostKeyPolicy.
 const (
-	Insecure HostKeyPolicy = "insecure"
-	Strict   HostKeyPolicy = "strict"
-	Tofu     HostKeyPolicy = "tofu"
+	HostKeyPolicyInsecure HostKeyPolicy = "insecure"
+	HostKeyPolicyStrict   HostKeyPolicy = "strict"
+	HostKeyPolicyTofu     HostKeyPolicy = "tofu"
 )
 
 // Valid indicates whether the value is a known member of the HostKeyPolicy enum.
 func (e HostKeyPolicy) Valid() bool {
 	switch e {
-	case Insecure:
+	case HostKeyPolicyInsecure:
 		return true
-	case Strict:
+	case HostKeyPolicyStrict:
 		return true
-	case Tofu:
+	case HostKeyPolicyTofu:
 		return true
 	default:
 		return false
@@ -233,19 +260,19 @@ func (e InventorySyncStatus) Valid() bool {
 
 // Defines values for InventoryKind.
 const (
-	AnsibleFile   InventoryKind = "ansible-file"
-	AnsiblePlugin InventoryKind = "ansible-plugin"
-	Static        InventoryKind = "static"
+	InventoryKindAnsibleFile   InventoryKind = "ansible-file"
+	InventoryKindAnsiblePlugin InventoryKind = "ansible-plugin"
+	InventoryKindStatic        InventoryKind = "static"
 )
 
 // Valid indicates whether the value is a known member of the InventoryKind enum.
 func (e InventoryKind) Valid() bool {
 	switch e {
-	case AnsibleFile:
+	case InventoryKindAnsibleFile:
 		return true
-	case AnsiblePlugin:
+	case InventoryKindAnsiblePlugin:
 		return true
-	case Static:
+	case InventoryKindStatic:
 		return true
 	default:
 		return false
@@ -431,16 +458,16 @@ func (e JobStrategyNodeFailure) Valid() bool {
 
 // Defines values for JobStrategyOrder.
 const (
-	NodeFirst JobStrategyOrder = "node-first"
-	StepFirst JobStrategyOrder = "step-first"
+	JobStrategyOrderNodeFirst JobStrategyOrder = "node-first"
+	JobStrategyOrderStepFirst JobStrategyOrder = "step-first"
 )
 
 // Valid indicates whether the value is a known member of the JobStrategyOrder enum.
 func (e JobStrategyOrder) Valid() bool {
 	switch e {
-	case NodeFirst:
+	case JobStrategyOrderNodeFirst:
 		return true
-	case StepFirst:
+	case JobStrategyOrderStepFirst:
 		return true
 	default:
 		return false
@@ -488,22 +515,22 @@ func (e RepositorySyncStatus) Valid() bool {
 
 // Defines values for Role.
 const (
-	Editor       Role = "editor"
-	Operator     Role = "operator"
-	ProjectAdmin Role = "project-admin"
-	Viewer       Role = "viewer"
+	RoleEditor       Role = "editor"
+	RoleOperator     Role = "operator"
+	RoleProjectAdmin Role = "project-admin"
+	RoleViewer       Role = "viewer"
 )
 
 // Valid indicates whether the value is a known member of the Role enum.
 func (e Role) Valid() bool {
 	switch e {
-	case Editor:
+	case RoleEditor:
 		return true
-	case Operator:
+	case RoleOperator:
 		return true
-	case ProjectAdmin:
+	case RoleProjectAdmin:
 		return true
-	case Viewer:
+	case RoleViewer:
 		return true
 	default:
 		return false
@@ -554,16 +581,16 @@ func (e ScheduleSpecMisfire) Valid() bool {
 
 // Defines values for WebhookAuthType.
 const (
-	HmacSha256 WebhookAuthType = "hmac-sha256"
-	Token      WebhookAuthType = "token"
+	WebhookAuthTypeHmacSha256 WebhookAuthType = "hmac-sha256"
+	WebhookAuthTypeToken      WebhookAuthType = "token"
 )
 
 // Valid indicates whether the value is a known member of the WebhookAuthType enum.
 func (e WebhookAuthType) Valid() bool {
 	switch e {
-	case HmacSha256:
+	case WebhookAuthTypeHmacSha256:
 		return true
-	case Token:
+	case WebhookAuthTypeToken:
 		return true
 	default:
 		return false
@@ -599,19 +626,19 @@ func (e WebhookDeliveryStatus) Valid() bool {
 
 // Defines values for WorkerCapabilities.
 const (
-	AnsibleContainer WorkerCapabilities = "ansible-container"
-	AnsibleHost      WorkerCapabilities = "ansible-host"
-	Ssh              WorkerCapabilities = "ssh"
+	WorkerCapabilitiesAnsibleContainer WorkerCapabilities = "ansible-container"
+	WorkerCapabilitiesAnsibleHost      WorkerCapabilities = "ansible-host"
+	WorkerCapabilitiesSsh              WorkerCapabilities = "ssh"
 )
 
 // Valid indicates whether the value is a known member of the WorkerCapabilities enum.
 func (e WorkerCapabilities) Valid() bool {
 	switch e {
-	case AnsibleContainer:
+	case WorkerCapabilitiesAnsibleContainer:
 		return true
-	case AnsibleHost:
+	case WorkerCapabilitiesAnsibleHost:
 		return true
-	case Ssh:
+	case WorkerCapabilitiesSsh:
 		return true
 	default:
 		return false
@@ -685,6 +712,40 @@ type ApplyResult struct {
 	// Applied False for a dry run.
 	Applied bool        `json:"applied"`
 	Items   []ApplyItem `json:"items"`
+}
+
+// AuditEvent defines model for AuditEvent.
+type AuditEvent struct {
+	// Action Example: job.update
+	Action string `json:"action"`
+
+	// Actor Username, "schedule nightly" and the like for triggers, or command-control.
+	Actor     string              `json:"actor"`
+	ActorType AuditEventActorType `json:"actor_type"`
+	At        time.Time           `json:"at"`
+
+	// Details Never holds secret values.
+	Details      map[string]any `json:"details"`
+	Id           string         `json:"id"`
+	Project      string         `json:"project"`
+	Resource     string         `json:"resource"`
+	ResourceType string         `json:"resource_type"`
+	SourceIp     string         `json:"source_ip"`
+}
+
+// AuditEventActorType defines model for AuditEvent.ActorType.
+type AuditEventActorType string
+
+// AuditEventList defines model for AuditEventList.
+type AuditEventList struct {
+	Items      []AuditEvent `json:"items"`
+	NextCursor *string      `json:"next_cursor,omitempty"`
+}
+
+// AuditSettings defines model for AuditSettings.
+type AuditSettings struct {
+	// RetentionDays Events older than this are deleted; 0 keeps them forever.
+	RetentionDays int `json:"retention_days"`
 }
 
 // ChainRule defines model for ChainRule.
@@ -1984,6 +2045,25 @@ type NodeName = string
 // ProjectName defines model for ProjectName.
 type ProjectName = string
 
+// ListAuditEventsParams defines parameters for ListAuditEvents.
+type ListAuditEventsParams struct {
+	// Actor Username or trigger name.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Action An action ("job.update") or a prefix of one ("job").
+	Action  *string `form:"action,omitempty" json:"action,omitempty"`
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Resource Resource name.
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListProjectsParams defines parameters for ListProjects.
 type ListProjectsParams struct {
 	// Limit Maximum items to return (default 100, max 500).
@@ -2130,6 +2210,9 @@ type CreateWebhookJSONRequestBody = CreateWebhookRequest
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 
+// UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
+type UpdateAuditSettingsJSONRequestBody = AuditSettings
+
 // UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
 type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
 
@@ -2221,6 +2304,11 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// ListAuditEvents Read the audit log, newest first (admin)
+	//
+	// Corresponds with GET /audit (the `ListAuditEvents` operationId).
+	ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCredentialTypes Describe the credential types and their fields
 	//
@@ -2983,6 +3071,25 @@ type ClientInterface interface {
 	// Corresponds with POST /projects/{project}/webhooks/{webhook}/secret (the `RotateHookSecret` operationId).
 	RotateHookSecret(ctx context.Context, project ProjectName, webhook string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAuditSettings Get the audit log settings (admin)
+	//
+	// Corresponds with GET /settings/audit (the `GetAuditSettings` operationId).
+	GetAuditSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditSettingsWithBody Change how long audit events are kept (admin)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditSettings Change how long audit events are kept (admin)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettings(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSSOSettings Get the single sign-on settings (admin)
 	//
 	// Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
@@ -3140,6 +3247,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workers/{worker}/revoke (the `RevokeWorker` operationId).
 	RevokeWorker(ctx context.Context, worker string, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListAuditEvents Read the audit log, newest first (admin)
+//
+// Corresponds with GET /audit (the `ListAuditEvents` operationId).
+func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ListCredentialTypes Describe the credential types and their fields
@@ -5063,6 +5185,55 @@ func (c *Client) RotateHookSecret(ctx context.Context, project ProjectName, webh
 	return c.Client.Do(req)
 }
 
+// GetAuditSettings Get the audit log settings (admin)
+//
+// Corresponds with GET /settings/audit (the `GetAuditSettings` operationId).
+func (c *Client) GetAuditSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuditSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditSettingsWithBody Change how long audit events are kept (admin)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+func (c *Client) UpdateAuditSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditSettings Change how long audit events are kept (admin)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+func (c *Client) UpdateAuditSettings(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetSSOSettings Get the single sign-on settings (admin)
 //
 // Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
@@ -5439,6 +5610,120 @@ func (c *Client) RevokeWorker(ctx context.Context, worker string, reqEditors ...
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAuditEventsRequest constructs an http.Request for the ListAuditEvents method
+func NewListAuditEventsRequest(server string, params *ListAuditEventsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Action != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "action", *params.Action, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListCredentialTypesRequest constructs an http.Request for the ListCredentialTypes method
@@ -9354,6 +9639,73 @@ func NewRotateHookSecretRequest(server string, project ProjectName, webhook stri
 	return req, nil
 }
 
+// NewGetAuditSettingsRequest constructs an http.Request for the GetAuditSettings method
+func NewGetAuditSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAuditSettingsRequest calls the generic UpdateAuditSettings builder with application/json body
+func NewUpdateAuditSettingsRequest(server string, body UpdateAuditSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAuditSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateAuditSettingsRequestWithBody constructs an http.Request for the UpdateAuditSettings method, with any body, and a specified content type
+func NewUpdateAuditSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetSSOSettingsRequest constructs an http.Request for the GetSSOSettings method
 func NewGetSSOSettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -10002,6 +10354,13 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+
+	// ListAuditEventsWithResponse Read the audit log, newest first (admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /audit (the `ListAuditEvents` operationId).
+	ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error)
 
 	// ListCredentialTypesWithResponse Describe the credential types and their fields
 	//
@@ -10884,6 +11243,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /projects/{project}/webhooks/{webhook}/secret (the `RotateHookSecret` operationId).
 	RotateHookSecretWithResponse(ctx context.Context, project ProjectName, webhook string, reqEditors ...RequestEditorFn) (*RotateHookSecretResponse, error)
 
+	// GetAuditSettingsWithResponse Get the audit log settings (admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /settings/audit (the `GetAuditSettings` operationId).
+	GetAuditSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuditSettingsResponse, error)
+
+	// UpdateAuditSettingsWithBodyWithResponse Change how long audit events are kept (admin)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// UpdateAuditSettingsWithResponse Change how long audit events are kept (admin)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+	UpdateAuditSettingsWithResponse(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
 	// GetSSOSettingsWithResponse Get the single sign-on settings (admin)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -11061,6 +11441,54 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workers/{worker}/revoke (the `RevokeWorker` operationId).
 	RevokeWorkerWithResponse(ctx context.Context, worker string, reqEditors ...RequestEditorFn) (*RevokeWorkerResponse, error)
+}
+
+type ListAuditEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditEventList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditEventsResponse) GetJSON200() *AuditEventList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListAuditEventsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ListCredentialTypesResponse struct {
@@ -15154,6 +15582,102 @@ func (r RotateHookSecretResponse) ContentType() string {
 	return ""
 }
 
+type GetAuditSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuditSettingsResponse) GetJSON200() *AuditSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetAuditSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuditSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuditSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuditSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAuditSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAuditSettingsResponse) GetJSON200() *AuditSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateAuditSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAuditSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAuditSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAuditSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetSSOSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15871,6 +16395,19 @@ func (r RevokeWorkerResponse) ContentType() string {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
+}
+
+// ListAuditEventsWithResponse Read the audit log, newest first (admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /audit (the `ListAuditEvents` operationId).
+func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error) {
+	rsp, err := c.ListAuditEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditEventsResponse(rsp)
 }
 
 // ListCredentialTypesWithResponse Describe the credential types and their fields
@@ -17450,6 +17987,45 @@ func (c *ClientWithResponses) RotateHookSecretWithResponse(ctx context.Context, 
 	return ParseRotateHookSecretResponse(rsp)
 }
 
+// GetAuditSettingsWithResponse Get the audit log settings (admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /settings/audit (the `GetAuditSettings` operationId).
+func (c *ClientWithResponses) GetAuditSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuditSettingsResponse, error) {
+	rsp, err := c.GetAuditSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuditSettingsResponse(rsp)
+}
+
+// UpdateAuditSettingsWithBodyWithResponse Change how long audit events are kept (admin)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+func (c *ClientWithResponses) UpdateAuditSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error) {
+	rsp, err := c.UpdateAuditSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// UpdateAuditSettingsWithResponse Change how long audit events are kept (admin)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
+func (c *ClientWithResponses) UpdateAuditSettingsWithResponse(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error) {
+	rsp, err := c.UpdateAuditSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
 // GetSSOSettingsWithResponse Get the single sign-on settings (admin)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -17758,6 +18334,39 @@ func (c *ClientWithResponses) RevokeWorkerWithResponse(ctx context.Context, work
 		return nil, err
 	}
 	return ParseRevokeWorkerResponse(rsp)
+}
+
+// ParseListAuditEventsResponse parses an HTTP response from a ListAuditEventsWithResponse call
+func ParseListAuditEventsResponse(rsp *http.Response) (*ListAuditEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditEventList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListCredentialTypesResponse parses an HTTP response from a ListCredentialTypesWithResponse call
@@ -20577,6 +21186,72 @@ func ParseRotateHookSecretResponse(rsp *http.Response) (*RotateHookSecretRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest WebhookSecret
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAuditSettingsResponse parses an HTTP response from a GetAuditSettingsWithResponse call
+func ParseGetAuditSettingsResponse(rsp *http.Response) (*GetAuditSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuditSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAuditSettingsResponse parses an HTTP response from a UpdateAuditSettingsWithResponse call
+func ParseUpdateAuditSettingsResponse(rsp *http.Response) (*UpdateAuditSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAuditSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditSettings
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

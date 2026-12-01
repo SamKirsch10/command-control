@@ -4,3 +4,7 @@ output: pkg/client/client.gen.go
 generate:
   models: true
   client: true
+compatibility:
+  # Enum constants are named <Type><Value> (RoleEditor), so adding a value
+  # elsewhere never renames them.
+  always-prefix-enum-values: true

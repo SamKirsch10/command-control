@@ -565,3 +565,52 @@ func newChainRuleCmd() *cobra.Command {
 	}))
 	return cmd
 }
+
+// --- audit log
+
+func newAuditCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "audit", Short: "Read the audit log (admins)"}
+	var actor, action, resource string
+	var limit int
+	list := clientCmd("list", "List audit events, newest first (-p filters by project)", cobra.NoArgs, func(cmd *cobra.Command, s *session, _ []string) error {
+		params := &client.ListAuditEventsParams{Limit: &limit}
+		// Filter by project only when -p is given, not by the default one.
+		project := ""
+		if cmd.Flags().Changed("project") {
+			project = s.project
+		}
+		for _, f := range []struct {
+			v   string
+			dst **string
+		}{{actor, &params.Actor}, {action, &params.Action}, {project, &params.Project}, {resource, &params.Resource}} {
+			if f.v != "" {
+				v := f.v
+				*f.dst = &v
+			}
+		}
+		r, err := s.api.ListAuditEventsWithResponse(cmd.Context(), params)
+		if err := check(r, r.Body, err); err != nil {
+			return err
+		}
+		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
+			fmt.Fprintln(tw, "TIME\tACTOR\tACTION\tRESOURCE\tPROJECT")
+			for _, e := range r.JSON200.Items {
+				who := e.Actor
+				if e.ActorType != client.AuditEventActorTypeUser {
+					who += " (" + string(e.ActorType) + ")"
+				}
+				res := e.Resource
+				if res != "" && e.ResourceType != "" {
+					res = e.ResourceType + " " + res
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", ago(&e.At), who, e.Action, firstSet(res, "-"), firstSet(e.Project, "-"))
+			}
+		})
+	})
+	list.Flags().StringVar(&actor, "actor", "", "only this actor")
+	list.Flags().StringVar(&action, "action", "", `only this action, or actions starting with it ("job" matches job.update)`)
+	list.Flags().StringVar(&resource, "resource", "", "only events about this resource name")
+	list.Flags().IntVar(&limit, "limit", 50, "how many")
+	cmd.AddCommand(list)
+	return cmd
+}

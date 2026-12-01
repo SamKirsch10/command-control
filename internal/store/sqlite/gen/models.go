@@ -18,6 +18,21 @@ type ApiToken struct {
 	CreatedAt  string
 }
 
+type AuditEvent struct {
+	ID           string
+	At           string
+	ActorID      string
+	ActorName    string
+	ActorType    string
+	Action       string
+	ResourceType string
+	ResourceName string
+	ProjectID    string
+	ProjectName  string
+	SourceIp     string
+	Details      string
+}
+
 type ChainRule struct {
 	ID                 string
 	ProjectID          string

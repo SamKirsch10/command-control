@@ -53,7 +53,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
-		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings",
+		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings", "audit",
 	} {
 		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
@@ -100,6 +100,8 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", u.home)
 	mux.HandleFunc("GET "+settingsURL, u.settingsPage)
 	mux.HandleFunc("POST "+settingsURL+"/sso", u.saveSSO)
+	mux.HandleFunc("POST "+settingsURL+"/audit", u.saveAuditSettings)
+	mux.HandleFunc("GET "+auditURL, u.auditPage)
 	mux.HandleFunc("GET "+workersURL, u.workersPage)
 	mux.HandleFunc("POST /admin/worker-tokens", u.createJoinToken)
 	mux.HandleFunc("POST /admin/worker-tokens/{token}/revoke", u.revokeJoinToken)
@@ -356,6 +358,7 @@ var funcs = template.FuncMap{
 		}
 		return "is absent"
 	},
+	"auditDetails": auditDetails,
 	"chainVerb": func(on string) string {
 		return map[string]string{"succeeded": "succeeds", "failed": "fails", "any": "finishes"}[on]
 	},
@@ -459,6 +462,7 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.logger.Info("user signed in", "user", user.Username, "ip", auth.ClientIP(r))
+	u.svc.AuditLogin(r.Context(), user, "password")
 	http.SetCookie(w, u.authn.SessionCookie(user))
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
@@ -581,6 +585,7 @@ func (u *UI) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.logger.Info("user signed in", "user", user.Username, "method", "oidc", "ip", auth.ClientIP(r))
+	u.svc.AuditLogin(r.Context(), user, "oidc")
 	http.SetCookie(w, u.authn.SessionCookie(user))
 	http.Redirect(w, r, safeNext(next), http.StatusSeeOther)
 }

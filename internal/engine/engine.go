@@ -296,6 +296,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 				if wc, err = e.decrypt(*cred); err != nil {
 					return workerapi.Plan{}, err
 				}
+				e.auditCredentialUse(ctx, ex, project, cred.Name)
 				decrypted[cred.ID] = wc
 				for _, v := range wc.Secrets {
 					masks = append(masks, v)
@@ -336,6 +337,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 				if wc, err = e.decrypt(c); err != nil {
 					return workerapi.Plan{}, err
 				}
+				e.auditCredentialUse(ctx, ex, project, c.Name)
 				decrypted[c.ID] = wc
 				for _, v := range wc.Secrets {
 					masks = append(masks, v)
@@ -360,6 +362,24 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 		TriggeredBy: ex.TriggeredByName, Spec: spec, Options: options, Nodes: nodes, Credentials: stepCreds, Masks: masks,
 		Repositories: pinned(ex),
 	}, nil
+}
+
+// auditCredentialUse records that an execution's plan decrypted a
+// credential (SEC-AU1), on behalf of whoever started the execution.
+func (e *Engine) auditCredentialUse(ctx context.Context, ex store.Execution, p store.Project, credential string) {
+	ev := store.AuditEvent{ActorName: ex.TriggeredByName, Action: "credential.use", ResourceType: "credential", ResourceName: credential,
+		ProjectID: p.ID, ProjectName: p.Name, Details: map[string]any{"execution": ex.ID, "job": ex.JobName, "kind": ex.Kind}}
+	switch {
+	case ex.TriggeredBy != nil:
+		ev.ActorID, ev.ActorType = *ex.TriggeredBy, store.ActorUser
+	case ex.TriggerID != "":
+		ev.ActorID, ev.ActorType, ev.ActorName = ex.TriggerID, store.ActorTrigger, ex.Trigger+" "+ex.TriggeredByName
+	default:
+		ev.ActorType, ev.ActorName = store.ActorSystem, "command-control"
+	}
+	if err := e.store.CreateAuditEvent(context.WithoutCancel(ctx), ev); err != nil {
+		e.logger.Error("recording audit event", "action", ev.Action, "error", err)
+	}
 }
 
 func (e *Engine) decrypt(c store.Credential) (*workerapi.Credential, error) {

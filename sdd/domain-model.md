@@ -101,7 +101,7 @@ A set of users that can hold project roles (D-098). See [security.md](security.m
 - `id`, `project_id`, `group_id`, `role`. At most one per group per project.
 
 ### AuditEvent
-`actor`, `action`, `resource`, `project`, `timestamp`, `source_ip`, `details`.
+`id`, `at`, `actor_id`, `actor_name`, `actor_type` (`user` | `token` | `system` | `worker` | `trigger`), `action` (such as `job.update`), `resource_type`, `resource_name`, `project_id`, `project_name`, `source_ip`, `details` (never secrets). Append-only; deleted only by retention (D-100).
 
 ## Glossary
 

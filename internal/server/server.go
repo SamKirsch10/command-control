@@ -372,9 +372,13 @@ func (s *Server) syncLoop(ctx context.Context) {
 // have changed (single sign-on).
 const settingsReload = 10 * time.Second
 
+// auditPrune is how often old audit events are deleted (retention).
+const auditPrune = time.Hour
+
 func (s *Server) settingsLoop(ctx context.Context) {
 	t := time.NewTicker(settingsReload)
 	defer t.Stop()
+	var pruned time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -382,6 +386,14 @@ func (s *Server) settingsLoop(ctx context.Context) {
 		case <-t.C:
 			if err := s.svc.ReloadSSO(ctx); err != nil && ctx.Err() == nil {
 				s.logger.Warn("reloading single sign-on settings", "error", err)
+			}
+			if time.Since(pruned) >= auditPrune {
+				pruned = time.Now()
+				if n, err := s.svc.PruneAuditLog(ctx); err != nil && ctx.Err() == nil {
+					s.logger.Warn("pruning the audit log", "error", err)
+				} else if n > 0 {
+					s.logger.Info("pruned the audit log", "deleted", n)
+				}
 			}
 		}
 	}

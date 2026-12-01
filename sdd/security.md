@@ -103,3 +103,5 @@ Typed cloud credential types are deferred.
 
 - SEC-AU1: Audit events are recorded for logins, token creation, RBAC changes, credential create/update/use, job create/update/delete, execution start and cancel, settings changes, and worker registration.
 - SEC-AU2: The audit log is append-only through the API and filterable in the UI. Retention is configurable.
+
+*Implemented in milestone 10 (D-100):* every SEC-AU1 event plus changes to triggers, inventories, nodes, repositories, groups and settings, read by admins on Admin → Audit log, `GET /api/v1/audit` and `command-control audit list`, kept for 365 days by default (Settings page).

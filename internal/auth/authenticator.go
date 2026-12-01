@@ -279,6 +279,19 @@ func (a *Authenticator) authenticateToken(ctx context.Context, token string) (*P
 
 type ctxKey struct{}
 
+type ipKey struct{}
+
+// RequestIP is the client address of the request ctx belongs to, or "".
+func RequestIP(ctx context.Context) string {
+	ip, _ := ctx.Value(ipKey{}).(string)
+	return ip
+}
+
+// WithRequestIP records a client address, for code outside the middleware.
+func WithRequestIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, ipKey{}, ip)
+}
+
 type authResult struct {
 	principal *Principal
 	err       error
@@ -296,7 +309,8 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 		if err != nil && !errors.Is(err, ErrInvalidToken) {
 			a.logger.Error("authenticating request", "error", err)
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, authResult{p, err})))
+		ctx := context.WithValue(r.Context(), ipKey{}, ClientIP(r))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, ctxKey{}, authResult{p, err})))
 	})
 }
 

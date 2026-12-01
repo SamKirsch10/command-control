@@ -59,7 +59,8 @@ Errors share one shape, with the HTTP status giving the class:
 | You | `/me`, `/me/password`, `/me/revoke-sessions`, `/me/tokens[/{id}]` |
 | Users (admin) | `/users[/{id}]`, `/users/{id}/password`, `/users/{id}/revoke-sessions` |
 | Projects | `/projects[/{project}]`, `/projects/{project}/role-bindings[/{username}]`, `/projects/{project}/group-role-bindings[/{group}]` |
-| Settings (admin) | `/settings/sso`, `/settings/sso/test` |
+| Settings (admin) | `/settings/sso`, `/settings/sso/test`, `/settings/audit` |
+| Audit log (admin) | `/audit` (`?actor=`, `?action=`, `?project=`, `?resource=`) |
 | Groups (admin) | `/groups[/{group}]`, `/groups/{group}/members/{username}` |
 | Credentials | `/credential-types`, `/projects/{p}/credentials[/{name}]` |
 | Inventories | `/projects/{p}/inventories[/{name}]`, `…/{name}/nodes[/{node}]` (`?filter=`), `…/{name}/refresh`, `…/{name}/detach` |

@@ -276,11 +276,11 @@ func TestProjectsAndRoleBindings(t *testing.T) {
 	hidden, _ := alice.GetProjectWithResponse(ctx, "web")
 	wantStatus(t, hidden.HTTPResponse, hidden.Body, 404, "not_found")
 
-	bind, _ := admin.SetRoleBindingWithResponse(ctx, "web", "alice", client.SetRoleBindingJSONRequestBody{Role: client.ProjectAdmin})
-	if bind.JSON200 == nil || bind.JSON200.Role != client.ProjectAdmin || bind.JSON200.Project != "web" {
+	bind, _ := admin.SetRoleBindingWithResponse(ctx, "web", "alice", client.SetRoleBindingJSONRequestBody{Role: client.RoleProjectAdmin})
+	if bind.JSON200 == nil || bind.JSON200.Role != client.RoleProjectAdmin || bind.JSON200.Project != "web" {
 		t.Fatalf("SetRoleBinding = %s", bind.Body)
 	}
-	viewer, _ := alice.SetRoleBindingWithResponse(ctx, "web", "bob", client.SetRoleBindingJSONRequestBody{Role: client.Viewer})
+	viewer, _ := alice.SetRoleBindingWithResponse(ctx, "web", "bob", client.SetRoleBindingJSONRequestBody{Role: client.RoleViewer})
 	wantStatus(t, viewer.HTTPResponse, viewer.Body, 200, "")
 
 	badRole, _ := alice.SetRoleBindingWithResponse(ctx, "web", "bob", client.SetRoleBindingJSONRequestBody{Role: "god"})
@@ -384,7 +384,7 @@ func TestCredentialsInventoriesAndNodes(t *testing.T) {
 
 	cred := "deploy"
 	inv, _ := admin.CreateInventoryWithResponse(ctx, "web", client.CreateInventoryJSONRequestBody{Name: "prod", DefaultCredential: &cred})
-	if inv.JSON201 == nil || inv.JSON201.HostKeyPolicy != client.Tofu || deref(inv.JSON201.DefaultCredential) != "deploy" {
+	if inv.JSON201 == nil || inv.JSON201.HostKeyPolicy != client.HostKeyPolicyTofu || deref(inv.JSON201.DefaultCredential) != "deploy" {
 		t.Fatalf("create inventory = %s", inv.Body)
 	}
 	for _, n := range []client.CreateNodeJSONRequestBody{

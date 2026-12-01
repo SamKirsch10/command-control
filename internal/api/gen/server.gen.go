@@ -19,19 +19,46 @@ import (
 
 // Defines values for ApplyItemAction.
 const (
-	Created   ApplyItemAction = "created"
-	Unchanged ApplyItemAction = "unchanged"
-	Updated   ApplyItemAction = "updated"
+	ApplyItemActionCreated   ApplyItemAction = "created"
+	ApplyItemActionUnchanged ApplyItemAction = "unchanged"
+	ApplyItemActionUpdated   ApplyItemAction = "updated"
 )
 
 // Valid indicates whether the value is a known member of the ApplyItemAction enum.
 func (e ApplyItemAction) Valid() bool {
 	switch e {
-	case Created:
+	case ApplyItemActionCreated:
 		return true
-	case Unchanged:
+	case ApplyItemActionUnchanged:
 		return true
-	case Updated:
+	case ApplyItemActionUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditEventActorType.
+const (
+	AuditEventActorTypeSystem  AuditEventActorType = "system"
+	AuditEventActorTypeToken   AuditEventActorType = "token"
+	AuditEventActorTypeTrigger AuditEventActorType = "trigger"
+	AuditEventActorTypeUser    AuditEventActorType = "user"
+	AuditEventActorTypeWorker  AuditEventActorType = "worker"
+)
+
+// Valid indicates whether the value is a known member of the AuditEventActorType enum.
+func (e AuditEventActorType) Valid() bool {
+	switch e {
+	case AuditEventActorTypeSystem:
+		return true
+	case AuditEventActorTypeToken:
+		return true
+	case AuditEventActorTypeTrigger:
+		return true
+	case AuditEventActorTypeUser:
+		return true
+	case AuditEventActorTypeWorker:
 		return true
 	default:
 		return false
@@ -193,19 +220,19 @@ func (e GroupRoleBindingGroupSource) Valid() bool {
 
 // Defines values for HostKeyPolicy.
 const (
-	Insecure HostKeyPolicy = "insecure"
-	Strict   HostKeyPolicy = "strict"
-	Tofu     HostKeyPolicy = "tofu"
+	HostKeyPolicyInsecure HostKeyPolicy = "insecure"
+	HostKeyPolicyStrict   HostKeyPolicy = "strict"
+	HostKeyPolicyTofu     HostKeyPolicy = "tofu"
 )
 
 // Valid indicates whether the value is a known member of the HostKeyPolicy enum.
 func (e HostKeyPolicy) Valid() bool {
 	switch e {
-	case Insecure:
+	case HostKeyPolicyInsecure:
 		return true
-	case Strict:
+	case HostKeyPolicyStrict:
 		return true
-	case Tofu:
+	case HostKeyPolicyTofu:
 		return true
 	default:
 		return false
@@ -235,19 +262,19 @@ func (e InventorySyncStatus) Valid() bool {
 
 // Defines values for InventoryKind.
 const (
-	AnsibleFile   InventoryKind = "ansible-file"
-	AnsiblePlugin InventoryKind = "ansible-plugin"
-	Static        InventoryKind = "static"
+	InventoryKindAnsibleFile   InventoryKind = "ansible-file"
+	InventoryKindAnsiblePlugin InventoryKind = "ansible-plugin"
+	InventoryKindStatic        InventoryKind = "static"
 )
 
 // Valid indicates whether the value is a known member of the InventoryKind enum.
 func (e InventoryKind) Valid() bool {
 	switch e {
-	case AnsibleFile:
+	case InventoryKindAnsibleFile:
 		return true
-	case AnsiblePlugin:
+	case InventoryKindAnsiblePlugin:
 		return true
-	case Static:
+	case InventoryKindStatic:
 		return true
 	default:
 		return false
@@ -433,16 +460,16 @@ func (e JobStrategyNodeFailure) Valid() bool {
 
 // Defines values for JobStrategyOrder.
 const (
-	NodeFirst JobStrategyOrder = "node-first"
-	StepFirst JobStrategyOrder = "step-first"
+	JobStrategyOrderNodeFirst JobStrategyOrder = "node-first"
+	JobStrategyOrderStepFirst JobStrategyOrder = "step-first"
 )
 
 // Valid indicates whether the value is a known member of the JobStrategyOrder enum.
 func (e JobStrategyOrder) Valid() bool {
 	switch e {
-	case NodeFirst:
+	case JobStrategyOrderNodeFirst:
 		return true
-	case StepFirst:
+	case JobStrategyOrderStepFirst:
 		return true
 	default:
 		return false
@@ -490,22 +517,22 @@ func (e RepositorySyncStatus) Valid() bool {
 
 // Defines values for Role.
 const (
-	Editor       Role = "editor"
-	Operator     Role = "operator"
-	ProjectAdmin Role = "project-admin"
-	Viewer       Role = "viewer"
+	RoleEditor       Role = "editor"
+	RoleOperator     Role = "operator"
+	RoleProjectAdmin Role = "project-admin"
+	RoleViewer       Role = "viewer"
 )
 
 // Valid indicates whether the value is a known member of the Role enum.
 func (e Role) Valid() bool {
 	switch e {
-	case Editor:
+	case RoleEditor:
 		return true
-	case Operator:
+	case RoleOperator:
 		return true
-	case ProjectAdmin:
+	case RoleProjectAdmin:
 		return true
-	case Viewer:
+	case RoleViewer:
 		return true
 	default:
 		return false
@@ -556,16 +583,16 @@ func (e ScheduleSpecMisfire) Valid() bool {
 
 // Defines values for WebhookAuthType.
 const (
-	HmacSha256 WebhookAuthType = "hmac-sha256"
-	Token      WebhookAuthType = "token"
+	WebhookAuthTypeHmacSha256 WebhookAuthType = "hmac-sha256"
+	WebhookAuthTypeToken      WebhookAuthType = "token"
 )
 
 // Valid indicates whether the value is a known member of the WebhookAuthType enum.
 func (e WebhookAuthType) Valid() bool {
 	switch e {
-	case HmacSha256:
+	case WebhookAuthTypeHmacSha256:
 		return true
-	case Token:
+	case WebhookAuthTypeToken:
 		return true
 	default:
 		return false
@@ -601,19 +628,19 @@ func (e WebhookDeliveryStatus) Valid() bool {
 
 // Defines values for WorkerCapabilities.
 const (
-	AnsibleContainer WorkerCapabilities = "ansible-container"
-	AnsibleHost      WorkerCapabilities = "ansible-host"
-	Ssh              WorkerCapabilities = "ssh"
+	WorkerCapabilitiesAnsibleContainer WorkerCapabilities = "ansible-container"
+	WorkerCapabilitiesAnsibleHost      WorkerCapabilities = "ansible-host"
+	WorkerCapabilitiesSsh              WorkerCapabilities = "ssh"
 )
 
 // Valid indicates whether the value is a known member of the WorkerCapabilities enum.
 func (e WorkerCapabilities) Valid() bool {
 	switch e {
-	case AnsibleContainer:
+	case WorkerCapabilitiesAnsibleContainer:
 		return true
-	case AnsibleHost:
+	case WorkerCapabilitiesAnsibleHost:
 		return true
-	case Ssh:
+	case WorkerCapabilitiesSsh:
 		return true
 	default:
 		return false
@@ -687,6 +714,40 @@ type ApplyResult struct {
 	// Applied False for a dry run.
 	Applied bool        `json:"applied"`
 	Items   []ApplyItem `json:"items"`
+}
+
+// AuditEvent defines model for AuditEvent.
+type AuditEvent struct {
+	// Action Example: job.update
+	Action string `json:"action"`
+
+	// Actor Username, "schedule nightly" and the like for triggers, or command-control.
+	Actor     string              `json:"actor"`
+	ActorType AuditEventActorType `json:"actor_type"`
+	At        time.Time           `json:"at"`
+
+	// Details Never holds secret values.
+	Details      map[string]any `json:"details"`
+	Id           string         `json:"id"`
+	Project      string         `json:"project"`
+	Resource     string         `json:"resource"`
+	ResourceType string         `json:"resource_type"`
+	SourceIp     string         `json:"source_ip"`
+}
+
+// AuditEventActorType defines model for AuditEvent.ActorType.
+type AuditEventActorType string
+
+// AuditEventList defines model for AuditEventList.
+type AuditEventList struct {
+	Items      []AuditEvent `json:"items"`
+	NextCursor *string      `json:"next_cursor,omitempty"`
+}
+
+// AuditSettings defines model for AuditSettings.
+type AuditSettings struct {
+	// RetentionDays Events older than this are deleted; 0 keeps them forever.
+	RetentionDays int `json:"retention_days"`
 }
 
 // ChainRule defines model for ChainRule.
@@ -1986,6 +2047,25 @@ type NodeName = string
 // ProjectName defines model for ProjectName.
 type ProjectName = string
 
+// ListAuditEventsParams defines parameters for ListAuditEvents.
+type ListAuditEventsParams struct {
+	// Actor Username or trigger name.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Action An action ("job.update") or a prefix of one ("job").
+	Action  *string `form:"action,omitempty" json:"action,omitempty"`
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Resource Resource name.
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListProjectsParams defines parameters for ListProjects.
 type ListProjectsParams struct {
 	// Limit Maximum items to return (default 100, max 500).
@@ -2132,6 +2212,9 @@ type CreateWebhookJSONRequestBody = CreateWebhookRequest
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 
+// UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
+type UpdateAuditSettingsJSONRequestBody = AuditSettings
+
 // UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
 type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
 
@@ -2152,6 +2235,9 @@ type CreateJoinTokenJSONRequestBody = CreateJoinTokenRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListAuditEvents Read the audit log, newest first (admin)
+	// (GET /audit)
+	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
 	// ListCredentialTypes Describe the credential types and their fields
 	// (GET /credential-types)
 	ListCredentialTypes(w http.ResponseWriter, r *http.Request)
@@ -2416,6 +2502,12 @@ type ServerInterface interface {
 	// RotateHookSecret Replace a webhook's generated secret (job:edit)
 	// (POST /projects/{project}/webhooks/{webhook}/secret)
 	RotateHookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// GetAuditSettings Get the audit log settings (admin)
+	// (GET /settings/audit)
+	GetAuditSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateAuditSettings Change how long audit events are kept (admin)
+	// (PUT /settings/audit)
+	UpdateAuditSettings(w http.ResponseWriter, r *http.Request)
 	// GetSSOSettings Get the single sign-on settings (admin)
 	// (GET /settings/sso)
 	GetSSOSettings(w http.ResponseWriter, r *http.Request)
@@ -2474,6 +2566,104 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListAuditEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAuditEventsParams
+
+	// ------------- Optional query parameter "actor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor", r.URL.Query(), &params.Actor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "action" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "action", r.URL.Query(), &params.Action, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "action"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project", r.URL.Query(), &params.Project, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resource" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resource", r.URL.Query(), &params.Resource, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAuditEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListCredentialTypes operation middleware
 func (siw *ServerInterfaceWrapper) ListCredentialTypes(w http.ResponseWriter, r *http.Request) {
@@ -5309,6 +5499,34 @@ func (siw *ServerInterfaceWrapper) RotateHookSecret(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetAuditSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetAuditSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAuditSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAuditSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAuditSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAuditSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSSOSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetSSOSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -5821,6 +6039,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/sso", wrapper.GetSSOSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/sso", wrapper.UpdateSSOSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/settings/sso/test", wrapper.TestSSOSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/audit", wrapper.GetAuditSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/audit", wrapper.UpdateAuditSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/credential-types", wrapper.ListCredentialTypes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.ListCredentials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.CreateCredential)
@@ -5890,6 +6111,45 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ErrorJSONResponse Error
+
+type ListAuditEventsRequestObject struct {
+	Params ListAuditEventsParams
+}
+
+type ListAuditEventsResponseObject interface {
+	VisitListAuditEventsResponse(w http.ResponseWriter) error
+}
+
+type ListAuditEvents200JSONResponse AuditEventList
+
+func (response ListAuditEvents200JSONResponse) VisitListAuditEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditEventsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListAuditEventsdefaultJSONResponse) VisitListAuditEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListCredentialTypesRequestObject struct {
 }
@@ -9331,6 +9591,83 @@ func (response RotateHookSecretdefaultJSONResponse) VisitRotateHookSecretRespons
 	return err
 }
 
+type GetAuditSettingsRequestObject struct {
+}
+
+type GetAuditSettingsResponseObject interface {
+	VisitGetAuditSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetAuditSettings200JSONResponse AuditSettings
+
+func (response GetAuditSettings200JSONResponse) VisitGetAuditSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuditSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAuditSettingsdefaultJSONResponse) VisitGetAuditSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAuditSettingsRequestObject struct {
+	Body *UpdateAuditSettingsJSONRequestBody
+}
+
+type UpdateAuditSettingsResponseObject interface {
+	VisitUpdateAuditSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateAuditSettings200JSONResponse AuditSettings
+
+func (response UpdateAuditSettings200JSONResponse) VisitUpdateAuditSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAuditSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateAuditSettingsdefaultJSONResponse) VisitUpdateAuditSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSSOSettingsRequestObject struct {
 }
 
@@ -9914,6 +10251,9 @@ func (response RevokeWorkerdefaultJSONResponse) VisitRevokeWorkerResponse(w http
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListAuditEvents Read the audit log, newest first (admin)
+	// (GET /audit)
+	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
 	// ListCredentialTypes Describe the credential types and their fields
 	// (GET /credential-types)
 	ListCredentialTypes(ctx context.Context, request ListCredentialTypesRequestObject) (ListCredentialTypesResponseObject, error)
@@ -10178,6 +10518,12 @@ type StrictServerInterface interface {
 	// RotateHookSecret Replace a webhook's generated secret (job:edit)
 	// (POST /projects/{project}/webhooks/{webhook}/secret)
 	RotateHookSecret(ctx context.Context, request RotateHookSecretRequestObject) (RotateHookSecretResponseObject, error)
+	// GetAuditSettings Get the audit log settings (admin)
+	// (GET /settings/audit)
+	GetAuditSettings(ctx context.Context, request GetAuditSettingsRequestObject) (GetAuditSettingsResponseObject, error)
+	// UpdateAuditSettings Change how long audit events are kept (admin)
+	// (PUT /settings/audit)
+	UpdateAuditSettings(ctx context.Context, request UpdateAuditSettingsRequestObject) (UpdateAuditSettingsResponseObject, error)
 	// GetSSOSettings Get the single sign-on settings (admin)
 	// (GET /settings/sso)
 	GetSSOSettings(ctx context.Context, request GetSSOSettingsRequestObject) (GetSSOSettingsResponseObject, error)
@@ -10268,6 +10614,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListAuditEvents operation middleware
+func (sh *strictHandler) ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams) {
+	var request ListAuditEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAuditEvents(ctx, request.(ListAuditEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAuditEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAuditEventsResponseObject); ok {
+		if err := validResponse.VisitListAuditEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListCredentialTypes operation middleware
@@ -12795,6 +13167,61 @@ func (sh *strictHandler) RotateHookSecret(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RotateHookSecretResponseObject); ok {
 		if err := validResponse.VisitRotateHookSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAuditSettings operation middleware
+func (sh *strictHandler) GetAuditSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetAuditSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAuditSettings(ctx, request.(GetAuditSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAuditSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAuditSettingsResponseObject); ok {
+		if err := validResponse.VisitGetAuditSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAuditSettings operation middleware
+func (sh *strictHandler) UpdateAuditSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateAuditSettingsRequestObject
+
+	var body UpdateAuditSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateAuditSettings(ctx, request.(UpdateAuditSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAuditSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAuditSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateAuditSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

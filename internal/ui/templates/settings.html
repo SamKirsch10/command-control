@@ -78,4 +78,17 @@
   </form>
   <p class="muted small">Give groups roles in projects with <code>PUT /api/v1/projects/&lt;project&gt;/group-role-bindings/&lt;group&gt;</code>. See the single sign-on guide in the docs.</p>
 </section>
+
+<section class="section" id="audit">
+  <h2>Audit log</h2>
+  <p class="muted small">Sign-ins, changes, credential use and runs are recorded in the <a href="/admin/audit">audit log</a>.</p>
+  <form method="post" action="/admin/settings/audit" class="form inline-form">
+    <label for="retention_days">Keep events for <span class="muted">(days; 0 keeps them forever)</span></label>
+    <div class="row-inline">
+      <input id="retention_days" name="retention_days" value="{{$d.AuditDays}}" inputmode="numeric" class="narrow">
+      <button type="submit" class="secondary">Save</button>
+    </div>
+    {{template "field-error" (fieldError $d.Errors "retention_days")}}
+  </form>
+</section>
 {{end}}

@@ -62,6 +62,7 @@ func (e *Engine) systemPlan(ctx context.Context, ex store.Execution, project sto
 		if err != nil {
 			return workerapi.Plan{}, err
 		}
+		e.auditCredentialUse(ctx, ex, project, c.Name)
 		plan.Credentials[name] = wc
 		for _, v := range wc.Secrets {
 			plan.Masks = append(plan.Masks, v)

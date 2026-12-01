@@ -597,6 +597,55 @@ paths:
         "204": { description: The issuer answered with a usable discovery document }
         default: { $ref: "#/components/responses/Error" }
 
+  /audit:
+    get:
+      operationId: listAuditEvents
+      tags: [settings]
+      summary: Read the audit log, newest first (admin)
+      parameters:
+        - { name: actor, in: query, description: Username or trigger name., schema: { type: string } }
+        - { name: action, in: query, description: 'An action ("job.update") or a prefix of one ("job").', schema: { type: string } }
+        - { name: project, in: query, schema: { type: string } }
+        - { name: resource, in: query, description: Resource name., schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /settings/audit:
+    get:
+      operationId: getAuditSettings
+      tags: [settings]
+      summary: Get the audit log settings (admin)
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateAuditSettings
+      tags: [settings]
+      summary: Change how long audit events are kept (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuditSettings" }
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /credential-types:
     get:
       operationId: listCredentialTypes
@@ -1930,6 +1979,34 @@ components:
         username_claim: { type: string, default: preferred_username }
         groups_claim: { type: string, default: groups }
         local_login: { type: boolean, default: true }
+
+    AuditEvent:
+      type: object
+      required: [id, at, actor, actor_type, action, resource_type, resource, project, source_ip, details]
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        actor: { type: string, description: 'Username, "schedule nightly" and the like for triggers, or command-control.' }
+        actor_type: { type: string, enum: [user, token, system, worker, trigger] }
+        action: { type: string, example: job.update }
+        resource_type: { type: string }
+        resource: { type: string }
+        project: { type: string }
+        source_ip: { type: string }
+        details: { type: object, additionalProperties: true, description: Never holds secret values. }
+
+    AuditEventList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
+        next_cursor: { type: string }
+
+    AuditSettings:
+      type: object
+      required: [retention_days]
+      properties:
+        retention_days: { type: integer, minimum: 0, maximum: 36500, description: Events older than this are deleted; 0 keeps them forever. }
 
     StringMap:
       type: object

@@ -33,7 +33,8 @@ func newRootCmd() *cobra.Command {
 	}
 	add("modes", newServerCmd(), newStandaloneCmd(), newWorkerCmd())
 	add("client", newLoginCmd(), newLogoutCmd(), newWhoamiCmd(), newProjectCmd(), newJobCmd(), newExecCmd(), newAdhocCmd(),
-		newInventoryCmd(), newNodeCmd(), newRepoCmd(), newScheduleCmd(), newWebhookCmd(), newChainRuleCmd(), newApplyCmd())
+		newInventoryCmd(), newNodeCmd(), newRepoCmd(), newScheduleCmd(), newWebhookCmd(), newChainRuleCmd(), newApplyCmd(),
+		newAuditCmd())
 	add("admin", newMigrateCmd(), newAdminCmd(), newConfigCmd())
 	root.AddCommand(newVersionCmd())
 	return root

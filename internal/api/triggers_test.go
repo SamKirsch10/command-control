@@ -63,7 +63,7 @@ func TestChainEndToEnd(t *testing.T) {
 		t.Fatalf("schedule = %s", rs.Body)
 	}
 	rw, _ := admin.CreateWebhookWithResponse(ctx, "web", client.CreateWebhookJSONRequestBody{Name: "hook",
-		Spec: client.WebhookSpec{Job: "ship", Auth: client.WebhookAuth{Type: client.HmacSha256}, Options: &client.StringMap{"version": "${payload.v}"}}})
+		Spec: client.WebhookSpec{Job: "ship", Auth: client.WebhookAuth{Type: client.WebhookAuthTypeHmacSha256}, Options: &client.StringMap{"version": "${payload.v}"}}})
 	ok(rw.StatusCode(), rw.Body, 201)
 	if rw.JSON201.Secret == nil || !strings.HasPrefix(rw.JSON201.Webhook.Url, "/api/v1/hooks/") {
 		t.Fatalf("webhook = %s", rw.Body)

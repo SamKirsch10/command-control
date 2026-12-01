@@ -26,7 +26,7 @@ func TestGroupsAPI(t *testing.T) {
 	if r, _ := admin.AddGroupMemberWithResponse(ctx, "ops", "alice"); r.StatusCode() != 204 {
 		t.Fatalf("add member: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := admin.SetGroupRoleBindingWithResponse(ctx, "web", g.JSON201.Id, client.SetGroupRoleBindingJSONRequestBody{Role: client.Editor}); r.StatusCode() != 200 ||
+	if r, _ := admin.SetGroupRoleBindingWithResponse(ctx, "web", g.JSON201.Id, client.SetGroupRoleBindingJSONRequestBody{Role: client.RoleEditor}); r.StatusCode() != 200 ||
 		r.JSON200.Group != "ops" {
 		t.Fatalf("bind: %d %s", r.StatusCode(), r.Body)
 	}

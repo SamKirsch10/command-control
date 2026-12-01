@@ -189,6 +189,7 @@ func (s *Service) CreateRepository(ctx context.Context, project string, in Repos
 	if err != nil {
 		return RepositoryView{}, "", err
 	}
+	s.audit(ctx, "repository.create", "repository", r.Name, &p, map[string]any{"url": r.URL, "ref": r.Ref})
 	return RepositoryView{Repository: r, Credential: strings.TrimSpace(in.Credential)}, secret, nil
 }
 
@@ -265,6 +266,7 @@ func (s *Service) UpdateRepository(ctx context.Context, project, name string, in
 	if r, err = s.store.UpdateRepository(ctx, r); err != nil {
 		return RepositoryView{}, err
 	}
+	s.audit(ctx, "repository.update", "repository", r.Name, &p, map[string]any{"url": r.URL, "ref": r.Ref})
 	names, err := s.credentialNames(ctx, p.ID)
 	return repositoryView(r, names), err
 }
@@ -286,6 +288,9 @@ func (s *Service) RotateWebhookSecret(ctx context.Context, project, name string)
 	}
 	r.WebhookSecret = sealed
 	_, err = s.store.UpdateRepository(ctx, r)
+	if err == nil {
+		s.audit(ctx, "repository.webhook_secret_rotate", "repository", r.Name, &p, nil)
+	}
 	return secret, err
 }
 
@@ -309,6 +314,7 @@ func (s *Service) DeleteRepository(ctx context.Context, project, name string) er
 	if err := s.store.DeleteRepository(ctx, r.ID); err != nil {
 		return err
 	}
+	s.audit(ctx, "repository.delete", "repository", r.Name, &p, nil)
 	if s.mirrors != nil {
 		if err := s.mirrors.Remove(r.ID); err != nil {
 			s.logger.Warn("removing a repository mirror", "repository", name, "error", err)

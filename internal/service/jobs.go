@@ -231,6 +231,7 @@ func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (J
 	if err != nil {
 		return JobView{}, err
 	}
+	s.audit(ctx, "job.create", "job", j.Name, &p, nil)
 	return toJobView(j)
 }
 
@@ -266,6 +267,7 @@ func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpd
 	if err != nil {
 		return JobView{}, err
 	}
+	s.audit(ctx, "job.update", "job", j.Name, &p, map[string]any{"version": j.Version})
 	return toJobView(j)
 }
 
@@ -282,7 +284,11 @@ func (s *Service) DeleteJob(ctx context.Context, project, name string) error {
 	if err := s.writable(ctx, "job", j.Name, j.Origin); err != nil {
 		return err
 	}
-	return s.store.DeleteJob(ctx, j.ID)
+	if err := s.store.DeleteJob(ctx, j.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, "job.delete", "job", j.Name, &p, nil)
+	return nil
 }
 
 // DetachJob makes a job defined in a repository local, so it can be edited
@@ -303,6 +309,7 @@ func (s *Service) DetachJob(ctx context.Context, project, name string) (JobView,
 	if j, err = s.store.UpdateJob(ctx, j); err != nil {
 		return JobView{}, err
 	}
+	s.audit(ctx, "job.detach", "job", j.Name, &p, nil)
 	return toJobView(j)
 }
 
@@ -426,6 +433,11 @@ func (s *Service) queue(ctx context.Context, p store.Project, by runBy, jobID *s
 		return store.Execution{}, err
 	}
 	s.dispatcher.Notify()
+	a := actorOf(ctx)
+	if by.userID == nil {
+		a = actor{id: by.triggerID, name: trigger + " " + by.name, typ: store.ActorTrigger}
+	}
+	s.auditAs(ctx, a, "execution.start", "execution", ex.ID, &p, map[string]any{"job": jobName, "kind": kind, "trigger": trigger})
 	return ex, nil
 }
 
@@ -714,7 +726,8 @@ func (s *Service) executionIn(ctx context.Context, project, id string, perm auth
 
 // CancelExecution cancels a queued or running execution (execution:run).
 func (s *Service) CancelExecution(ctx context.Context, project, id string) error {
-	if _, err := s.executionIn(ctx, project, id, auth.PermExecutionRun); err != nil {
+	ex, err := s.executionIn(ctx, project, id, auth.PermExecutionRun)
+	if err != nil {
 		return err
 	}
 	if s.dispatcher == nil {
@@ -726,6 +739,9 @@ func (s *Service) CancelExecution(ctx context.Context, project, id string) error
 	}
 	if !ok {
 		return conflict("execution_finished", "the execution already finished")
+	}
+	if p, err := s.store.GetProject(ctx, ex.ProjectID); err == nil {
+		s.audit(ctx, "execution.cancel", "execution", ex.ID, &p, map[string]any{"job": ex.JobName})
 	}
 	return nil
 }
@@ -771,6 +787,9 @@ func (s *Service) ForgetHostKey(ctx context.Context, project, id string) error {
 	err = s.store.DeleteHostKey(ctx, p.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound("host key")
+	}
+	if err == nil {
+		s.audit(ctx, "host_key.forget", "host_key", id, &p, nil)
 	}
 	return err
 }

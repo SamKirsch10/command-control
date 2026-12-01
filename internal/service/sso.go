@@ -212,6 +212,9 @@ func (s *Service) UpdateSSO(ctx context.Context, in SSOInput) (SSOView, error) {
 	if s.authn != nil {
 		s.applySSO(set)
 	}
+	s.audit(ctx, "settings.sso.update", "settings", "single sign-on", nil, map[string]any{
+		"enabled": set.Enabled, "issuer": set.Issuer, "client_id": set.ClientID, "local_login": set.LocalLogin,
+		"client_secret_changed": in.ClientSecret != nil})
 	s.logger.Info("single sign-on settings changed", "by", pr.User.Username, "enabled", set.Enabled, "issuer", set.Issuer,
 		"local_login", set.LocalLogin)
 	return s.ssoView(set), nil

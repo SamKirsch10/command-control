@@ -16,7 +16,7 @@
   <header class="topbar">
     <a class="brand" href="/">command-control</a>
     <nav class="topbar-user">
-      {{if .Admin}}<a href="/admin/workers">Workers</a> <a href="/admin/settings">Settings</a>{{end}}
+      {{if .Admin}}<a href="/admin/workers">Workers</a> <a href="/admin/settings">Settings</a> <a href="/admin/audit">Audit log</a>{{end}}
       <a class="who" href="/account" title="Account and API tokens">{{if .User.DisplayName}}{{.User.DisplayName}}{{else}}{{.User.Username}}{{end}}{{if .Admin}} <span class="badge">admin</span>{{end}}</a>
       <form method="post" action="/logout">
         <button type="submit" class="link-button">Sign out</button>

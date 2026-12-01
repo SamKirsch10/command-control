@@ -92,6 +92,15 @@ func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.R
 		if rerr := s.store.RecordRepositorySync(context.WithoutCancel(ctx), rec); rerr != nil {
 			return rec, rerr
 		}
+		if err != nil || len(rec.Summary.Created)+len(rec.Summary.Updated)+len(rec.Summary.Deleted) > 0 || trigger == SyncManual {
+			details := map[string]any{"trigger": trigger, "commit": rec.Commit, "status": rec.Status}
+			for k, v := range map[string][]string{"created": rec.Summary.Created, "updated": rec.Summary.Updated, "deleted": rec.Summary.Deleted} {
+				if len(v) > 0 {
+					details[k] = v
+				}
+			}
+			s.audit(ctx, "repository.sync", "repository", r.Name, &p, details)
+		}
 		return rec, nil
 	}
 

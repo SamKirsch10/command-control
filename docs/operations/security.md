@@ -77,4 +77,4 @@ Be deliberate about who has these:
 
 ## Not built yet
 
-The audit log is planned.
+Every change, sign-in and credential use is recorded in the [audit log](audit-log.md).
