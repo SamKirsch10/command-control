@@ -8,7 +8,8 @@ description: Start runs, follow their output, cancel and retry them.
 
 ## Running a job
 
-![The run form, generated from the job's options](../images/job-run.png)
+![The run form, generated from the job's options](../images/job-run.webp#gh-light-mode-only)
+![The run form, generated from the job's options](../images/job-run-dark.webp#gh-dark-mode-only)
 
 From the job page (or the project's **Jobs** page), **Run…** opens a form generated from the job's
 options; a job without options runs immediately from **Run**. Through the API:
@@ -28,7 +29,8 @@ Jobs also start from [schedules](schedules.md), [webhooks](webhooks.md) and
 
 ## Following a run
 
-![A run where one node failed: the status of each node and step, and the output, labelled by node](../images/execution-failed.png)
+![A run where one node failed: the status of each node and step, and the output, labelled by node](../images/execution-failed.webp#gh-light-mode-only)
+![A run where one node failed: the status of each node and step, and the output, labelled by node](../images/execution-failed-dark.webp#gh-dark-mode-only)
 
 The execution page shows:
 
@@ -65,7 +67,8 @@ inventory, a node filter (the matching nodes are previewed), a command, parallel
 timeout, and optionally `become`. Commands can use `${node.*}` values such as
 `${node.hostname}`.
 
-![The Run command form](../images/run-command.png)
+![The Run command form](../images/run-command.webp#gh-light-mode-only)
+![The Run command form](../images/run-command-dark.webp#gh-dark-mode-only)
 
 Ad-hoc runs are executions like any other, with the same live view and history. When one
 finishes you can **Retry failed nodes** (the same command, only on the nodes that failed) or
@@ -76,4 +79,5 @@ finishes you can **Retry failed nodes** (the same command, only on the nodes tha
 **Executions** in the project's sidebar lists runs, newest first, and filters by job and
 status. Through the API: `GET /api/v1/projects/{project}/executions?job=deploy&status=failed`.
 
-![A project's Executions page](../images/executions.png)
+![A project's Executions page](../images/executions.webp#gh-light-mode-only)
+![A project's Executions page](../images/executions-dark.webp#gh-dark-mode-only)

@@ -23,7 +23,8 @@ apply, see [Credentials](credentials.md#which-credential-connects-to-a-node)), *
 [node filters](node-filters.md) select on, and attributes are available in commands as
 `${node.attr.env}`.
 
-![An inventory's page with its nodes and a live node filter](../images/inventory.png)
+![An inventory's page with its nodes and a live node filter](../images/inventory.webp#gh-light-mode-only)
+![An inventory's page with its nodes and a live node filter](../images/inventory-dark.webp#gh-dark-mode-only)
 
 ## Static inventories
 

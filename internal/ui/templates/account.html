@@ -21,6 +21,20 @@
   <dt>Projects</dt><dd>{{range $d.Roles}}<a class="mono" href="/projects/{{.ProjectName}}">{{.ProjectName}}</a> <span class="role">{{.Role}}</span> {{else}}<span class="muted">no direct roles{{if $d.Groups}}; your groups may give you some{{end}}</span>{{end}}</dd>
 </dl>
 
+<section class="section" id="appearance">
+  <h2>Appearance</h2>
+  <form method="post" action="/account/theme" class="form">
+    <fieldset class="choice-row">
+      <legend class="sr-only">Color scheme</legend>
+      {{range $d.Themes}}
+      <label class="check"><input type="radio" name="theme" value="{{.Value}}" {{if eq .Value $d.User.Theme}}checked{{end}}> {{.Label}}</label>
+      {{end}}
+    </fieldset>
+    <p class="muted small">System follows your browser or operating system. The choice follows you to every browser you sign in on.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Save</button></div>
+  </form>
+</section>
+
 <section class="section">
   <h2>API tokens</h2>
   <p class="muted small">Tokens act as you, with your roles, for the API and the command line.</p>

@@ -9,7 +9,8 @@ command-control runs commands, scripts and Ansible playbooks across your servers
 You define **jobs** once, run them from the web UI, the API, a schedule, a webhook or after
 another job, and follow every run live, node by node.
 
-![A job's run: per-node status for each step, the job's outputs, a chained run and the live output](images/execution.png)
+![A job's run: per-node status for each step, the job's outputs, a chained run and the live output](images/execution.webp#gh-light-mode-only)
+![A job's run: per-node status for each step, the job's outputs, a chained run and the live output](images/execution-dark.webp#gh-dark-mode-only)
 
 > These docs describe how to use and run command-control. The design spec, with the
 > reasoning behind each decision, lives in [`sdd/`](../sdd/main.md).

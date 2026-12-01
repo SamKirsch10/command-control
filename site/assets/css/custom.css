@@ -1,0 +1,6 @@
+/* Screenshots come in a light and a dark version (D-106); show the one
+   that matches the theme Hextra applies to <html>. */
+html.dark img.cc-light-only,
+html:not(.dark) img.cc-dark-only {
+  display: none;
+}

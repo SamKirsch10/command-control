@@ -43,3 +43,8 @@ SELECT count(*) FROM users;
 
 -- name: CountActiveAdmins :one
 SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled = FALSE;
+
+-- name: SetUserTheme :one
+UPDATE users SET theme = sqlc.arg(theme), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
+RETURNING *;

@@ -78,7 +78,7 @@ func toUser(r gen.User) (store.User, error) {
 		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, PasswordHash: r.PasswordHash,
 		IsAdmin: r.IsAdmin, Disabled: r.Disabled, SessionEpoch: r.SessionEpoch,
 		CreatedAt: p.parse(r.CreatedAt), UpdatedAt: p.parse(r.UpdatedAt), LastLoginAt: p.parseNull(r.LastLoginAt),
-		OIDCIssuer: r.OidcIssuer.String, OIDCSubject: r.OidcSubject.String,
+		OIDCIssuer: r.OidcIssuer.String, OIDCSubject: r.OidcSubject.String, Theme: r.Theme,
 	}
 	return u, p.err
 }
@@ -135,6 +135,11 @@ func (q queries) UpdateUser(ctx context.Context, u store.User) (store.User, erro
 func (q queries) SetUserPassword(ctx context.Context, id, passwordHash string) (store.User, error) {
 	r, err := q.q.SetUserPassword(ctx, gen.SetUserPasswordParams{ID: id, PasswordHash: passwordHash, UpdatedAt: ts(store.Now())})
 	return q.user(r, err, "set password for user "+id)
+}
+
+func (q queries) SetUserTheme(ctx context.Context, id, theme string) (store.User, error) {
+	r, err := q.q.SetUserTheme(ctx, gen.SetUserThemeParams{ID: id, Theme: theme, UpdatedAt: ts(store.Now())})
+	return q.user(r, err, "set theme for user "+id)
 }
 
 func (q queries) BumpSessionEpoch(ctx context.Context, id string) (store.User, error) {

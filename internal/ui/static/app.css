@@ -1,62 +1,37 @@
-/* command-control UI. Colors are tokens on :root; dark mode follows the OS. */
+/* command-control UI. Colors are tokens on :root, each light-dark(light, dark).
+   The color scheme follows the browser, unless the user chose one: then
+   <html data-theme> forces it (D-107). */
 :root {
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --text: #1b1f24;
-  --muted: #5b6470;
-  --border: #d9dde3;
-  --accent: #2557d6;
-  --accent-text: #ffffff;
-  --danger-bg: #fdecec;
-  --danger-text: #9b1c1c;
-  --badge-bg: #e8eefc;
-  --badge-text: #1d3f9a;
-  --code-bg: #eef0f3;
-  --tag-bg: #eef0f3;
-  --warn-text: #8a5300;
-  --danger: #c42b2b;
-  --ok: #1d7f4e;
-  --ok-bg: #e3f4ea;
-  --run: #2557d6;
-  --run-bg: #e8eefc;
-  --fail-bg: #fdecec;
-  --warn-bg: #fdf1df;
-  --log-bg: #11151a;
+  --bg: light-dark(#f7f8fa, #0f1216);
+  --surface: light-dark(#ffffff, #171b21);
+  --text: light-dark(#1b1f24, #e6e9ee);
+  --muted: light-dark(#5b6470, #98a1ad);
+  --border: light-dark(#d9dde3, #2a3038);
+  --accent: light-dark(#2557d6, #6b93ff);
+  --accent-text: light-dark(#ffffff, #0b0e12);
+  --danger-bg: light-dark(#fdecec, #3a1717);
+  --danger-text: light-dark(#9b1c1c, #ffb4b4);
+  --badge-bg: light-dark(#e8eefc, #1e2a4a);
+  --badge-text: light-dark(#1d3f9a, #a9c1ff);
+  --code-bg: light-dark(#eef0f3, #1f242b);
+  --tag-bg: light-dark(#eef0f3, #232932);
+  --warn-text: light-dark(#8a5300, #f0b45a);
+  --danger: light-dark(#c42b2b, #ff6b6b);
+  --ok: light-dark(#1d7f4e, #4cc38a);
+  --ok-bg: light-dark(#e3f4ea, #12301f);
+  --run: light-dark(#2557d6, #6b93ff);
+  --run-bg: light-dark(#e8eefc, #1a2546);
+  --fail-bg: light-dark(#fdecec, #3a1717);
+  --warn-bg: light-dark(#fdf1df, #3a2a10);
+  --log-bg: light-dark(#11151a, #0b0e12);
   --log-text: #d7dce3;
   --radius: 8px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  color-scheme: light;
+  color-scheme: light dark;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1216;
-    --surface: #171b21;
-    --text: #e6e9ee;
-    --muted: #98a1ad;
-    --border: #2a3038;
-    --accent: #6b93ff;
-    --accent-text: #0b0e12;
-    --danger-bg: #3a1717;
-    --danger-text: #ffb4b4;
-    --badge-bg: #1e2a4a;
-    --badge-text: #a9c1ff;
-    --code-bg: #1f242b;
-    --tag-bg: #232932;
-    --warn-text: #f0b45a;
-    --danger: #ff6b6b;
-    --ok: #4cc38a;
-    --ok-bg: #12301f;
-    --run: #6b93ff;
-    --run-bg: #1a2546;
-    --fail-bg: #3a1717;
-    --warn-bg: #3a2a10;
-    --log-bg: #0b0e12;
-    --log-text: #d7dce3;
-    color-scheme: dark;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -320,15 +295,14 @@ ol.steps { padding-left: 1.2rem; }
 ol.steps pre { margin: 0.25rem 0 0.75rem; }
 .CodeMirror { border: 1px solid var(--border); border-radius: 6px; font: 13px/1.5 var(--mono); }
 
-@media (prefers-color-scheme: dark) {
-  .CodeMirror { background: var(--bg); color: var(--text); }
-  .CodeMirror-gutters { background: var(--surface); border-right-color: var(--border); }
-  .CodeMirror-cursor { border-left-color: var(--text); }
-  .cm-s-default .cm-atom, .cm-s-default .cm-keyword { color: #9ab6ff; }
-  .cm-s-default .cm-string { color: #7fd4a0; }
-  .cm-s-default .cm-comment { color: #7d8794; }
-  .cm-s-default .cm-meta, .cm-s-default .cm-def { color: #f0b45a; }
-}
+/* CodeMirror's defaults are for light pages; the dark halves match the UI. */
+.CodeMirror { background: light-dark(#fff, var(--bg)); color: var(--text); }
+.CodeMirror-gutters { background: light-dark(#f7f7f7, var(--surface)); border-right-color: var(--border); }
+.CodeMirror-cursor { border-left-color: var(--text); }
+.cm-s-default .cm-atom, .cm-s-default .cm-keyword { color: light-dark(#708, #9ab6ff); }
+.cm-s-default .cm-string { color: light-dark(#a11, #7fd4a0); }
+.cm-s-default .cm-comment { color: light-dark(#a50, #7d8794); }
+.cm-s-default .cm-meta, .cm-s-default .cm-def { color: light-dark(#00f, #f0b45a); }
 
 @media (max-width: 600px) {
   .grid-3 { grid-template-columns: 1fr; }
@@ -425,3 +399,9 @@ input.narrow { max-width: 8rem; }
 .role-form { display: flex; gap: 0.5rem; align-items: center; margin: 0; }
 .role-form select { width: auto; margin: 0; }
 button.small { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+
+/* Visually hidden, still read by screen readers. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Radio buttons in a row, such as the Account page's color schemes. */
+.choice-row { display: flex; gap: 1.5rem; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.choice-row label.check { margin: 0; }

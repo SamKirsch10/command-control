@@ -11,7 +11,8 @@ nodes), and ordered **steps**. Create one with **New job**: the editor has a for
 YAML tab that edit the same definition, and **Validate** checks it without saving. Every save
 increases the job's version, and each execution keeps a copy of the definition it ran.
 
-![A job's page: targets, strategy, steps and options](../images/job.png)
+![A job's page: targets, strategy, steps and options](../images/job.webp#gh-light-mode-only)
+![A job's page: targets, strategy, steps and options](../images/job-dark.webp#gh-dark-mode-only)
 
 The full field list is in the [resource reference](../reference/resources.md#job). A
 complete example:
@@ -60,7 +61,8 @@ spec:
 | `script` | On each node, over SSH | `inline` text, or `path` to a file in a [repository](git-repositories.md); uploaded, run with `interpreter` (default `/bin/sh`) and `args`, then removed. |
 | `ansible` | Once, on the worker | `ansible-playbook` against the target nodes. See [Ansible](ansible.md). |
 
-![The job editor's form, with a YAML tab next to it](../images/job-editor.png)
+![The job editor's form, with a YAML tab next to it](../images/job-editor.webp#gh-light-mode-only)
+![The job editor's form, with a YAML tab next to it](../images/job-editor-dark.webp#gh-dark-mode-only)
 
 Give steps a stable `id` (lowercase letters, digits, `-`, `_`) when other steps or outputs
 refer to them; it defaults to a slug of the name.

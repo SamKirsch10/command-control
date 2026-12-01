@@ -42,18 +42,22 @@ func main() {
 	out := flag.String("out", "docs/images", "directory for the screenshots")
 	browser := flag.String("browser", os.Getenv("CHROME_PATH"), "Chrome-family browser to drive (default: the first one found)")
 	only := flag.String("only", "", "take only the screenshots whose names contain this")
+	theme := flag.String("theme", "both", "color schemes to capture: both, light or dark")
 	serve := flag.Bool("serve", false, "seed the demo data, print the URL and keep serving until interrupted")
 	flag.Parse()
 	log.SetFlags(0)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, *bin, *out, *browser, *only, *serve); err != nil {
+	if *theme != "both" && *theme != "light" && *theme != "dark" {
+		log.Fatalf("-theme must be both, light or dark")
+	}
+	if err := run(ctx, *bin, *out, *browser, *only, *theme, *serve); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(ctx context.Context, bin, out, browser, only string, serve bool) error {
+func run(ctx context.Context, bin, out, browser, only, theme string, serve bool) error {
 	nodes, err := startNodes()
 	if err != nil {
 		return err
@@ -89,7 +93,7 @@ func run(ctx context.Context, bin, out, browser, only string, serve bool) error 
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	return capture(ctx, browser, base, out, only, runs)
+	return capture(ctx, browser, base, out, only, theme, runs)
 }
 
 // startNodes starts the SSH servers that stand in for the demo's nodes.

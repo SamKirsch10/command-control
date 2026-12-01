@@ -247,6 +247,20 @@ func (s *Service) Me(ctx context.Context) (store.User, []store.RoleBinding, erro
 	return p.User, bindings, err
 }
 
+// SetMyTheme sets the caller's UI color scheme (D-107).
+func (s *Service) SetMyTheme(ctx context.Context, theme string) (store.User, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return store.User{}, err
+	}
+	switch theme {
+	case store.ThemeSystem, store.ThemeLight, store.ThemeDark:
+	default:
+		return store.User{}, invalid("theme", "must be %s, %s or %s", store.ThemeSystem, store.ThemeLight, store.ThemeDark)
+	}
+	return s.store.SetUserTheme(ctx, p.User.ID, theme)
+}
+
 // ChangePassword changes the caller's password after verifying the current
 // one. Every session of the user is revoked; callers using a session should
 // re-issue it with auth.Authenticator.RenewedSessionCookie.

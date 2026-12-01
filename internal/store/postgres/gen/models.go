@@ -306,6 +306,7 @@ type User struct {
 	LastLoginAt  sql.NullTime
 	OidcIssuer   sql.NullString
 	OidcSubject  sql.NullString
+	Theme        string
 }
 
 type UserGroup struct {

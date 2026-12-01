@@ -17,6 +17,11 @@
 {{/* command-control: images are in docs/images, published at /images (see
    the mounts in hugo.toml); pages link them relatively, as on GitHub. */}}
 {{- $resolved := false -}}
+{{/* GitHub's #gh-light-mode-only / #gh-dark-mode-only become classes that
+   custom.css shows with the matching theme. */}}
+{{- $themeClass := "" -}}
+{{- if eq $url.Fragment "gh-light-mode-only" -}}{{- $themeClass = "cc-light-only" -}}{{- end -}}
+{{- if eq $url.Fragment "gh-dark-mode-only" -}}{{- $themeClass = "cc-dark-only" -}}{{- end -}}
 {{- if and $dest $isLocal (not $startsWithSlash) -}}
   {{- $repoPath := path.Clean (path.Join "docs" .PageInner.File.Dir $url.Path) -}}
   {{- if hasPrefix $repoPath "docs/images/" -}}
@@ -53,6 +58,7 @@
 {{- end -}}
 
 {{- $attributes := "" -}}
+{{- with $themeClass -}}{{- $attributes = printf " class=%q" . -}}{{- end -}}
 {{- range $key, $value := .Attributes -}}
   {{- if $value -}}
     {{- $pair := printf "%s=%q" $key ($value | transform.HTMLEscape) -}}

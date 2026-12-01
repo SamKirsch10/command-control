@@ -40,7 +40,16 @@ type User struct {
 	// OIDCIssuer and OIDCSubject identify a user who signs in through OIDC.
 	OIDCIssuer  string
 	OIDCSubject string
+	// Theme is the UI's color scheme: ThemeSystem, ThemeLight or ThemeDark.
+	Theme string
 }
+
+// UI color schemes (D-107).
+const (
+	ThemeSystem = "system"
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+)
 
 // NewUser holds the fields for creating a user.
 type NewUser struct {
@@ -121,6 +130,7 @@ type UserQueries interface {
 	UpdateUser(ctx context.Context, u User) (User, error)
 	// SetUserPassword replaces the hash and bumps SessionEpoch.
 	SetUserPassword(ctx context.Context, id, passwordHash string) (User, error)
+	SetUserTheme(ctx context.Context, id, theme string) (User, error)
 	BumpSessionEpoch(ctx context.Context, id string) (User, error)
 	RecordUserLogin(ctx context.Context, id string, at time.Time) error
 	DeleteUser(ctx context.Context, id string) error

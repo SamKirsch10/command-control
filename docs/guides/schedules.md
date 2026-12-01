@@ -9,7 +9,8 @@ description: Run jobs on a cron schedule.
 A schedule runs a job at the times a cron expression gives, in a time zone, with fixed option
 values. Add one from the job page: **Triggers → Add schedule**.
 
-![A schedule's page with its next runs](../images/schedule.png)
+![A schedule's page with its next runs](../images/schedule.webp#gh-light-mode-only)
+![A schedule's page with its next runs](../images/schedule-dark.webp#gh-dark-mode-only)
 
 ## Cron expressions
 

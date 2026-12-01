@@ -183,6 +183,22 @@ func TestMeAndTokens(t *testing.T) {
 		t.Fatalf("GetMe = %+v, %v", me, err)
 	}
 
+	// The color scheme preference (D-107).
+	if th := me.JSON200.User.Theme; th == nil || *th != client.ThemeSystem {
+		t.Fatalf("default theme = %v", th)
+	}
+	dark := client.ThemeDark
+	upd, err := alice.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Theme: &dark})
+	if err != nil || upd.JSON200 == nil || *upd.JSON200.User.Theme != client.ThemeDark {
+		t.Fatalf("UpdateMe = %s, %v", upd.Body, err)
+	}
+	if again, _ := alice.GetMeWithResponse(ctx); *again.JSON200.User.Theme != client.ThemeDark {
+		t.Fatal("the theme didn't stick")
+	}
+	odd := client.Theme("sepia")
+	badTheme, _ := alice.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Theme: &odd})
+	wantStatus(t, badTheme.HTTPResponse, badTheme.Body, 400, "")
+
 	created, err := alice.CreateMyTokenWithResponse(ctx, client.CreateMyTokenJSONRequestBody{Name: "laptop"})
 	if err != nil || created.JSON201 == nil {
 		t.Fatalf("CreateMyToken = %s, %v", created.Body, err)

@@ -94,6 +94,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+accountURL+"/tokens", u.createToken)
 	mux.HandleFunc("POST "+accountURL+"/tokens/{token}/delete", u.deleteToken)
 	mux.HandleFunc("POST "+accountURL+"/password", u.changePassword)
+	mux.HandleFunc("POST "+accountURL+"/theme", u.saveTheme)
 	mux.HandleFunc("POST "+accountURL+"/sign-out-everywhere", u.signOutEverywhere)
 	mux.HandleFunc("GET /auth/oidc/login", u.oidcLogin)
 	mux.HandleFunc("GET "+auth.OIDCCallbackPath, u.oidcCallback)
@@ -244,6 +245,16 @@ type page struct {
 	AssetVersion string
 	// Nav is the project sidebar on pages inside a project.
 	Nav *projectNav
+	// Theme forces "light" or "dark"; empty follows the browser (D-107).
+	Theme string
+}
+
+// themeOf is the color scheme a user chose, or "" to follow the browser.
+func themeOf(u *store.User) string {
+	if u != nil && (u.Theme == store.ThemeLight || u.Theme == store.ThemeDark) {
+		return u.Theme
+	}
+	return ""
 }
 
 type errorPage struct{ Title, Message string }
@@ -254,7 +265,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 	if p, _ := auth.FromContext(r.Context()); p != nil {
 		user, admin = &p.User, p.Admin
 	}
-	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion}
+	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion, Theme: themeOf(user)}
 	if status < 400 && name != "error" {
 		pg.Nav = navFor(r) // error pages may be for a project the user can't see
 	}

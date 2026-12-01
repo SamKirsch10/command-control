@@ -36,10 +36,15 @@ func optional(s string) *string {
 }
 
 func toUser(u store.User) apigen.User {
-	return apigen.User{
+	out := apigen.User{
 		Id: u.ID, Username: u.Username, DisplayName: u.DisplayName, IsAdmin: u.IsAdmin, Disabled: u.Disabled,
 		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, LastLoginAt: u.LastLoginAt,
 	}
+	if u.Theme != "" {
+		th := apigen.Theme(u.Theme)
+		out.Theme = &th
+	}
+	return out
 }
 
 func toProject(p store.Project) apigen.Project {
@@ -74,6 +79,27 @@ func (h *handlers) GetMe(ctx context.Context, _ apigen.GetMeRequestObject) (apig
 		return nil, err
 	}
 	return apigen.GetMe200JSONResponse(out), nil
+}
+
+func (h *handlers) UpdateMe(ctx context.Context, req apigen.UpdateMeRequestObject) (apigen.UpdateMeResponseObject, error) {
+	if req.Body.Theme != nil {
+		if _, err := h.svc.SetMyTheme(ctx, string(*req.Body.Theme)); err != nil {
+			return nil, err
+		}
+	}
+	u, bindings, err := h.svc.Me(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The principal was loaded before the change.
+	if req.Body.Theme != nil {
+		u.Theme = string(*req.Body.Theme)
+	}
+	out := apigen.Me{User: toUser(u), RoleBindings: toRoleBindings(bindings)}
+	if err := h.meExtras(ctx, &out); err != nil {
+		return nil, err
+	}
+	return apigen.UpdateMe200JSONResponse(out), nil
 }
 
 func (h *handlers) ChangeMyPassword(ctx context.Context, req apigen.ChangeMyPasswordRequestObject) (apigen.ChangeMyPasswordResponseObject, error) {

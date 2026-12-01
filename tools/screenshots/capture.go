@@ -1,18 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/png"
 	"log"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
+	"github.com/HugoSmits86/nativewebp"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
+	"golang.org/x/sync/errgroup"
 )
 
 // Screenshots are taken at this CSS size, at twice the pixel density so
@@ -52,6 +57,7 @@ func shots(runs demoRuns) []shot {
 		{name: "webhook", path: p + "/webhooks/" + url.PathEscape("Deploy on release"), height: 1000},
 		{name: "members", path: p + "/members", height: 960},
 		{name: "settings", path: "/admin/settings", height: 1100},
+		{name: "account", path: "/account", height: 900},
 		{name: "audit-log", path: "/admin/audit"},
 		{name: "workers", path: "/admin/workers", height: 760},
 	}
@@ -60,7 +66,7 @@ func shots(runs demoRuns) []shot {
 // logReady waits for the live log to have replayed the stored output.
 const logReady = `document.querySelector("#log") && document.querySelector("#log").textContent.trim().length > 0`
 
-func capture(ctx context.Context, browser, base, out, only string, runs demoRuns) error {
+func capture(ctx context.Context, browser, base, out, only, theme string, runs demoRuns) error {
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(browser),
 		chromedp.WindowSize(viewWidth, viewHeight),
@@ -71,9 +77,8 @@ func capture(ctx context.Context, browser, base, out, only string, runs demoRuns
 	bctx, cancel := chromedp.NewContext(actx)
 	defer cancel()
 
-	// Sign in through the form, in the light theme.
+	// Sign in through the form.
 	err := chromedp.Do(bctx,
-		lightTheme,
 		chromedp.Navigate(base+"/login"),
 		chromedp.WaitVisible("#username"),
 		chromedp.SendKeys("#username", "admin"),
@@ -85,21 +90,64 @@ func capture(ctx context.Context, browser, base, out, only string, runs demoRuns
 		return fmt.Errorf("signing in with %s: %w", browser, err)
 	}
 
+	themes := []string{"light", "dark"}
+	if theme != "both" {
+		themes = []string{theme}
+	}
+	// Pages are captured one at a time; encoding runs alongside.
+	var enc errgroup.Group
+	enc.SetLimit(runtime.NumCPU())
 	taken := 0
-	for _, s := range shots(runs) {
-		if only != "" && !strings.Contains(s.name, only) {
-			continue
+	for _, th := range themes {
+		if err := chromedp.Do(bctx, colorScheme(th)); err != nil {
+			return err
 		}
-		if err := take(bctx, base, out, s, disguise(base, runs.Ports)); err != nil {
-			return fmt.Errorf("%s: %w", s.name, err)
+		for _, s := range shots(runs) {
+			if only != "" && !strings.Contains(s.name, only) {
+				continue
+			}
+			png, err := take(bctx, base, s, disguise(base, runs.Ports))
+			if err != nil {
+				return fmt.Errorf("%s (%s): %w", s.name, th, err)
+			}
+			file := filepath.Join(out, imageName(s.name, th))
+			enc.Go(func() error { return writeWebP(file, png) })
+			taken++
 		}
-		taken++
+	}
+	if err := enc.Wait(); err != nil {
+		return err
 	}
 	log.Printf("saved %d screenshots in %s", taken, absPath(out))
 	return nil
 }
 
-func take(ctx context.Context, base, out string, s shot, polish string) error {
+// imageName is a screenshot's file: <name>.webp in the light theme,
+// <name>-dark.webp in the dark one. The docs show the one matching the
+// reader's theme (D-106).
+func imageName(name, theme string) string {
+	if theme == "dark" {
+		return name + "-dark.webp"
+	}
+	return name + ".webp"
+}
+
+// writeWebP re-encodes a PNG screenshot as lossless WebP, which is about
+// half the size.
+func writeWebP(file string, data []byte) error {
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if err := nativewebp.Encode(&buf, img, &nativewebp.Options{CompressionLevel: nativewebp.BestCompression}); err != nil {
+		return fmt.Errorf("encoding %s: %w", filepath.Base(file), err)
+	}
+	return os.WriteFile(file, buf.Bytes(), 0o644)
+}
+
+// take loads a page and returns a PNG screenshot of it.
+func take(ctx context.Context, base string, s shot, polish string) ([]byte, error) {
 	height := s.height
 	if height == 0 {
 		height = viewHeight
@@ -112,33 +160,31 @@ func take(ctx context.Context, base, out string, s shot, polish string) error {
 		chromedp.WaitReady("body"),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if s.ready != "" {
 		if _, err := chromedp.Run(tctx, chromedp.Poll[bool](s.ready)); err != nil {
-			return fmt.Errorf("waiting for the page: %w", err)
+			return nil, fmt.Errorf("waiting for the page: %w", err)
 		}
 	}
 	// Let htmx swaps and fonts settle, then disguise local addresses.
 	if err := chromedp.Do(tctx, chromedp.Sleep(400*time.Millisecond)); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := chromedp.Run(tctx, chromedp.Evaluate[bool](polish)); err != nil {
-		return fmt.Errorf("disguising addresses: %w", err)
+		return nil, fmt.Errorf("disguising addresses: %w", err)
 	}
-	png, err := chromedp.Run(tctx, chromedp.CaptureScreenshot()) // the viewport: s.height bounds tall pages
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(out, s.name+".png"), png, 0o644)
+	return chromedp.Run(tctx, chromedp.CaptureScreenshot()) // the viewport: s.height bounds tall pages
 }
 
-// lightTheme makes the page render with prefers-color-scheme: light.
-var lightTheme chromedp.Action[chromedp.Void] = func(ctx context.Context, t *chromedp.Target) (chromedp.Void, error) {
-	_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
-		Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: "light"}},
-	})
-	return chromedp.Void{}, err
+// colorScheme makes pages render with prefers-color-scheme set to theme.
+func colorScheme(theme string) chromedp.Action[chromedp.Void] {
+	return func(ctx context.Context, t *chromedp.Target) (chromedp.Void, error) {
+		_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+			Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: theme}},
+		})
+		return chromedp.Void{}, err
+	}
 }
 
 // disguise returns a script that replaces, in the page's text only, the

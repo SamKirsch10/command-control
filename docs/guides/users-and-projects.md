@@ -61,7 +61,8 @@ command-control admin user list
 
 ## Project members
 
-![A project's Members page](../images/members.png)
+![A project's Members page](../images/members.webp#gh-light-mode-only)
+![A project's Members page](../images/members-dark.webp#gh-dark-mode-only)
 
 The project's **Members** page (in the project's sidebar) lists its members, the groups with
 roles, and their roles. Project admins manage them there:
@@ -106,8 +107,13 @@ members and its project roles.
 
 ## Your account and API tokens
 
-Open the menu at the top right and choose **Account and API tokens**: your groups and roles, API tokens,
-your password (for password accounts), and **Sign out everywhere**.
+![Your account: groups and roles, appearance and API tokens](../images/account.webp#gh-light-mode-only)
+![Your account: groups and roles, appearance and API tokens](../images/account-dark.webp#gh-dark-mode-only)
+
+Open the menu at the top right and choose **Account and API tokens**: your groups and roles,
+**Appearance** (System, Light or Dark; System follows your browser, and your choice follows you
+to every browser you sign in on), API tokens, your password (for password accounts), and
+**Sign out everywhere**.
 
 Scripts and other tools use API tokens: `Authorization: Bearer cmdctl_...`. A token acts as the
 user who created it, with that user's roles. Create one on the Account page, or with

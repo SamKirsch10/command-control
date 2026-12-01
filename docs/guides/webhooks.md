@@ -11,7 +11,8 @@ the request. Add one from the job page: **Triggers → Add webhook**.
 
 ## URL and authentication
 
-![A webhook's page: URL, authentication, filters and options](../images/webhook.png)
+![A webhook's page: URL, authentication, filters and options](../images/webhook.webp#gh-light-mode-only)
+![A webhook's page: URL, authentication, filters and options](../images/webhook-dark.webp#gh-dark-mode-only)
 
 The URL is `https://<your server>/api/v1/hooks/<token>`. The token is random, and stays
 the same when you edit the webhook. Every request must also prove it knows the webhook's

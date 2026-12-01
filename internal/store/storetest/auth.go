@@ -79,6 +79,15 @@ func testUsers(t *testing.T, s store.Store) {
 		t.Fatalf("CountUsers = %d, %v", n, err)
 	}
 
+	if alice.Theme != store.ThemeSystem {
+		t.Fatalf("new user's theme = %q", alice.Theme)
+	}
+	if th, err := s.SetUserTheme(ctx, alice.ID, store.ThemeDark); err != nil || th.Theme != store.ThemeDark {
+		t.Fatalf("SetUserTheme = %+v, %v", th, err)
+	}
+	if got, _ := s.GetUser(ctx, alice.ID); got.Theme != store.ThemeDark {
+		t.Fatalf("theme after reload = %q", got.Theme)
+	}
 	pw, err := s.SetUserPassword(ctx, alice.ID, "h2")
 	if err != nil || pw.PasswordHash != "h2" || pw.SessionEpoch != 1 {
 		t.Fatalf("SetUserPassword = %+v, %v", pw, err)

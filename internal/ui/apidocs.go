@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/samkirsch10/command-control/internal/auth"
 )
 
 // apiDocsCSP relaxes the UI's policy for the API reference only (D-096):
@@ -20,8 +22,14 @@ func (u *UI) apiDocs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", apiDocsCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	theme := ""
+	if p, _ := auth.FromContext(r.Context()); p != nil {
+		if t := themeOf(&p.User); t != "" {
+			theme = ` data-theme="` + t + `"`
+		}
+	}
 	fmt.Fprintf(w, `<!doctype html>
-<html lang="en">
+<html lang="en"%[2]s>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,5 +42,5 @@ func (u *UI) apiDocs(w http.ResponseWriter, r *http.Request) {
   <script src="/static/apidocs.js?v=%[1]s"></script>
 </body>
 </html>
-`, u.assetVersion)
+`, u.assetVersion, theme)
 }

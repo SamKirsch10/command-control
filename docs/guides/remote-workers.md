@@ -15,7 +15,8 @@ no inbound access, and the server needs none into their network.
 
 ## Adding a worker
 
-![The Workers page, with the form for join tokens](../images/workers.png)
+![The Workers page, with the form for join tokens](../images/workers.webp#gh-light-mode-only)
+![The Workers page, with the form for join tokens](../images/workers-dark.webp#gh-dark-mode-only)
 
 1. Create a **join token**, on the **Workers** page (admins; in the menu at the top right) or on the server:
 

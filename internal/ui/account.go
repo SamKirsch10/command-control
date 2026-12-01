@@ -23,6 +23,7 @@ type accountData struct {
 	Notice   string
 	Error    string
 	BaseURL  string
+	Themes   []struct{ Value, Label string }
 }
 
 func (u *UI) accountPage(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +49,7 @@ func (u *UI) renderAccount(w http.ResponseWriter, r *http.Request, status int, d
 		return
 	}
 	d.User, d.Roles, d.Admin, d.SSO = user, roles, p.Admin, user.OIDCSubject != ""
+	d.Themes = themeChoices
 	if d.Groups, err = u.svc.MyGroups(ctx); err != nil {
 		u.fail(w, r, err)
 		return
@@ -137,4 +139,24 @@ func (u *UI) signOutEverywhere(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, u.authn.ClearSessionCookie())
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// themeChoices are the Account page's color schemes.
+var themeChoices = []struct{ Value, Label string }{
+	{store.ThemeSystem, "System"}, {store.ThemeLight, "Light"}, {store.ThemeDark, "Dark"},
+}
+
+func (u *UI) saveTheme(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	if _, err := u.svc.SetMyTheme(r.Context(), r.PostForm.Get("theme")); err != nil {
+		if errs := formErrors(err); errs != nil {
+			u.renderAccount(w, r, http.StatusBadRequest, accountData{Error: "Choose System, Light or Dark."})
+			return
+		}
+		u.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, accountURL+"#appearance", http.StatusSeeOther)
 }

@@ -22,7 +22,8 @@ Create an OIDC client (often called an "application") with:
 
 ## Configure command-control
 
-![Settings, with single sign-on at the top](../images/settings.png)
+![Settings, with single sign-on at the top](../images/settings.webp#gh-light-mode-only)
+![Settings, with single sign-on at the top](../images/settings-dark.webp#gh-dark-mode-only)
 
 Single sign-on needs `http.public_url` in the server's configuration file (the provider sends
 people back to `<public URL>/auth/oidc/callback`). Everything else is set while the server

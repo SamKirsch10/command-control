@@ -26,7 +26,8 @@ Open http://localhost:8080 and sign in as `admin`.
 
 ## 2. Create a project
 
-![The Projects page](../images/home.png)
+![The Projects page](../images/home.webp#gh-light-mode-only)
+![The Projects page](../images/home-dark.webp#gh-dark-mode-only)
 
 Projects hold everything else: inventories, credentials, jobs and their history. Creating
 projects and users is done through the API for now (there's no admin screen for them yet).
@@ -66,7 +67,8 @@ live, with a status per node.
 
 ## 6. Create a job
 
-![A project's Jobs page, with its jobs and recent runs](../images/project-jobs.png)
+![A project's Jobs page, with its jobs and recent runs](../images/project-jobs.webp#gh-light-mode-only)
+![A project's Jobs page, with its jobs and recent runs](../images/project-jobs-dark.webp#gh-dark-mode-only)
 
 Choose **New job**. A job is a reusable, named piece of work:
 

@@ -55,6 +55,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateMe
+      tags: [me]
+      summary: Change your preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200":
+          description: The caller
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
 
   /me/password:
     post:
@@ -1777,6 +1793,17 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         last_login_at: { type: string, format: date-time }
+        theme: { $ref: "#/components/schemas/Theme" }
+
+    Theme:
+      type: string
+      enum: [system, light, dark]
+      description: The web UI's color scheme. `system` follows the browser's.
+
+    UpdateMeRequest:
+      type: object
+      properties:
+        theme: { $ref: "#/components/schemas/Theme" }
 
     UserList:
       type: object
