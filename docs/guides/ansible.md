@@ -1,5 +1,6 @@
 ---
 title: Ansible
+weight: 7
 description: Run playbooks against your nodes, on the worker or in an execution environment.
 ---
 

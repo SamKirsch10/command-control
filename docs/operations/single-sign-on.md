@@ -1,5 +1,6 @@
 ---
 title: Single sign-on
+weight: 2
 description: Sign in through an OpenID Connect provider, and map its groups to project roles.
 ---
 

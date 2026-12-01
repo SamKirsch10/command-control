@@ -1,5 +1,6 @@
 ---
 title: Deployment
+weight: 1
 description: Run command-control on one machine, or as a server with remote workers.
 ---
 

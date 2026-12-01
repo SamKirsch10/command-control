@@ -1,5 +1,6 @@
 ---
 title: Templating
+weight: 5
 description: The ${...} references available in jobs, webhooks and chain rules.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Security
+weight: 3
 description: The master key, secrets, access and network exposure.
 ---
 

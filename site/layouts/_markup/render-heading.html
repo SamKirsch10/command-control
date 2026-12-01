@@ -1,0 +1,13 @@
+{{- /* Hextra's render-heading.html (v0.13.0), except that a page's level-1
+   heading is dropped: docs/ pages start with "# <title>" so they read well
+   on GitHub, and the theme already shows the front matter title. */ -}}
+{{- if gt .Level 1 -}}
+<h{{ .Level }} data-hextra-search-id="{{ .Anchor | safeURL }}" {{- with .Attributes.class }} class="{{ . }}" {{- end }}>
+  {{- .Text | safeHTML -}}
+  {{- if gt .Level 1 -}}
+    <span class="hx:absolute hx:-mt-20" id="{{ .Anchor | safeURL }}"></span>
+    <a href="#{{ .Anchor | safeURL }}" class="subheading-anchor" aria-label="{{ (T "permalinkLabel") | default "Permalink for this section" }}"></a>
+  {{- end -}}
+</h{{ .Level }}>
+{{- /* Drop trailing newlines */ -}}
+{{- end -}}

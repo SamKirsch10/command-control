@@ -1,5 +1,6 @@
 ---
 title: Credentials
+weight: 2
 description: Store SSH keys, passwords and other secrets, encrypted, for jobs to use.
 ---
 

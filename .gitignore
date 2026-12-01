@@ -1,6 +1,9 @@
 # Build output
 /bin/
 /dist/
+/site/public/
+/site/resources/
+/site/.hugo_build.lock
 
 # Local runtime data (standalone default data_dir)
 /data/

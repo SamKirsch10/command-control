@@ -1,5 +1,6 @@
 ---
 title: Concepts
+weight: 20
 description: The building blocks of command-control and how they fit together.
 ---
 

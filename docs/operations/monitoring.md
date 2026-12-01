@@ -1,5 +1,6 @@
 ---
 title: Monitoring
+weight: 6
 description: Health checks, Prometheus metrics and logs.
 ---
 

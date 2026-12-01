@@ -564,3 +564,12 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - The UI escapes names in URLs (`url.PathEscape` in its URL helpers; html/template in links), and the API client escapes path parameters.
 - **Why:** job and trigger names are labels people read in lists, schedules and notifications; slugs made them awkward. Disallowing `/ ? # %` and `$ { }` keeps names safe in URL paths and away from template syntax.
 - **Alternatives:** a separate display name next to a slug (two names to keep in sync); case-sensitive uniqueness (`Deploy` and `deploy` side by side would be confusing in lists and the CLI).
+
+## D-105: The documentation site
+- **Decision:** The user docs are published with **Hugo** (pinned in the Makefile, v0.170.1) and the **Hextra** theme (a Hugo module, v0.13.0) to GitHub Pages at `samkirsch10.github.io/command-control`, by `.github/workflows/docs.yml` on pushes to `main`. Pull requests that touch the docs only build them.
+  - `docs/` stays the single source and plain Markdown that reads well on GitHub. `site/` holds the config, the section landing pages and two render hooks, and mounts `docs/` as content with `docs/README.md` as the home page.
+  - Each page's `# Title` line is dropped on the site, which shows the front matter `title`. Pages are ordered by a `weight` in their front matter.
+  - Relative `.md` links become site links; links that leave `docs/` (the design spec, the API spec) point at the file on GitHub. A link that resolves to nothing is a warning, and `make docs` builds with `--panicOnWarning`, so it fails the build.
+  - Locally, `make docs-serve` installs the pinned Hugo into `bin/` with `go install`; CI downloads the same release and checks it against the published checksums.
+- **Why:** Hugo is a single Go binary with a long track record, which fits a Go project. MkDocs Material, the first candidate, is in maintenance mode until its end of life in May 2027, and its successor Zensical is still pre-1.0.
+- **Alternatives:** MkDocs Material; Zensical; Docusaurus (needs Node).

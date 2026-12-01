@@ -1,5 +1,6 @@
 ---
 title: Installation
+weight: 1
 description: Build command-control and choose how to run it.
 ---
 

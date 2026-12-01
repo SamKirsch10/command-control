@@ -1,5 +1,6 @@
 ---
 title: Git repositories
+weight: 8
 description: Keep playbooks, scripts, jobs, inventories and triggers in Git.
 ---
 

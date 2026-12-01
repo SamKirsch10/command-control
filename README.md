@@ -10,7 +10,8 @@ Ansible playbooks across your servers over SSH, and follow their output live in 
 > **single sign-on** (OIDC) with groups, an **audit log**, history retention, and
 > **several servers** sharing Postgres with output in the database, S3 or GCS.
 
-User documentation lives in [`docs/`](docs/README.md), and the design spec in [`sdd/`](sdd/main.md).
+User documentation lives in [`docs/`](docs/README.md) and is published at
+<https://samkirsch10.github.io/command-control/>. The design spec is in [`sdd/`](sdd/main.md).
 
 ## Quick start
 
@@ -222,6 +223,8 @@ make check-generated # fail if generated code is stale
 make vendor-assets   # re-download vendored browser assets and verify their checksums
 make ee              # build the execution environment image (podman or docker)
 make test-ansible    # Ansible tests against a real ansible-playbook, plus the EE image if a container CLI exists
+make docs-serve      # the documentation site at http://localhost:1313/command-control/ (installs Hugo into bin/)
+make docs            # build it into site/public; broken links fail the build
 make all             # fmt-check, vet, test, build
 ```
 

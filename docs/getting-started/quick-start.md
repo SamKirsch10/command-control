@@ -1,5 +1,6 @@
 ---
 title: Quick start
+weight: 2
 description: Start command-control, sign in, and run a first job on your servers.
 ---
 

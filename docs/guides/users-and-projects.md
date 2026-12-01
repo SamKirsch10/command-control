@@ -1,5 +1,6 @@
 ---
 title: Users, projects and roles
+weight: 1
 description: Create users and projects, and control who can do what.
 ---
 

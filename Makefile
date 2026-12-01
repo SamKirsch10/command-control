@@ -8,10 +8,15 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/buildinfo.Commit=$(COMMIT) \
 	-X $(PKG)/internal/buildinfo.Date=$(DATE)
 
+# The documentation site (site/, content from docs/) is built with this Hugo,
+# installed into bin/ on first use.
+HUGO_VERSION := v0.170.1
+HUGO         ?= bin/hugo-$(HUGO_VERSION)
+
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres test-s3 test-ansible ee generate check-generated vendor-assets vet fmt fmt-check run clean
+.PHONY: all build test test-postgres test-s3 test-ansible docs docs-serve ee generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
@@ -99,6 +104,16 @@ fmt:
 
 fmt-check:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+bin/hugo-$(HUGO_VERSION):
+	GOBIN=$(CURDIR)/bin/.hugo go install github.com/gohugoio/hugo@$(HUGO_VERSION)
+	mv bin/.hugo/hugo $@ && rmdir bin/.hugo
+
+docs: $(HUGO) ## Build the documentation site into site/public; broken links fail the build
+	cd site && $(abspath $(HUGO)) --gc --minify --panicOnWarning
+
+docs-serve: $(HUGO) ## Serve the documentation site at http://localhost:1313/command-control/, rebuilding on changes
+	cd site && $(abspath $(HUGO)) server --baseURL http://localhost:1313/command-control/
 
 run: ## Run standalone with human-readable logs
 	go run ./cmd/command-control standalone --log-format text

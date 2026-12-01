@@ -1,5 +1,6 @@
 ---
 title: REST API
+weight: 3
 description: Authenticate, call the API, and handle its responses.
 ---
 

@@ -1,0 +1,63 @@
+name: docs
+
+# Builds the documentation site (site/, content from docs/) and publishes it
+# to GitHub Pages from main. Pull requests only build it, so broken links
+# fail the check. Enable Pages with "Source: GitHub Actions" in the
+# repository settings.
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, site/**, .github/workflows/docs.yml, Makefile]
+  pull_request:
+    paths: [docs/**, site/**, .github/workflows/docs.yml, Makefile]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Hugo fetches the theme as a Go module.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install Hugo
+        run: |
+          version=$(sed -n 's/^HUGO_VERSION *:= *v//p' Makefile)
+          base=https://github.com/gohugoio/hugo/releases/download/v$version
+          file=hugo_${version}_linux-amd64.tar.gz
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$file" -O "$base/hugo_${version}_checksums.txt"
+          grep " $file\$" "hugo_${version}_checksums.txt" | sha256sum -c -
+          tar -xzf "$file" hugo
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          mv hugo "$GITHUB_WORKSPACE/bin/hugo-v$version"
+      - name: Build
+        run: make docs
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/public
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

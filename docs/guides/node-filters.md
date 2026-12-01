@@ -1,5 +1,6 @@
 ---
 title: Node filters
+weight: 4
 description: The expression language for choosing target nodes.
 ---
 

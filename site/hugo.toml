@@ -1,0 +1,79 @@
+# The documentation site (D-105): Hugo with the Hextra theme. The content is
+# ../docs, which stays plain Markdown that also reads well on GitHub.
+baseURL = "https://samkirsch10.github.io/command-control/"
+title = "command-control"
+locale = "en"
+enableGitInfo = false
+
+[module]
+  [[module.imports]]
+    path = "github.com/imfing/hextra"
+
+  # docs/ is the content; its README.md is the home page. site/content adds
+  # the section pages, so docs/ needs no site-only files.
+  [[module.mounts]]
+    source = "../docs"
+    target = "content"
+    files = ["! README.md"]
+  [[module.mounts]]
+    source = "../docs/README.md"
+    target = "content/_index.md"
+  [[module.mounts]]
+    source = "content"
+    target = "content"
+
+# Every page uses Hextra's docs layout (sidebar, table of contents).
+[[cascade]]
+  type = "docs"
+
+[markup.goldmark.renderer]
+  unsafe = false
+[markup.highlight]
+  noClasses = false
+
+[menu]
+  [[menu.main]]
+    name = "Docs"
+    pageRef = "/getting-started/installation"
+    weight = 1
+  [[menu.main]]
+    name = "Search"
+    weight = 2
+    [menu.main.params]
+      type = "search"
+  [[menu.main]]
+    name = "GitHub"
+    weight = 3
+    url = "https://github.com/SamKirsch10/command-control"
+    [menu.main.params]
+      icon = "github"
+
+[params]
+  description = "Run commands, scripts and Ansible playbooks across your servers, on demand or on triggers, and follow them live."
+  # Links that leave docs/ (the design spec, the API spec) point here.
+  repoURL = "https://github.com/SamKirsch10/command-control/blob/main"
+
+  [params.navbar]
+    displayTitle = true
+    displayLogo = false
+    width = "wide"
+
+  [params.page]
+    width = "wide"
+
+  [params.footer]
+    displayCopyright = false
+    displayPoweredBy = false
+
+  [params.theme]
+    default = "system"
+    displayToggle = true
+
+  [params.search]
+    enable = true
+    type = "flexsearch"
+    [params.search.flexsearch]
+      index = "content"
+
+  [params.editURL]
+    enable = false

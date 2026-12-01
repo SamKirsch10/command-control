@@ -1,5 +1,6 @@
 ---
 title: Schedules
+weight: 9
 description: Run jobs on a cron schedule.
 ---
 

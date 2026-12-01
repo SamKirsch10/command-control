@@ -1,5 +1,6 @@
 ---
 title: Configuration reference
+weight: 1
 description: Every setting, its default, and how to set it.
 ---
 

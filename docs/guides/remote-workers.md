@@ -1,5 +1,6 @@
 ---
 title: Remote workers
+weight: 12
 description: Run jobs from other networks with workers that connect out to the server.
 ---
 

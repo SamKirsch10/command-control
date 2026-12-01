@@ -1,5 +1,6 @@
 ---
 title: Running jobs and ad-hoc commands
+weight: 6
 description: Start runs, follow their output, cancel and retry them.
 ---
 

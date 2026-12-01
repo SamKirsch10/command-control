@@ -1,5 +1,6 @@
 ---
 title: Audit log
+weight: 4
 description: What command-control records about who did what, and how to read it.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Inventories and nodes
+weight: 3
 description: Define the servers jobs run on, by hand or from Ansible inventories.
 ---
 

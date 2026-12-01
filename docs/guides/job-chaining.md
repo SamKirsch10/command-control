@@ -1,5 +1,6 @@
 ---
 title: Job chaining and outputs
+weight: 11
 description: Run one job after another, passing values along.
 ---
 

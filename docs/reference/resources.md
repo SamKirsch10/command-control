@@ -1,5 +1,6 @@
 ---
 title: Resource YAML
+weight: 4
 description: Field reference for Job, Inventory, Schedule, Webhook and ChainRule documents.
 ---
 

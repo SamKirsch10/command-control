@@ -1,5 +1,6 @@
 ---
 title: Command line
+weight: 2
 description: The command-control binary's commands, from run modes to the client CLI.
 ---
 

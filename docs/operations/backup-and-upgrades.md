@@ -1,5 +1,6 @@
 ---
 title: Backups, retention and upgrades
+weight: 5
 description: What to back up, how long history is kept, and how upgrades and migrations work.
 ---
 
