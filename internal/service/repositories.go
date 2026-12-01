@@ -164,7 +164,7 @@ func (s *Service) CreateRepository(ctx context.Context, project string, in Repos
 		in.SyncInterval = 0
 	}
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
 	s.validateRepository(&v, in.URL, in.Ref, in.ResourceDir, max(in.SyncInterval, 0))
 	credID, err := s.gitCredentialRef(ctx, &v, p, in.Credential)

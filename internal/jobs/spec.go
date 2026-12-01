@@ -19,6 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/samkirsch10/command-control/internal/inventory/filter"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/subst"
 )
 
@@ -158,10 +159,8 @@ var (
 	labelValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/-]{0,63}$`)
 )
 
-var repoNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$`) // as resource names
-
 func checkRepositoryName(p *problems, path, name string) {
-	if name != "" && !repoNameRe.MatchString(name) {
+	if name != "" && !names.Valid(name) {
 		p.add(path, "%q is not a repository name", name)
 	}
 }

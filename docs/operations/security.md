@@ -33,6 +33,9 @@ command-control admin secrets rewrap        # re-encrypts everything with the ne
 - Credential secrets and secret options are masked as `****` in output before it's stored
   or streamed (values shorter than 4 characters aren't masked; multi-line secrets are masked
   line by line).
+- Run output is stored masked, wherever `logs.store` keeps it: on disk, in the database, or in
+  an S3 or GCS bucket. Output can still contain things that weren't stored as secrets, so
+  limit who can read the bucket as you would the database.
 - Workers receive only the secrets for the run they're running, keep them in memory or in
   `0600` files in the run's workspace, and delete the workspace afterwards.
 - Values substituted into commands are shell-quoted, so option values (including ones from
@@ -59,7 +62,8 @@ Be deliberate about who has these:
 - **Anyone who can push to a synced repository branch** can change what its jobs run and
   which hosts its inventories list.
 - **Project admins** can create `ansible-plugin` inventories, which run plugin code on
-  workers with stored credentials.
+  workers with stored credentials, and can give anyone (including themselves, through a
+  group) any role in their project on its **Members** page.
 - **Webhook secrets** let whoever holds them start that job with options they choose
   (still validated and quoted).
 
@@ -75,6 +79,6 @@ Be deliberate about who has these:
 - Targets are reached over SSH from workers. Use `tofu` (default) or `strict` host key
   checking; `insecure` logs a warning on every run.
 
-## Not built yet
+## Auditing
 
 Every change, sign-in and credential use is recorded in the [audit log](audit-log.md).

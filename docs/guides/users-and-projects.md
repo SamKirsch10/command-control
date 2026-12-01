@@ -28,7 +28,8 @@ Notes:
 
 ## Managing users and projects
 
-There's no admin screen for users, projects, members and groups yet; use the
+Project admins add people and groups to their project on its **Members** page (see
+[below](#project-members)). Creating users, projects and groups has no screen yet: use the
 [REST API](../reference/api.md) with an admin's token, or the offline `admin user` commands
 on the server.
 
@@ -57,8 +58,10 @@ command-control admin user set-password alice      # also signs them out everywh
 command-control admin user list
 ```
 
-The project's **Members** page lists its members, the groups with roles, and their roles.
-Project admins manage them there:
+## Project members
+
+The project's **Members** page (in the project's sidebar) lists its members, the groups with
+roles, and their roles. Project admins manage them there:
 
 - **Add a person** by username, with a role. Adding someone who's already a member changes
   their role. People who use single sign-on can be added after their first sign-in, which
@@ -100,7 +103,7 @@ members and its project roles.
 
 ## Your account and API tokens
 
-Click your name at the top right for the **Account** page: your groups and roles, API tokens,
+Open the menu at the top right and choose **Account and API tokens**: your groups and roles, API tokens,
 your password (for password accounts), and **Sign out everywhere**.
 
 Scripts and other tools use API tokens: `Authorization: Bearer cmdctl_...`. A token acts as the

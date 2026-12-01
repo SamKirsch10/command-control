@@ -279,7 +279,7 @@ func TestRepositoryPathsAndUse(t *testing.T) {
 		{Ansible: &Ansible{Playbook: "/srv/site.yml", Repository: "infra"}},
 		{Script: &Script{Inline: "x", Path: "a.sh"}},
 		{Script: &Script{Inline: "x", Repository: "infra"}},
-		{Script: &Script{Path: "a.sh", Repository: "Bad Name"}},
+		{Script: &Script{Path: "a.sh", Repository: "bad/name"}},
 	}
 	paths := map[string]bool{}
 	for _, p := range Validate(bad) {

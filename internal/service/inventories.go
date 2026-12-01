@@ -171,7 +171,7 @@ func (s *Service) CreateInventory(ctx context.Context, project string, in Invent
 		in.DefaultPort = 22
 	}
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	validateInventorySettings(&v, in.Description, in.HostKeyPolicy, in.DefaultUsername, in.DefaultPort)
 	credID, err := s.credentialRef(ctx, &v, p, "default_credential", in.DefaultCredential)
 	if err != nil {
@@ -493,7 +493,7 @@ func (s *Service) CreateNode(ctx context.Context, project, inventory string, in 
 		Port: in.Port, Username: strings.TrimSpace(in.Username),
 	}
 	var v validator
-	validResourceName(&v, "name", n.Name, nodeNameRe, "must be 1-128 letters, digits, '.', '_' or '-', starting and ending with a letter or digit")
+	validNodeName(&v, "name", n.Name)
 	validateNodeConnection(&v, n.Hostname, n.Port, n.Username)
 	n.Tags = normalizeTags(&v, in.Tags)
 	n.Attributes = normalizeAttributes(&v, in.Attributes)
@@ -674,4 +674,11 @@ func normalizeHostKey(v *validator, key string) string {
 		return key
 	}
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pk)))
+}
+
+// validNodeName checks a node name. Nodes keep identifier names: node
+// filters and Ansible host names use them.
+func validNodeName(v *validator, field, name string) {
+	v.check(nodeNameRe.MatchString(name), field, "must be 1-128 letters, digits, '.', '_' or '-', starting and ending with a letter or digit")
+	v.check(!reservedName(name), field, "%q is reserved", name)
 }

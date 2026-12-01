@@ -12,14 +12,14 @@ RETURNING *;
 SELECT * FROM inventories WHERE id = sqlc.arg(id);
 
 -- name: GetInventoryByName :one
-SELECT * FROM inventories WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM inventories WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListInventories :many
 SELECT * FROM inventories WHERE project_id = sqlc.arg(project_id) ORDER BY name;
 
 -- name: UpdateInventory :one
 UPDATE inventories
-SET description = sqlc.arg(description), host_key_policy = sqlc.arg(host_key_policy),
+SET name = sqlc.arg(name), description = sqlc.arg(description), host_key_policy = sqlc.arg(host_key_policy),
     default_username = sqlc.arg(default_username), default_port = sqlc.arg(default_port),
     default_credential_id = sqlc.narg(default_credential_id), origin_repository_id = sqlc.narg(origin_repository_id),
     origin_path = sqlc.arg(origin_path), origin_commit = sqlc.arg(origin_commit), source = sqlc.arg(source),

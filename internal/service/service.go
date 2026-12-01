@@ -12,6 +12,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -67,20 +68,26 @@ func (s *Service) SetWebhookRateLimit(perMinute, burst int) {
 var (
 	usernameRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	projectNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	// resourceNameRe names credentials and inventories.
-	resourceNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$`)
 )
 
-// reservedNames can't name credentials, inventories or nodes, because UI
-// routes such as /inventories/new would shadow them.
-var reservedNames = []string{"new"}
+// reservedNames can't name resources, because UI routes such as
+// /inventories/new and /schedules/preview would shadow them. They're
+// compared ignoring case, like names.
+var reservedNames = []string{"new", "preview", "options"}
 
-func validResourceName(v *validator, field, name string, re *regexp.Regexp, rule string) {
-	v.check(re.MatchString(name), field, "%s", rule)
-	v.check(!slices.Contains(reservedNames, name), field, "%q is reserved", name)
+func reservedName(name string) bool {
+	return slices.ContainsFunc(reservedNames, func(r string) bool { return names.Equal(r, name) })
 }
 
-const resourceNameRule = "must be 1-63 lowercase letters, digits, '.', '_' or '-', starting and ending with a letter or digit"
+// validResourceName checks the name of a job, trigger, inventory,
+// credential or repository (D-104).
+func validResourceName(v *validator, field, name string) {
+	if !names.Valid(name) {
+		v.add(field, "%s", names.Rule)
+		return
+	}
+	v.check(!reservedName(name), field, "%q is reserved", name)
+}
 
 const (
 	maxDisplayName = 128

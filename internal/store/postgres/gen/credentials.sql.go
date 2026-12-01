@@ -95,7 +95,7 @@ func (q *Queries) GetCredential(ctx context.Context, id string) (Credential, err
 }
 
 const getCredentialByName = `-- name: GetCredentialByName :one
-SELECT id, project_id, name, type, description, fields, secret_keys, secret_data, created_at, updated_at FROM credentials WHERE project_id = $1 AND name = $2
+SELECT id, project_id, name, type, description, fields, secret_keys, secret_data, created_at, updated_at FROM credentials WHERE project_id = $1 AND lower(name) = lower($2)
 `
 
 type GetCredentialByNameParams struct {

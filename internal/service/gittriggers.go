@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -73,16 +74,16 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 	}
 	existingSch := map[string]store.Schedule{}
 	for _, x := range scs {
-		existingSch[x.Name] = x
+		existingSch[strings.ToLower(x.Name)] = x
 	}
 	existingHook := map[string]store.Webhook{}
 	for _, x := range whs {
-		existingHook[x.Name] = x
+		existingHook[strings.ToLower(x.Name)] = x
 	}
 	existingChain := map[string]store.ChainRule{}
 	var edges []chainEdge
 	for _, x := range crs {
-		existingChain[x.Name] = x
+		existingChain[strings.ToLower(x.Name)] = x
 		if !ours(x.Origin) {
 			edges = append(edges, chainEdge{names[x.FromJobID], names[x.ToJobID]})
 		}
@@ -113,7 +114,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 		switch res.Kind {
 		case resources.KindSchedule:
 			var cur store.Schedule
-			cur, exists = existingSch[res.Name]
+			cur, exists = existingSch[strings.ToLower(res.Name)]
 			o = cur.Origin
 			if exists && ours(o) {
 				t.schedules[res.Name] = cur
@@ -121,7 +122,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			s.checkSchedule(&v, *res.Schedule, lookup)
 		case resources.KindWebhook:
 			var cur store.Webhook
-			cur, exists = existingHook[res.Name]
+			cur, exists = existingHook[strings.ToLower(res.Name)]
 			o = cur.Origin
 			if exists && ours(o) {
 				t.webhooks[res.Name] = cur
@@ -134,7 +135,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			}
 		case resources.KindChainRule:
 			var cur store.ChainRule
-			cur, exists = existingChain[res.Name]
+			cur, exists = existingChain[strings.ToLower(res.Name)]
 			o = cur.Origin
 			if exists && ours(o) {
 				t.chains[res.Name] = cur
@@ -184,7 +185,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 	}
 	seen := map[string]bool{}
 	for _, res := range t.resources {
-		seen[res.Key()] = true
+		seen[foldKey(res.Kind, res.Name)] = true
 		o := origin(res)
 		switch res.Kind {
 		case resources.KindSchedule:
@@ -202,6 +203,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 				continue
 			}
 			next := cur
+			next.Name = res.Name
 			applySchedule(&next, id, res.Description, spec)
 			next.Origin = o
 			if sameSchedule(cur, next) {
@@ -230,6 +232,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 				continue
 			}
 			next := cur
+			next.Name = res.Name
 			next.JobID, next.Description, next.AuthType, next.AuthHeader = id, res.Description, spec.Auth.Type, spec.Auth.Header
 			next.Secret, next.SecretCredentialID, next.SecretKey = "", t.credIDs[res.Name], spec.Auth.Key
 			next.Filters, next.Options, next.Enabled, next.Origin = spec.Filters, spec.Options, *spec.Enabled, o
@@ -260,6 +263,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 				continue
 			}
 			next := cur
+			next.Name = res.Name
 			next.FromJobID, next.ToJobID, next.On, next.Options, next.Enabled, next.Origin = from, to, spec.On, spec.Options, *spec.Enabled, o
 			if sameChainRule(cur, next) {
 				continue
@@ -277,7 +281,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 		return err
 	}
 	for _, x := range scs {
-		if key := resources.KindSchedule + "/" + x.Name; ours(x.Origin) && !seen[key] {
+		if key := resources.KindSchedule + "/" + x.Name; ours(x.Origin) && !seen[foldKey(resources.KindSchedule, x.Name)] {
 			if err := q.DeleteSchedule(ctx, x.ID); err != nil {
 				return err
 			}
@@ -289,7 +293,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 		return err
 	}
 	for _, x := range whs {
-		if key := resources.KindWebhook + "/" + x.Name; ours(x.Origin) && !seen[key] {
+		if key := resources.KindWebhook + "/" + x.Name; ours(x.Origin) && !seen[foldKey(resources.KindWebhook, x.Name)] {
 			if err := q.DeleteWebhook(ctx, x.ID); err != nil {
 				return err
 			}
@@ -301,7 +305,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 		return err
 	}
 	for _, x := range crs {
-		if key := resources.KindChainRule + "/" + x.Name; ours(x.Origin) && !seen[key] {
+		if key := resources.KindChainRule + "/" + x.Name; ours(x.Origin) && !seen[foldKey(resources.KindChainRule, x.Name)] {
 			if err := q.DeleteChainRule(ctx, x.ID); err != nil {
 				return err
 			}
@@ -315,7 +319,7 @@ func (s *Service) applyGitTriggers(ctx context.Context, q store.Queries, p store
 // commit that doesn't touch a resource doesn't change it).
 
 func sameSchedule(a, b store.Schedule) bool {
-	return a.JobID == b.JobID && a.Description == b.Description && a.Cron == b.Cron && a.Timezone == b.Timezone &&
+	return a.Name == b.Name && a.JobID == b.JobID && a.Description == b.Description && a.Cron == b.Cron && a.Timezone == b.Timezone &&
 		reflect.DeepEqual(nonNilMap(a.Options), nonNilMap(b.Options)) && a.Enabled == b.Enabled && a.Misfire == b.Misfire &&
 		a.MisfireGrace == b.MisfireGrace && a.Origin.Path == b.Origin.Path && sameTime(a.NextFireAt, b.NextFireAt)
 }
@@ -325,7 +329,7 @@ func sameTime(a, b *time.Time) bool {
 }
 
 func sameWebhook(a, b store.Webhook) bool {
-	return a.JobID == b.JobID && a.Description == b.Description && a.AuthType == b.AuthType && a.AuthHeader == b.AuthHeader &&
+	return a.Name == b.Name && a.JobID == b.JobID && a.Description == b.Description && a.AuthType == b.AuthType && a.AuthHeader == b.AuthHeader &&
 		a.Secret == b.Secret && reflect.DeepEqual(a.SecretCredentialID, b.SecretCredentialID) && a.SecretKey == b.SecretKey &&
 		reflect.DeepEqual(nonNilFilters(a.Filters), nonNilFilters(b.Filters)) && reflect.DeepEqual(nonNilMap(a.Options), nonNilMap(b.Options)) &&
 		a.Enabled == b.Enabled && a.Origin.Path == b.Origin.Path
@@ -339,6 +343,6 @@ func nonNilFilters(f []store.WebhookFilter) []store.WebhookFilter {
 }
 
 func sameChainRule(a, b store.ChainRule) bool {
-	return a.FromJobID == b.FromJobID && a.ToJobID == b.ToJobID && a.On == b.On &&
+	return a.Name == b.Name && a.FromJobID == b.FromJobID && a.ToJobID == b.ToJobID && a.On == b.On &&
 		reflect.DeepEqual(nonNilMap(a.Options), nonNilMap(b.Options)) && a.Enabled == b.Enabled && a.Origin.Path == b.Origin.Path
 }

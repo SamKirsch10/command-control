@@ -208,7 +208,7 @@ func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (J
 	}
 	name := strings.TrimSpace(in.Name)
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
 	specErr := s.ValidateJobSpec(ctx, p, &in.Spec)
 	if specErr != nil && AsError(specErr).Kind != KindValidation {

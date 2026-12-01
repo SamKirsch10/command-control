@@ -92,7 +92,7 @@ func TestCredentials(t *testing.T) {
 
 	// Validation.
 	bad := []CredentialInput{
-		{Name: "Bad Name", Type: store.CredentialGeneric, Secrets: map[string]string{"A": "b"}},
+		{Name: "bad/name", Type: store.CredentialGeneric, Secrets: map[string]string{"A": "b"}},
 		{Name: "x", Type: "telepathy"},
 		{Name: "x", Type: store.CredentialSSHKey, Secrets: map[string]string{"private_key": "not a key"}},
 		{Name: "x", Type: store.CredentialSSHKey},                                                                 // missing private_key

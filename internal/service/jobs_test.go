@@ -70,7 +70,7 @@ func TestJobCRUD(t *testing.T) {
 	bad := testSpec()
 	bad.Targets.Inventory = "nope"
 	bad.Steps[0].Command = "echo ${option.missing}"
-	_, err = f.svc.CreateJob(editor, "web", JobInput{Name: "Bad Name", Spec: bad})
+	_, err = f.svc.CreateJob(editor, "web", JobInput{Name: "Bad/Name", Spec: bad})
 	wantKind(t, err, KindValidation)
 	fields := map[string]bool{}
 	for _, d := range AsError(err).Details {

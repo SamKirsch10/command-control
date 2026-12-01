@@ -67,7 +67,7 @@ func (s *Service) CreateCredential(ctx context.Context, project string, in Crede
 	}
 	name := strings.TrimSpace(in.Name)
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
 	t, ok := LookupCredentialType(in.Type)
 	if !ok {

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -12,9 +13,9 @@ import (
 	"github.com/samkirsch10/command-control/internal/triggers"
 )
 
-func scheduleURL(p, s string) string  { return projectURL(p) + "/schedules/" + s }
-func webhookURL(p, w string) string   { return projectURL(p) + "/webhooks/" + w }
-func chainRuleURL(p, c string) string { return projectURL(p) + "/chain-rules/" + c }
+func scheduleURL(p, s string) string  { return projectURL(p) + "/schedules/" + url.PathEscape(s) }
+func webhookURL(p, w string) string   { return projectURL(p) + "/webhooks/" + url.PathEscape(w) }
+func chainRuleURL(p, c string) string { return projectURL(p) + "/chain-rules/" + url.PathEscape(c) }
 
 // optionField is a job option in a trigger form.
 type optionField struct {

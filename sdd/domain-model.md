@@ -24,7 +24,7 @@ The top-level namespace and RBAC boundary, and the only tenancy level in v1 (D-0
 
 ### Inventory
 A named collection of nodes inside a project.
-- `name` (unique per project), `kind` (`static` | `ansible-file` | `ansible-plugin`; only `static` exists so far), `description`, `host_key_policy` (`tofu` | `strict` | `insecure`), `default_username`, `default_port` (22), `default_credential_id`. Still to come: `source` (`local` | `git:<repo>`), `settings` (for example the file path in a repo), `last_sync_status`.
+- `name` (unique per project ignoring case; may contain spaces, D-104), `kind` (`static` | `ansible-file` | `ansible-plugin`; only `static` exists so far), `description`, `host_key_policy` (`tofu` | `strict` | `insecure`), `default_username`, `default_port` (22), `default_credential_id`. Still to come: `source` (`local` | `git:<repo>`), `settings` (for example the file path in a repo), `last_sync_status`.
 
 ### KnownHostKey
 An SSH host key the system trusts (D-020).

@@ -422,7 +422,7 @@ func (s *Service) CreateSchedule(ctx context.Context, project string, in Schedul
 	}
 	name := strings.TrimSpace(in.Name)
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
 	in.Spec.Normalize()
 	s.checkSchedule(&v, in.Spec, s.storedJobs(ctx, p.ID))
@@ -623,7 +623,7 @@ func (s *Service) CreateWebhook(ctx context.Context, project string, in WebhookI
 	}
 	name := strings.TrimSpace(in.Name)
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	v.check(utf8.RuneCountInString(in.Description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
 	in.Spec.Normalize()
 	s.checkWebhook(&v, in.Spec, s.storedJobs(ctx, p.ID))
@@ -901,7 +901,7 @@ func (s *Service) CreateChainRule(ctx context.Context, project string, in ChainR
 	}
 	name := strings.TrimSpace(in.Name)
 	var v validator
-	validResourceName(&v, "name", name, resourceNameRe, resourceNameRule)
+	validResourceName(&v, "name", name)
 	in.Spec.Normalize()
 	edges, err := s.chainEdges(ctx, p.ID, "")
 	if err != nil {

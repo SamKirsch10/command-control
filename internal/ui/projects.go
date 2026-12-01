@@ -7,6 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,8 +32,8 @@ func sectionCrumbs(p, section string) []crumb {
 	}
 	return []crumb{{Label: p, URL: projectURL(p)}}
 }
-func inventoryURL(p, inv string) string { return projectURL(p) + "/inventories/" + inv }
-func credentialURL(p, c string) string  { return projectURL(p) + "/credentials/" + c }
+func inventoryURL(p, inv string) string { return projectURL(p) + "/inventories/" + url.PathEscape(inv) }
+func credentialURL(p, c string) string  { return projectURL(p) + "/credentials/" + url.PathEscape(c) }
 
 // fail renders the right page for a service error on a GET request.
 func (u *UI) fail(w http.ResponseWriter, r *http.Request, err error) {

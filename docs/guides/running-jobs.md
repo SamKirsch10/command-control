@@ -7,7 +7,7 @@ description: Start runs, follow their output, cancel and retry them.
 
 ## Running a job
 
-From the job page (or the project page), **Run…** opens a form generated from the job's
+From the job page (or the project's **Jobs** page), **Run…** opens a form generated from the job's
 options; a job without options runs immediately from **Run**. Through the API:
 
 ```sh
@@ -55,7 +55,7 @@ no label zone=dmz".
 
 ## Ad-hoc commands
 
-**Run command** on the project page runs a one-off command without saving a job: pick an
+**Run command** on the project's **Jobs** page runs a one-off command without saving a job: pick an
 inventory, a node filter (the matching nodes are previewed), a command, parallelism and a
 timeout, and optionally `become`. Commands can use `${node.*}` values such as
 `${node.hostname}`.

@@ -98,7 +98,7 @@ func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
 }
 
 const getJobByName = `-- name: GetJobByName :one
-SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit FROM jobs WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetJobByNameParams struct {
@@ -205,14 +205,15 @@ func (q *Queries) ListJobsByOrigin(ctx context.Context, originRepositoryID sql.N
 
 const updateJob = `-- name: UpdateJob :one
 UPDATE jobs
-SET description = ?1, spec = ?2, version = version + 1,
-    origin_repository_id = ?3, origin_path = ?4,
-    origin_commit = ?5, updated_at = ?6
-WHERE id = ?7
+SET name = ?1, description = ?2, spec = ?3, version = version + 1,
+    origin_repository_id = ?4, origin_path = ?5,
+    origin_commit = ?6, updated_at = ?7
+WHERE id = ?8
 RETURNING id, project_id, name, description, spec, version, created_at, updated_at, origin_repository_id, origin_path, origin_commit
 `
 
 type UpdateJobParams struct {
+	Name               string
 	Description        string
 	Spec               string
 	OriginRepositoryID sql.NullString
@@ -224,6 +225,7 @@ type UpdateJobParams struct {
 
 func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error) {
 	row := q.db.QueryRowContext(ctx, updateJob,
+		arg.Name,
 		arg.Description,
 		arg.Spec,
 		arg.OriginRepositoryID,

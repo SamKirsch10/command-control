@@ -215,7 +215,7 @@ func (q queries) ListInventories(ctx context.Context, projectID string) ([]store
 
 func (q queries) UpdateInventory(ctx context.Context, i store.Inventory) (store.Inventory, error) {
 	r, err := q.q.UpdateInventory(ctx, gen.UpdateInventoryParams{
-		ID: i.ID, Description: i.Description, HostKeyPolicy: i.HostKeyPolicy, DefaultUsername: i.DefaultUsername,
+		ID: i.ID, Name: i.Name, Description: i.Description, HostKeyPolicy: i.HostKeyPolicy, DefaultUsername: i.DefaultUsername,
 		DefaultPort: intCol(i.DefaultPort), DefaultCredentialID: nullString(i.DefaultCredentialID),
 		OriginRepositoryID: nullString(i.Origin.RepositoryID), OriginPath: i.Origin.Path, OriginCommit: i.Origin.Commit,
 		Source: rawCol(i.Source), UpdatedAt: timeCol(store.Now()),

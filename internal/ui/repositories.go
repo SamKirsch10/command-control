@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
-func repositoryURL(p, r string) string { return projectURL(p) + "/repositories/" + r }
+func repositoryURL(p, r string) string { return projectURL(p) + "/repositories/" + url.PathEscape(r) }
 
 type repositoryData struct {
 	Crumbs     []crumb
@@ -249,7 +250,7 @@ func (u *UI) detach(kind string) http.HandlerFunc {
 		var to string
 		if kind == "job" {
 			_, err = u.svc.DetachJob(r.Context(), p, r.PathValue("job"))
-			to = projectURL(p) + "/jobs/" + r.PathValue("job")
+			to = jobURL(p, r.PathValue("job"))
 		} else {
 			_, err = u.svc.DetachInventory(r.Context(), p, r.PathValue("inventory"))
 			to = inventoryURL(p, r.PathValue("inventory"))

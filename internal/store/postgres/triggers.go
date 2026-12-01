@@ -96,7 +96,7 @@ func (q queries) ListSchedulesByOrigin(ctx context.Context, repositoryID string)
 
 func (q queries) UpdateSchedule(ctx context.Context, s store.Schedule) (store.Schedule, error) {
 	r, err := q.q.UpdateSchedule(ctx, gen.UpdateScheduleParams{
-		ID: s.ID, JobID: s.JobID, Description: s.Description, Cron: s.Cron, Timezone: s.Timezone, Options: jsonCol(s.Options, "{}"),
+		ID: s.ID, Name: s.Name, JobID: s.JobID, Description: s.Description, Cron: s.Cron, Timezone: s.Timezone, Options: jsonCol(s.Options, "{}"),
 		Enabled: s.Enabled, Misfire: s.Misfire, MisfireGraceSeconds: intCol(int(s.MisfireGrace / time.Second)),
 		NextFireAt: nullTimeCol(s.NextFireAt), OriginRepositoryID: nullString(s.Origin.RepositoryID), OriginPath: s.Origin.Path,
 		OriginCommit: s.Origin.Commit, UpdatedAt: timeCol(store.Now()),
@@ -256,7 +256,7 @@ func (q queries) ListWebhooksByOrigin(ctx context.Context, repositoryID string) 
 
 func (q queries) UpdateWebhook(ctx context.Context, w store.Webhook) (store.Webhook, error) {
 	r, err := q.q.UpdateWebhook(ctx, gen.UpdateWebhookParams{
-		ID: w.ID, JobID: w.JobID, Description: w.Description, AuthType: w.AuthType, AuthHeader: w.AuthHeader, Secret: w.Secret,
+		ID: w.ID, Name: w.Name, JobID: w.JobID, Description: w.Description, AuthType: w.AuthType, AuthHeader: w.AuthHeader, Secret: w.Secret,
 		SecretCredentialID: nullString(w.SecretCredentialID), SecretKey: w.SecretKey, Filters: jsonCol(w.Filters, "[]"),
 		Options: jsonCol(w.Options, "{}"), Enabled: w.Enabled, OriginRepositoryID: nullString(w.Origin.RepositoryID),
 		OriginPath: w.Origin.Path, OriginCommit: w.Origin.Commit, UpdatedAt: timeCol(store.Now()),
@@ -391,7 +391,7 @@ func (q queries) ListChainRulesByOrigin(ctx context.Context, repositoryID string
 
 func (q queries) UpdateChainRule(ctx context.Context, r store.ChainRule) (store.ChainRule, error) {
 	row, err := q.q.UpdateChainRule(ctx, gen.UpdateChainRuleParams{
-		ID: r.ID, FromJobID: r.FromJobID, ToJobID: r.ToJobID, OnStatus: r.On, Options: jsonCol(r.Options, "{}"), Enabled: r.Enabled,
+		ID: r.ID, Name: r.Name, FromJobID: r.FromJobID, ToJobID: r.ToJobID, OnStatus: r.On, Options: jsonCol(r.Options, "{}"), Enabled: r.Enabled,
 		OriginRepositoryID: nullString(r.Origin.RepositoryID), OriginPath: r.Origin.Path, OriginCommit: r.Origin.Commit,
 		UpdatedAt: timeCol(store.Now()),
 	})

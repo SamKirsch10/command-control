@@ -10,7 +10,7 @@ RETURNING *;
 SELECT * FROM jobs WHERE id = sqlc.arg(id);
 
 -- name: GetJobByName :one
-SELECT * FROM jobs WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM jobs WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListJobs :many
 SELECT * FROM jobs WHERE project_id = sqlc.arg(project_id) ORDER BY name;
@@ -20,7 +20,7 @@ SELECT * FROM jobs WHERE origin_repository_id = sqlc.arg(origin_repository_id) O
 
 -- name: UpdateJob :one
 UPDATE jobs
-SET description = sqlc.arg(description), spec = sqlc.arg(spec), version = version + 1,
+SET name = sqlc.arg(name), description = sqlc.arg(description), spec = sqlc.arg(spec), version = version + 1,
     origin_repository_id = sqlc.narg(origin_repository_id), origin_path = sqlc.arg(origin_path),
     origin_commit = sqlc.arg(origin_commit), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)

@@ -14,6 +14,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/resources"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -170,17 +171,17 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 				at.Message = fmt.Sprintf("metadata.project is %q, but repository %s belongs to project %s", res.Project, r.Name, p.Name)
 				addProb(at)
 				continue
-			case !resourceNameRe.MatchString(res.Name):
-				at.Message = fmt.Sprintf("metadata.name %q %s", res.Name, resourceNameRule)
+			case !names.Valid(res.Name) || reservedName(res.Name):
+				at.Message = fmt.Sprintf("metadata.name %q %s", res.Name, names.Rule)
 				addProb(at)
 				continue
 			}
-			if prev, dup := seen[res.Key()]; dup {
+			if prev, dup := seen[foldKey(res.Kind, res.Name)]; dup {
 				at.Message = fmt.Sprintf("%s is also defined at %s:%d", res.Key(), prev.File, prev.Line)
 				addProb(at)
 				continue
 			}
-			seen[res.Key()] = res
+			seen[foldKey(res.Kind, res.Name)] = res
 			parsed = append(parsed, res)
 		}
 	}
@@ -205,13 +206,15 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		}
 		return "in another repository"
 	}
+	// Names are unique ignoring case (D-104): a resource whose name only
+	// changed case is the same resource, renamed.
 	existingJob := map[string]store.Job{}
 	for _, j := range jobsHere {
-		existingJob[j.Name] = j
+		existingJob[strings.ToLower(j.Name)] = j
 	}
 	existingInv := map[string]store.Inventory{}
 	for _, inv := range invsHere {
-		existingInv[inv.Name] = inv
+		existingInv[strings.ToLower(inv.Name)] = inv
 	}
 	// Inventories the repository defines can be targets of its jobs.
 	definedInv := map[string]bool{}
@@ -236,7 +239,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		pl := planned{res: res}
 		switch res.Kind {
 		case resources.KindJob:
-			if j, ok := existingJob[res.Name]; ok {
+			if j, ok := existingJob[strings.ToLower(res.Name)]; ok {
 				if !ours(j.Origin) {
 					at.Message = fmt.Sprintf("job %s already exists %s", res.Name, owner(j.Origin))
 					addProb(at)
@@ -250,7 +253,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 			}
 			pl.spec, _ = json.Marshal(res.Job)
 		case resources.KindInventory:
-			if inv, ok := existingInv[res.Name]; ok {
+			if inv, ok := existingInv[strings.ToLower(res.Name)]; ok {
 				if !ours(inv.Origin) {
 					at.Message = fmt.Sprintf("inventory %s already exists %s", res.Name, owner(inv.Origin))
 					addProb(at)
@@ -299,10 +302,10 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 				sum.Created = append(sum.Created, res.Key())
 			case res.Kind == resources.KindJob:
 				j := *pl.job
-				if j.Description == res.Description && j.Origin.Path == res.File && jsonEqual(j.Spec, pl.spec) {
+				if j.Name == res.Name && j.Description == res.Description && j.Origin.Path == res.File && jsonEqual(j.Spec, pl.spec) {
 					continue
 				}
-				j.Description, j.Spec, j.Origin = res.Description, pl.spec, origin(res)
+				j.Name, j.Description, j.Spec, j.Origin = res.Name, res.Description, pl.spec, origin(res)
 				if _, err := q.UpdateJob(ctx, j); err != nil {
 					return fmt.Errorf("updating job %s: %w", res.Name, err)
 				}
@@ -326,7 +329,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 			return err
 		}
 		for _, j := range jobsHere {
-			if ours(j.Origin) && seen[resources.KindJob+"/"+j.Name].Name == "" {
+			if ours(j.Origin) && seen[foldKey(resources.KindJob, j.Name)].Name == "" {
 				if err := q.DeleteJob(ctx, j.ID); err != nil {
 					return err
 				}
@@ -334,7 +337,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 			}
 		}
 		for _, inv := range invsHere {
-			if ours(inv.Origin) && seen[resources.KindInventory+"/"+inv.Name].Name == "" {
+			if ours(inv.Origin) && seen[foldKey(resources.KindInventory, inv.Name)].Name == "" {
 				if err := q.DeleteInventory(ctx, inv.ID); err != nil {
 					return err
 				}
@@ -345,6 +348,9 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 	})
 	return sum, changedInv, err
 }
+
+// foldKey identifies a resource the way uniqueness does, ignoring case.
+func foldKey(kind, name string) string { return kind + "/" + strings.ToLower(name) }
 
 func jsonEqual(a, b json.RawMessage) bool {
 	var x, y any
@@ -424,7 +430,7 @@ func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r s
 				port := n.Port
 				nn.Port = &port
 			}
-			validResourceName(&nv, "name", nn.Name, nodeNameRe, "must be 1-128 letters, digits, '.', '_' or '-'")
+			validNodeName(&nv, "name", nn.Name)
 			validateNodeConnection(&nv, nn.Hostname, nn.Port, nn.Username)
 			nn.Tags = normalizeTags(&nv, n.Tags)
 			nn.Attributes = normalizeAttributes(&nv, n.Attributes)
@@ -509,11 +515,11 @@ func (s *Service) applyInventory(ctx context.Context, q store.Queries, p store.P
 		if inv.Kind != spec.Kind {
 			return false, fmt.Errorf("its kind changed from %s to %s; rename it or delete and re-add it", inv.Kind, spec.Kind)
 		}
-		same := inv.Description == res.Description && inv.HostKeyPolicy == spec.HostKeyPolicy && inv.DefaultUsername == spec.DefaultUsername &&
+		same := inv.Name == res.Name && inv.Description == res.Description && inv.HostKeyPolicy == spec.HostKeyPolicy && inv.DefaultUsername == spec.DefaultUsername &&
 			inv.DefaultPort == spec.DefaultPort && reflect.DeepEqual(inv.DefaultCredentialID, cred) && inv.Origin.Path == origin.Path &&
 			(spec.Kind == store.InventoryStatic || jsonEqual(inv.Source, src))
 		if !same {
-			inv.Description, inv.HostKeyPolicy, inv.DefaultUsername, inv.DefaultPort = res.Description, spec.HostKeyPolicy, spec.DefaultUsername, spec.DefaultPort
+			inv.Name, inv.Description, inv.HostKeyPolicy, inv.DefaultUsername, inv.DefaultPort = res.Name, res.Description, spec.HostKeyPolicy, spec.DefaultUsername, spec.DefaultPort
 			inv.DefaultCredentialID, inv.Origin, inv.Source = cred, origin, src
 			if inv, err = q.UpdateInventory(ctx, inv); err != nil {
 				return false, err

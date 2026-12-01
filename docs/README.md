@@ -35,11 +35,11 @@ another job, and follow every run live, node by node.
 
 ## Operations
 
-- [Deployment](operations/deployment.md): standalone, server plus workers, Postgres, TLS.
+- [Deployment](operations/deployment.md): standalone, server plus workers, Postgres, several servers, log storage, TLS.
 - [Single sign-on](operations/single-sign-on.md): OIDC providers, accounts and group roles.
 - [Security](operations/security.md): the master key, secrets, network exposure.
 - [Audit log](operations/audit-log.md): who did what, and how long it's kept.
-- [Backups and upgrades](operations/backup-and-upgrades.md)
+- [Backups, retention and upgrades](operations/backup-and-upgrades.md)
 - [Monitoring](operations/monitoring.md): health checks, metrics and logs.
 
 ## Reference

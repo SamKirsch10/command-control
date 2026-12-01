@@ -368,7 +368,7 @@ func (q *Queries) GetChainRule(ctx context.Context, id string) (ChainRule, error
 }
 
 const getChainRuleByName = `-- name: GetChainRuleByName :one
-SELECT id, project_id, name, from_job_id, to_job_id, on_status, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM chain_rules WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, name, from_job_id, to_job_id, on_status, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM chain_rules WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetChainRuleByNameParams struct {
@@ -428,7 +428,7 @@ func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) 
 }
 
 const getScheduleByName = `-- name: GetScheduleByName :one
-SELECT id, project_id, job_id, name, description, cron, timezone, options, enabled, misfire, misfire_grace_seconds, next_fire_at, last_fire_at, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM schedules WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, job_id, name, description, cron, timezone, options, enabled, misfire, misfire_grace_seconds, next_fire_at, last_fire_at, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM schedules WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetScheduleByNameParams struct {
@@ -494,7 +494,7 @@ func (q *Queries) GetWebhook(ctx context.Context, id string) (Webhook, error) {
 }
 
 const getWebhookByName = `-- name: GetWebhookByName :one
-SELECT id, project_id, job_id, name, description, token, auth_type, auth_header, secret, secret_credential_id, secret_key, filters, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM webhooks WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, job_id, name, description, token, auth_type, auth_header, secret, secret_credential_id, secret_key, filters, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at FROM webhooks WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetWebhookByNameParams struct {
@@ -1194,14 +1194,15 @@ func (q *Queries) PruneWebhookDeliveries(ctx context.Context, arg PruneWebhookDe
 
 const updateChainRule = `-- name: UpdateChainRule :one
 UPDATE chain_rules
-SET from_job_id = ?1, to_job_id = ?2, on_status = ?3,
-    options = ?4, enabled = ?5, origin_repository_id = ?6,
-    origin_path = ?7, origin_commit = ?8, updated_at = ?9
-WHERE id = ?10
+SET name = ?1, from_job_id = ?2, to_job_id = ?3, on_status = ?4,
+    options = ?5, enabled = ?6, origin_repository_id = ?7,
+    origin_path = ?8, origin_commit = ?9, updated_at = ?10
+WHERE id = ?11
 RETURNING id, project_id, name, from_job_id, to_job_id, on_status, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at
 `
 
 type UpdateChainRuleParams struct {
+	Name               string
 	FromJobID          string
 	ToJobID            string
 	OnStatus           string
@@ -1216,6 +1217,7 @@ type UpdateChainRuleParams struct {
 
 func (q *Queries) UpdateChainRule(ctx context.Context, arg UpdateChainRuleParams) (ChainRule, error) {
 	row := q.db.QueryRowContext(ctx, updateChainRule,
+		arg.Name,
 		arg.FromJobID,
 		arg.ToJobID,
 		arg.OnStatus,
@@ -1248,16 +1250,17 @@ func (q *Queries) UpdateChainRule(ctx context.Context, arg UpdateChainRuleParams
 
 const updateSchedule = `-- name: UpdateSchedule :one
 UPDATE schedules
-SET job_id = ?1, description = ?2, cron = ?3, timezone = ?4,
-    options = ?5, enabled = ?6, misfire = ?7,
-    misfire_grace_seconds = ?8, next_fire_at = ?9,
-    origin_repository_id = ?10, origin_path = ?11,
-    origin_commit = ?12, updated_at = ?13
-WHERE id = ?14
+SET name = ?1, job_id = ?2, description = ?3, cron = ?4, timezone = ?5,
+    options = ?6, enabled = ?7, misfire = ?8,
+    misfire_grace_seconds = ?9, next_fire_at = ?10,
+    origin_repository_id = ?11, origin_path = ?12,
+    origin_commit = ?13, updated_at = ?14
+WHERE id = ?15
 RETURNING id, project_id, job_id, name, description, cron, timezone, options, enabled, misfire, misfire_grace_seconds, next_fire_at, last_fire_at, origin_repository_id, origin_path, origin_commit, created_at, updated_at
 `
 
 type UpdateScheduleParams struct {
+	Name                string
 	JobID               string
 	Description         string
 	Cron                string
@@ -1276,6 +1279,7 @@ type UpdateScheduleParams struct {
 
 func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (Schedule, error) {
 	row := q.db.QueryRowContext(ctx, updateSchedule,
+		arg.Name,
 		arg.JobID,
 		arg.Description,
 		arg.Cron,
@@ -1317,16 +1321,17 @@ func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) 
 
 const updateWebhook = `-- name: UpdateWebhook :one
 UPDATE webhooks
-SET job_id = ?1, description = ?2, auth_type = ?3,
-    auth_header = ?4, secret = ?5, secret_credential_id = ?6,
-    secret_key = ?7, filters = ?8, options = ?9, enabled = ?10,
-    origin_repository_id = ?11, origin_path = ?12,
-    origin_commit = ?13, updated_at = ?14
-WHERE id = ?15
+SET name = ?1, job_id = ?2, description = ?3, auth_type = ?4,
+    auth_header = ?5, secret = ?6, secret_credential_id = ?7,
+    secret_key = ?8, filters = ?9, options = ?10, enabled = ?11,
+    origin_repository_id = ?12, origin_path = ?13,
+    origin_commit = ?14, updated_at = ?15
+WHERE id = ?16
 RETURNING id, project_id, job_id, name, description, token, auth_type, auth_header, secret, secret_credential_id, secret_key, filters, options, enabled, origin_repository_id, origin_path, origin_commit, created_at, updated_at
 `
 
 type UpdateWebhookParams struct {
+	Name               string
 	JobID              string
 	Description        string
 	AuthType           string
@@ -1346,6 +1351,7 @@ type UpdateWebhookParams struct {
 
 func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error) {
 	row := q.db.QueryRowContext(ctx, updateWebhook,
+		arg.Name,
 		arg.JobID,
 		arg.Description,
 		arg.AuthType,

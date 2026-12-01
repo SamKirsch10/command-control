@@ -10,7 +10,7 @@ RETURNING *;
 SELECT * FROM repositories WHERE id = sqlc.arg(id);
 
 -- name: GetRepositoryByName :one
-SELECT * FROM repositories WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM repositories WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListRepositories :many
 SELECT * FROM repositories WHERE project_id = sqlc.arg(project_id) ORDER BY name;

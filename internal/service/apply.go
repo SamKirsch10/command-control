@@ -10,6 +10,7 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/resources"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -71,15 +72,15 @@ func (s *Service) Apply(ctx context.Context, project string, files []ApplyFile, 
 			case res.Project != "" && res.Project != p.Name:
 				v.add(at(res), "metadata.project is %q, but this is project %s", res.Project, p.Name)
 				continue
-			case !resourceNameRe.MatchString(res.Name) || slices.Contains(reservedNames, res.Name):
-				v.add(at(res), "metadata.name %q %s", res.Name, resourceNameRule)
+			case !names.Valid(res.Name) || reservedName(res.Name):
+				v.add(at(res), "metadata.name %q %s", res.Name, names.Rule)
 				continue
 			}
-			if prev, dup := seen[res.Key()]; dup {
+			if prev, dup := seen[foldKey(res.Kind, res.Name)]; dup {
 				v.add(at(res), "also defined at %s:%d", prev.File, prev.Line)
 				continue
 			}
-			seen[res.Key()] = res
+			seen[foldKey(res.Kind, res.Name)] = res
 			parsed = append(parsed, res)
 		}
 	}
@@ -484,7 +485,7 @@ func (s *Service) writeApply(ctx context.Context, q store.Queries, p store.Proje
 			if err != nil {
 				return nil, err
 			}
-			j.Description, j.Spec = res.Description, raw
+			j.Name, j.Description, j.Spec = res.Name, res.Description, raw // the file's spelling of the name wins
 			if _, err := q.UpdateJob(ctx, j); err != nil {
 				return nil, fmt.Errorf("updating job %s: %w", res.Name, err)
 			}
@@ -504,6 +505,7 @@ func (s *Service) writeApply(ctx context.Context, q store.Queries, p store.Proje
 			if err != nil {
 				return nil, err
 			}
+			sc.Name = res.Name
 			applySchedule(&sc, id, res.Description, spec)
 			if _, err := q.UpdateSchedule(ctx, sc); err != nil {
 				return nil, fmt.Errorf("updating schedule %s: %w", res.Name, err)
@@ -542,7 +544,7 @@ func (s *Service) writeApply(ctx context.Context, q store.Queries, p store.Proje
 					return nil, err
 				}
 			}
-			w.JobID, w.Description, w.AuthType, w.AuthHeader = id, res.Description, spec.Auth.Type, spec.Auth.Header
+			w.Name, w.JobID, w.Description, w.AuthType, w.AuthHeader = res.Name, id, res.Description, spec.Auth.Type, spec.Auth.Header
 			w.SecretCredentialID, w.SecretKey, w.Filters, w.Options, w.Enabled = it.hookCred, spec.Auth.Key, spec.Filters, spec.Options, *spec.Enabled
 			if _, err := q.UpdateWebhook(ctx, w); err != nil {
 				return nil, fmt.Errorf("updating webhook %s: %w", res.Name, err)
@@ -568,7 +570,7 @@ func (s *Service) writeApply(ctx context.Context, q store.Queries, p store.Proje
 			if err != nil {
 				return nil, err
 			}
-			cr.FromJobID, cr.ToJobID, cr.On, cr.Options, cr.Enabled = from, to, spec.On, spec.Options, *spec.Enabled
+			cr.Name, cr.FromJobID, cr.ToJobID, cr.On, cr.Options, cr.Enabled = res.Name, from, to, spec.On, spec.Options, *spec.Enabled
 			if _, err := q.UpdateChainRule(ctx, cr); err != nil {
 				return nil, fmt.Errorf("updating chain rule %s: %w", res.Name, err)
 			}

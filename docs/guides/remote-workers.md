@@ -14,7 +14,7 @@ no inbound access, and the server needs none into their network.
 
 ## Adding a worker
 
-1. Create a **join token**, on the **Workers** page (admins) or on the server:
+1. Create a **join token**, on the **Workers** page (admins; in the menu at the top right) or on the server:
 
    ```sh
    command-control worker token create --labels zone=dmz --ttl 1h --uses 1 > token

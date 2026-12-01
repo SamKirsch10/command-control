@@ -508,3 +508,83 @@ spec: {from: ship, to: build}
 		t.Fatalf("remove sync = %+v", rec)
 	}
 }
+
+const readableDocs = `apiVersion: command-control/v1
+kind: Job
+metadata: {name: Build app}
+spec:
+  targets: {inventory: Lab (EU)}
+  steps: [{id: build, command: "echo ::set-output version=1"}]
+  outputs: {version: "${steps.build.outputs.version}"}
+---
+apiVersion: command-control/v1
+kind: Job
+metadata: {name: Ship it}
+spec:
+  options: [{name: version, required: true}]
+  targets: {inventory: Lab (EU)}
+  steps: [{command: "echo ${option.version}"}]
+---
+apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: Lab (EU)}
+spec:
+  nodes: [{name: lab-01, hostname: 10.0.0.1}]
+---
+apiVersion: command-control/v1
+kind: Schedule
+metadata: {name: Nightly build}
+spec: {job: Build app, cron: "0 3 * * *"}
+---
+apiVersion: command-control/v1
+kind: ChainRule
+metadata: {name: Build then ship}
+spec: {from: Build app, to: Ship it, options: {version: "${parent.outputs.version}"}}
+`
+
+// Readable names work in repositories, and a name whose case changed
+// renames the resource instead of replacing it (D-104).
+func TestRepositorySyncReadableNames(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	_, pa, editor, _, viewer := f.projectWithRoles()
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+	src := newGitSource(t)
+	src.write(".command-control/all.yaml", readableDocs)
+	src.commit("first")
+	if _, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "Infra repo", URL: src.dir}); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := f.svc.SyncRepository(editor, "web", "Infra repo")
+	if rec.Status != store.SyncSucceeded || len(rec.Summary.Created) != 5 {
+		t.Fatalf("sync = %+v", rec)
+	}
+	job, _ := f.svc.GetJob(viewer, "web", "Build app")
+	sch, _ := f.svc.GetSchedule(viewer, "web", "Nightly build")
+
+	renamed := strings.NewReplacer("Build app", "build app", "Nightly build", "nightly build", "Lab (EU)", "lab (eu)").Replace(readableDocs)
+	src.write(".command-control/all.yaml", renamed)
+	src.commit("lowercase")
+	rec, _ = f.svc.SyncRepository(editor, "web", "Infra repo")
+	if rec.Status != store.SyncSucceeded || len(rec.Summary.Created) != 0 || len(rec.Summary.Deleted) != 0 || len(rec.Summary.Updated) < 3 {
+		t.Fatalf("rename sync = %+v", rec)
+	}
+	if j, err := f.svc.GetJob(viewer, "web", "build app"); err != nil || j.ID != job.ID || j.Name != "build app" {
+		t.Fatalf("renamed job = %s %q (%v), want id %s", j.ID, j.Name, err, job.ID)
+	}
+	if s, err := f.svc.GetSchedule(viewer, "web", "nightly build"); err != nil || s.ID != sch.ID || s.Name != "nightly build" {
+		t.Fatalf("renamed schedule = %+v (%v)", s, err)
+	}
+
+	// Two names that differ only in case are the same name.
+	src.write(".command-control/more.yaml", strings.Replace(strings.SplitN(renamed, "---", 2)[0], "build app", "BUILD APP", 1))
+	src.commit("duplicate")
+	rec, _ = f.svc.SyncRepository(editor, "web", "Infra repo")
+	if rec.Status != store.SyncFailed || !strings.Contains(rec.Error, "also defined") {
+		t.Fatalf("duplicate sync = %+v", rec)
+	}
+}

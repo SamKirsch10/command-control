@@ -142,7 +142,7 @@ func (q *Queries) GetInventory(ctx context.Context, id string) (Inventory, error
 }
 
 const getInventoryByName = `-- name: GetInventoryByName :one
-SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id FROM inventories WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetInventoryByNameParams struct {
@@ -324,16 +324,17 @@ func (q *Queries) ListInventoriesByOrigin(ctx context.Context, originRepositoryI
 
 const updateInventory = `-- name: UpdateInventory :one
 UPDATE inventories
-SET description = ?1, host_key_policy = ?2,
-    default_username = ?3, default_port = ?4,
-    default_credential_id = ?5, origin_repository_id = ?6,
-    origin_path = ?7, origin_commit = ?8, source = ?9,
-    updated_at = ?10
-WHERE id = ?11
+SET name = ?1, description = ?2, host_key_policy = ?3,
+    default_username = ?4, default_port = ?5,
+    default_credential_id = ?6, origin_repository_id = ?7,
+    origin_path = ?8, origin_commit = ?9, source = ?10,
+    updated_at = ?11
+WHERE id = ?12
 RETURNING id, project_id, name, kind, description, host_key_policy, default_username, default_port, default_credential_id, created_at, updated_at, origin_repository_id, origin_path, origin_commit, source, sync_status, sync_error, synced_at, synced_commit, sync_execution_id
 `
 
 type UpdateInventoryParams struct {
+	Name                string
 	Description         string
 	HostKeyPolicy       string
 	DefaultUsername     string
@@ -349,6 +350,7 @@ type UpdateInventoryParams struct {
 
 func (q *Queries) UpdateInventory(ctx context.Context, arg UpdateInventoryParams) (Inventory, error) {
 	row := q.db.QueryRowContext(ctx, updateInventory,
+		arg.Name,
 		arg.Description,
 		arg.HostKeyPolicy,
 		arg.DefaultUsername,

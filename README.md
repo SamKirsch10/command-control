@@ -3,12 +3,12 @@
 An open-source automation and job runner: run ad-hoc and scheduled commands, scripts and
 Ansible playbooks across your servers over SSH, and follow their output live in a web UI.
 
-> **Status:** early development. Milestones 1–10 are done: users, RBAC, encrypted credentials,
-> inventories (static and Ansible), **jobs over SSH and Ansible** with live output, remote
-> workers, jobs and inventories from Git, **triggers** (cron schedules, webhooks, job
-> chaining), a **client CLI** with `apply`, **single sign-on** (OIDC) with groups, and an
-> **audit log**, retention, and S3, GCS or database log stores for running several servers. See
-> [`sdd/roadmap.md`](sdd/roadmap.md).
+> **Status:** early development, but milestones 1–10 of the [roadmap](sdd/roadmap.md) are done:
+> users, projects and roles, encrypted credentials, inventories (static and Ansible),
+> **jobs over SSH and Ansible** with live output, remote workers, jobs and inventories from
+> Git, **triggers** (cron schedules, webhooks, job chaining), a **client CLI** with `apply`,
+> **single sign-on** (OIDC) with groups, an **audit log**, history retention, and
+> **several servers** sharing Postgres with output in the database, S3 or GCS.
 
 User documentation lives in [`docs/`](docs/README.md), and the design spec in [`sdd/`](sdd/main.md).
 
@@ -97,7 +97,8 @@ comment at the top of [`ee/Dockerfile`](ee/Dockerfile)).
 
 ## Git repositories
 
-Add a repository to a project (project admins, **Add repository** on the project page) and
+Add a repository to a project (project admins, **Add repository** on the project's
+**Repositories** page) and
 command-control syncs it on an interval, on **Sync now**, or on a push webhook. Jobs,
 inventories, schedules, webhooks and chain rules in `*.yaml` files under `.command-control/`
 are created, updated and deleted to match, all or nothing, and are read-only in the UI
@@ -164,17 +165,58 @@ spec:
 
 Runs started by a trigger name it, and chained runs link to the run that started them.
 
+## Access and administration
+
+- **Projects and roles:** everything lives in a project, and people get a role in it
+  (`viewer`, `operator`, `editor`, `project-admin`) directly or through a group. Project
+  admins add people and groups on the project's **Members** page; global admins can do
+  everything. See [Users, projects and roles](docs/guides/users-and-projects.md).
+- **Single sign-on:** OIDC (Okta, Entra ID, Google, Keycloak, Authentik, …), set up by an
+  admin on **Settings**, with groups synced from the provider. See
+  [Single sign-on](docs/operations/single-sign-on.md).
+- **Audit log:** every change, sign-in and credential use, filterable on **Audit log** and
+  with `command-control audit list`. See [Audit log](docs/operations/audit-log.md).
+- **Retention:** keep runs for N days and/or the newest N per job (off by default), on
+  **Settings**. See [Backups, retention and upgrades](docs/operations/backup-and-upgrades.md).
+
+Admin pages (Workers, Settings, Audit log) and your account and API tokens are in the menu at
+the top right.
+
+## Several servers
+
+With Postgres you can run several `command-control server` replicas behind a load balancer.
+Schedules fire once, workers connect to any replica, and live output, cancels and
+concurrency limits work across replicas. Run output must then be readable by every replica:
+
+```yaml
+database:
+  dsn: postgres://command_control@db:5432/command_control?sslmode=require
+secrets:
+  master_key_file: /run/secrets/master_key   # the same key on every replica
+logs:
+  store: s3            # or gcs, or db to keep output in the database
+  s3:
+    endpoint: https://s3.eu-west-1.amazonaws.com
+    bucket: acme-command-control
+    prefix: executions/
+```
+
+See [Deployment](docs/operations/deployment.md#several-servers).
+
 ## Configuration
 
 Built-in defaults < YAML file < `COMMAND_CONTROL_*` env vars < flags. Every setting has all
 three forms: `database.dsn` ⇔ `COMMAND_CONTROL_DATABASE_DSN` ⇔ `--database-dsn`. Secret
-settings also accept `<NAME>_FILE`. See [`sdd/configuration.md`](sdd/configuration.md).
+settings also accept `<NAME>_FILE`. Settings that change at run time (single sign-on,
+retention) live in the database and are set on **Settings**. See the
+[configuration reference](docs/reference/configuration.md).
 
 ## Development
 
 ```sh
 make test            # unit tests; Postgres tests skip without a DSN
 make test-postgres   # Postgres store tests, DSN from env or .env.test (see .env.example)
+make test-s3         # S3 log store tests against a throwaway SeaweedFS container (needs Docker)
 make generate        # regenerate sqlc, OpenAPI and protobuf code after editing SQL, api/openapi.yaml or api/proto
 make check-generated # fail if generated code is stale
 make vendor-assets   # re-download vendored browser assets and verify their checksums

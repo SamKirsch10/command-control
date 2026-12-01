@@ -7,13 +7,13 @@ description: The building blocks of command-control and how they fit together.
 
 | Concept | What it is |
 |---------|------------|
-| **Project** | A container for everything below, and the unit of access control. Users get a role per project. |
+| **Project** | A container for everything below, and the unit of access control. People and groups get a role per project, on its **Members** page. |
 | **Inventory** | A named set of **nodes** (target servers): typed in, or read from Ansible inventory files or plugins. |
 | **Node** | One target: a name, a hostname, and optional port, username, credential, tags and attributes. |
 | **Credential** | An encrypted secret: an SSH key or password, an Ansible Vault password, a Git or registry login, or generic secrets. Its secrets are never shown again after saving. |
 | **Job** | A reusable definition: options (typed inputs), targets (an inventory and a node filter) and ordered steps. |
 | **Step** | One unit of work in a job: a `command` or `script` run on each node over SSH, or an `ansible` playbook run on the worker. |
-| **Execution** | One run of a job (or of an ad-hoc command): its options, status, per-node and per-step results, outputs and full log. Kept as history. |
+| **Execution** | One run of a job (or of an ad-hoc command): its options, status, per-node and per-step results, outputs and full log. Kept as history, for as long as the [retention settings](operations/backup-and-upgrades.md#retention) say. |
 | **Worker** | The process that runs executions. Standalone mode has one built in; remote workers connect from other networks. |
 | **Repository** | A Git repository synced into a project. It supplies playbooks and scripts, and can define jobs, inventories and triggers as YAML. |
 | **Triggers** | What starts a job besides a person: **schedules** (cron), **webhooks** (HTTP requests) and **chain rules** (another job finishing). |

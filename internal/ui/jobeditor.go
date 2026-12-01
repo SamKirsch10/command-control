@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +38,7 @@ type editorData struct {
 	CancelURL           string
 }
 
-func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + j }
+func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + url.PathEscape(j) }
 
 func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d editorData) {
 	pname := r.PathValue("project")

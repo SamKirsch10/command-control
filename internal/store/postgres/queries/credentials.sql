@@ -8,7 +8,7 @@ RETURNING *;
 SELECT * FROM credentials WHERE id = sqlc.arg(id);
 
 -- name: GetCredentialByName :one
-SELECT * FROM credentials WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM credentials WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListCredentials :many
 SELECT * FROM credentials WHERE project_id = sqlc.arg(project_id) ORDER BY name;

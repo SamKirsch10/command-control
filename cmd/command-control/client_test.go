@@ -160,6 +160,20 @@ spec:
 		t.Fatalf("bad apply: %v", err)
 	}
 
+	// Readable names (D-104): apply, run and follow a job named with spaces;
+	// a re-apply in another case renames it.
+	spaced := "apiVersion: command-control/v1\nkind: Job\nmetadata: {name: Say hello (twice)}\n" +
+		"spec:\n  targets: {inventory: lab}\n  steps: [{command: echo spaced}]\n"
+	if out, err = runWithStdin(t, spaced, "apply", "-f", "-"); err != nil || !strings.Contains(out, "job/Say hello (twice) created") {
+		t.Fatalf("apply a spaced name: %v\n%s", err, out)
+	}
+	if out, err = run(t, "job", "run", "Say hello (twice)", "--follow"); err != nil || !strings.Contains(out, "web-01 | spaced") {
+		t.Fatalf("run a spaced name: %v\n%s", err, out)
+	}
+	if out, err = runWithStdin(t, strings.Replace(spaced, "Say hello", "say hello", 1), "apply", "-f", "-"); err != nil || !strings.Contains(out, "updated") {
+		t.Fatalf("re-apply in lowercase: %v\n%s", err, out)
+	}
+
 	// Run and follow: the output streams with node prefixes; failures exit 2.
 	out, err = run(t, "job", "run", "hello", "--opt", "who=cli", "--follow")
 	if err != nil || !strings.Contains(out, "web-01 | hello cli") {
@@ -178,10 +192,15 @@ spec:
 	// Lists and logs.
 	out, err = run(t, "exec", "list", "-o", "json")
 	var execs []client.Execution
-	if err != nil || json.Unmarshal([]byte(out), &execs) != nil || len(execs) != 3 {
+	if err != nil || json.Unmarshal([]byte(out), &execs) != nil || len(execs) != 4 {
 		t.Fatalf("exec list: %v\n%s", err, out)
 	}
-	hello := execs[2].Id
+	var hello string
+	for _, ex := range execs {
+		if deref(ex.Job) == "hello" {
+			hello = ex.Id
+		}
+	}
 	if out, err = run(t, "exec", "logs", hello); err != nil || !strings.Contains(out, "web-01 | hello cli") {
 		t.Fatalf("exec logs: %v\n%s", err, out)
 	}

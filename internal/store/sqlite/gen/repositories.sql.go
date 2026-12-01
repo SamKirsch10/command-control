@@ -153,7 +153,7 @@ func (q *Queries) GetRepository(ctx context.Context, id string) (Repository, err
 }
 
 const getRepositoryByName = `-- name: GetRepositoryByName :one
-SELECT id, project_id, name, description, url, ref, credential_id, resource_dir, sync_interval_seconds, webhook_secret, last_commit, last_sync_at, last_sync_status, last_sync_error, created_at, updated_at FROM repositories WHERE project_id = ?1 AND name = ?2
+SELECT id, project_id, name, description, url, ref, credential_id, resource_dir, sync_interval_seconds, webhook_secret, last_commit, last_sync_at, last_sync_status, last_sync_error, created_at, updated_at FROM repositories WHERE project_id = ?1 AND lower(name) = lower(?2)
 `
 
 type GetRepositoryByNameParams struct {

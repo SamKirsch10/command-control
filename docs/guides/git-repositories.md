@@ -82,8 +82,9 @@ Rules:
 - Resources from Git are **read-only** in the UI and API; their pages say which file they
   come from. **Detach** makes one local and editable; then delete its file from the
   repository, or the next sync fails.
-- Names must be unique: a sync fails if a resource already exists locally or comes from
-  another repository.
+- Names must be unique, ignoring case: a sync fails if a resource already exists locally or
+  comes from another repository. Changing only the case of a name renames the resource and
+  keeps its history. See [Names](../reference/resources.md#names).
 - `metadata.project` may be left out; if set, it must be this project.
 - Webhooks defined in Git must take their secret from a credential (`auth.credential`),
   because the repository can't hold secrets. Their URL is generated on the first sync and

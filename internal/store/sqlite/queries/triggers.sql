@@ -11,7 +11,7 @@ RETURNING *;
 SELECT * FROM schedules WHERE id = sqlc.arg(id);
 
 -- name: GetScheduleByName :one
-SELECT * FROM schedules WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM schedules WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListSchedules :many
 SELECT * FROM schedules WHERE project_id = sqlc.arg(project_id) ORDER BY name;
@@ -24,7 +24,7 @@ SELECT * FROM schedules WHERE origin_repository_id = sqlc.arg(origin_repository_
 
 -- name: UpdateSchedule :one
 UPDATE schedules
-SET job_id = sqlc.arg(job_id), description = sqlc.arg(description), cron = sqlc.arg(cron), timezone = sqlc.arg(timezone),
+SET name = sqlc.arg(name), job_id = sqlc.arg(job_id), description = sqlc.arg(description), cron = sqlc.arg(cron), timezone = sqlc.arg(timezone),
     options = sqlc.arg(options), enabled = sqlc.arg(enabled), misfire = sqlc.arg(misfire),
     misfire_grace_seconds = sqlc.arg(misfire_grace_seconds), next_fire_at = sqlc.narg(next_fire_at),
     origin_repository_id = sqlc.narg(origin_repository_id), origin_path = sqlc.arg(origin_path),
@@ -66,7 +66,7 @@ SELECT * FROM webhooks WHERE id = sqlc.arg(id);
 SELECT * FROM webhooks WHERE token = sqlc.arg(token);
 
 -- name: GetWebhookByName :one
-SELECT * FROM webhooks WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM webhooks WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListWebhooks :many
 SELECT * FROM webhooks WHERE project_id = sqlc.arg(project_id) ORDER BY name;
@@ -82,7 +82,7 @@ SELECT * FROM webhooks WHERE origin_repository_id = sqlc.arg(origin_repository_i
 
 -- name: UpdateWebhook :one
 UPDATE webhooks
-SET job_id = sqlc.arg(job_id), description = sqlc.arg(description), auth_type = sqlc.arg(auth_type),
+SET name = sqlc.arg(name), job_id = sqlc.arg(job_id), description = sqlc.arg(description), auth_type = sqlc.arg(auth_type),
     auth_header = sqlc.arg(auth_header), secret = sqlc.arg(secret), secret_credential_id = sqlc.narg(secret_credential_id),
     secret_key = sqlc.arg(secret_key), filters = sqlc.arg(filters), options = sqlc.arg(options), enabled = sqlc.arg(enabled),
     origin_repository_id = sqlc.narg(origin_repository_id), origin_path = sqlc.arg(origin_path),
@@ -118,7 +118,7 @@ RETURNING *;
 SELECT * FROM chain_rules WHERE id = sqlc.arg(id);
 
 -- name: GetChainRuleByName :one
-SELECT * FROM chain_rules WHERE project_id = sqlc.arg(project_id) AND name = sqlc.arg(name);
+SELECT * FROM chain_rules WHERE project_id = sqlc.arg(project_id) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: ListChainRules :many
 SELECT * FROM chain_rules WHERE project_id = sqlc.arg(project_id) ORDER BY name;
@@ -134,7 +134,7 @@ SELECT * FROM chain_rules WHERE origin_repository_id = sqlc.arg(origin_repositor
 
 -- name: UpdateChainRule :one
 UPDATE chain_rules
-SET from_job_id = sqlc.arg(from_job_id), to_job_id = sqlc.arg(to_job_id), on_status = sqlc.arg(on_status),
+SET name = sqlc.arg(name), from_job_id = sqlc.arg(from_job_id), to_job_id = sqlc.arg(to_job_id), on_status = sqlc.arg(on_status),
     options = sqlc.arg(options), enabled = sqlc.arg(enabled), origin_repository_id = sqlc.narg(origin_repository_id),
     origin_path = sqlc.arg(origin_path), origin_commit = sqlc.arg(origin_commit), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)

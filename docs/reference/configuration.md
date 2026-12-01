@@ -27,8 +27,9 @@ Durations are written like `30s`, `5m`, `12h`.
 ## Server and standalone
 
 Some settings live in the database instead, because they change at run time and every server
-shares them: single sign-on is set on the **Admin → Settings** page (see
-[Single sign-on](../operations/single-sign-on.md)).
+shares them. Admins set them on **Settings** (in the menu at the top right) or through the API:
+[single sign-on](../operations/single-sign-on.md), [audit log retention](../operations/audit-log.md#retention)
+and [execution retention](../operations/backup-and-upgrades.md#retention).
 
 | Key | Default | Meaning |
 |-----|---------|---------|

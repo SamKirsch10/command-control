@@ -1,9 +1,9 @@
 ---
-title: Backups and upgrades
-description: What to back up, and how upgrades and migrations work.
+title: Backups, retention and upgrades
+description: What to back up, how long history is kept, and how upgrades and migrations work.
 ---
 
-# Backups and upgrades
+# Backups, retention and upgrades
 
 ## What to back up
 

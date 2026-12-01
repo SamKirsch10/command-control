@@ -72,7 +72,7 @@ func (q queries) ListJobs(ctx context.Context, projectID string) ([]store.Job, e
 
 func (q queries) UpdateJob(ctx context.Context, j store.Job) (store.Job, error) {
 	r, err := q.q.UpdateJob(ctx, gen.UpdateJobParams{
-		ID: j.ID, Description: j.Description, Spec: rawCol(j.Spec), UpdatedAt: timeCol(store.Now()),
+		ID: j.ID, Name: j.Name, Description: j.Description, Spec: rawCol(j.Spec), UpdatedAt: timeCol(store.Now()),
 		OriginRepositoryID: nullString(j.Origin.RepositoryID), OriginPath: j.Origin.Path, OriginCommit: j.Origin.Commit,
 	})
 	if err != nil {

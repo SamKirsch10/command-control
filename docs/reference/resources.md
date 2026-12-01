@@ -12,13 +12,33 @@ tab) use one envelope:
 apiVersion: command-control/v1
 kind: Job                     # Job | Inventory | Schedule | Webhook | ChainRule
 metadata:
-  name: deploy                # lowercase letters, digits, ".", "_", "-"; unique per kind in the project
+  name: Deploy web            # see "Names" below; unique per kind in the project, ignoring case
   project: web                # optional; must be the repository's project if set
   description: Deploy the app # optional
 spec: {}                      # the fields for the kind, below
 ```
 
 Several documents can share a file, separated by `---`. Unknown fields are errors.
+
+### Names
+
+Jobs, inventories, schedules, webhooks and chain rules (and, outside YAML, credentials and
+repositories) have names people read: up to 100 letters, digits, spaces and
+`. _ - ( ) [ ] : , ' + & @`, starting with a letter or digit, with no space at the end or two
+in a row. `Deploy web (prod)` and `nightly-backup` are both fine. `new`, `preview` and
+`options` are reserved.
+
+Names are unique per kind in a project **ignoring case**, and found ignoring case too: a
+reference to `deploy web (prod)` finds `Deploy web (prod)`. Changing only the case of a name in
+a repository (or with `apply`) renames the resource and keeps its history and webhook URL.
+Names elsewhere in YAML refer to these names exactly as written, such as
+`targets: {inventory: Lab (EU)}` or `from: Deploy web (prod)`. YAML needs quotes around a
+name that contains `: `, and, inside `{…}`, one that contains `,`, `[` or `]`:
+`metadata: {name: "Backup: db, nightly"}`.
+
+Projects, users, groups, nodes, step IDs and option names stay short identifiers (lowercase
+letters, digits and a little punctuation), because they're typed in node filters, templates
+such as `${option.version}`, and the CLI's `-p`.
 
 ## Job
 

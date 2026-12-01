@@ -23,7 +23,7 @@ Create an OIDC client (often called an "application") with:
 
 Single sign-on needs `http.public_url` in the server's configuration file (the provider sends
 people back to `<public URL>/auth/oidc/callback`). Everything else is set while the server
-runs, by an admin, on **Settings** (top right):
+runs, by an admin, on **Settings** (in the menu at the top right, under Admin):
 
 1. Tick **Sign in with an OpenID Connect provider**.
 2. Enter the **issuer URL**, **client ID** and **client secret**. The page shows the redirect
@@ -76,7 +76,8 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json
 
 Each sign-in reads the groups claim (from the ID token, or from userinfo if it isn't there)
 and makes the user a member of exactly those groups. Groups are created the first time
-they're seen. Then give groups roles:
+they're seen. Then give groups roles: project admins do it on the project's **Members** page
+(**Add a group**, kind *Single sign-on group*), or through the API:
 
 ```sh
 API=https://cc.example.com/api/v1; AUTH="Authorization: Bearer $TOKEN"
@@ -102,8 +103,8 @@ page. API tokens keep working.
 
 ## The command line and API tokens
 
-Single sign-on users have no password, so they get API tokens from the **Account** page
-(click your name at the top right) and log the CLI in with one:
+Single sign-on users have no password, so they get API tokens from the **Account and API
+tokens** page (in the menu at the top right) and log the CLI in with one:
 
 ```sh
 command-control login https://cc.example.com --token-stdin < token.txt

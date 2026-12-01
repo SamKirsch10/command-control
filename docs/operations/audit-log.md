@@ -6,7 +6,7 @@ description: What command-control records about who did what, and how to read it
 # Audit log
 
 command-control records security-relevant actions in an append-only audit log. Global admins
-read it on **Audit log** (top right), with `command-control audit list`, or through
+read it on **Audit log** (in the menu at the top right, under Admin), with `command-control audit list`, or through
 `GET /api/v1/audit`.
 
 ## What's recorded
@@ -20,7 +20,7 @@ read it on **Audit log** (top right), with `command-control audit list`, or thro
 | Definitions | `inventory.*`, `node.*`, `job.*`, `schedule.*`, `webhook.*`, `chain_rule.*`, `repository.*` (create, update, delete, detach, secret rotation), `host_key.forget`, `apply` |
 | Git | `repository.sync` when a sync changed something or failed, and every manual sync |
 | Runs | `execution.start` (by a user, or by a schedule, webhook or chain rule), `execution.cancel` |
-| Server | `settings.sso.update`, `settings.audit.update`, `worker.enroll/revoke/delete`, `join_token.create/revoke` |
+| Server | `settings.sso.update`, `settings.audit.update`, `settings.retention.update`, `executions.prune` (each retention pass that deleted runs), `worker.enroll/revoke/delete`, `join_token.create/revoke` |
 
 Each event has the time, the **actor** (a user, a user's API token, a trigger such as
 `schedule nightly`, a worker, or `command-control` itself), the action, the resource and
