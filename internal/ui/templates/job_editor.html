@@ -7,7 +7,7 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
-<h1>{{if $d.New}}New job{{else}}Edit job <span class="mono">{{$d.Name}}</span>{{end}}</h1>
+<h1>{{if $d.New}}New job{{else}}Edit job <span>{{$d.Name}}</span>{{end}}</h1>
 
 <form method="post" class="form editor" id="job-editor">
   <input type="hidden" name="tab" value="{{$d.Tab}}">

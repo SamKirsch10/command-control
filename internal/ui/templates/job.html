@@ -4,7 +4,7 @@
 {{template "crumbs" $d.Crumbs}}
 <div class="page-head">
   <div>
-    <h1 class="mono">{{$d.Job.Name}}</h1>
+    <h1>{{$d.Job.Name}}</h1>
     {{with $d.Job.Description}}<p class="muted">{{.}}</p>{{end}}
   </div>
   <div class="head-actions">
@@ -16,7 +16,7 @@
 {{template "origin" (dict "Kind" "job" "Repo" $d.Job.OriginRepository "Origin" $d.Job.Origin "Project" $d.Project "DetachURL" (printf "/projects/%s/jobs/%s/detach" $d.Project $d.Job.Name) "CanDetach" $d.CanEdit)}}
 
 <dl class="facts">
-  <div><dt>Targets</dt><dd><span class="mono">{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</dd></div>
+  <div><dt>Targets</dt><dd><span>{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</dd></div>
   <div><dt>Strategy</dt><dd>{{$d.Job.Spec.Strategy.Order}}, {{$d.Job.Spec.Strategy.Parallelism}} at a time, {{$d.Job.Spec.Strategy.NodeFailure}} on failure</dd></div>
   <div><dt>Timeout</dt><dd>{{if $d.Job.Spec.Timeout}}{{$d.Job.Spec.Timeout}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
   <div><dt>Version</dt><dd>{{$d.Job.Version}} · updated {{ts $d.Job.UpdatedAt}}</dd></div>
@@ -84,7 +84,7 @@
     <tbody>
     {{range $t.Schedules}}
       <tr>
-        <td><a class="mono" href="/projects/{{$p}}/schedules/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}</td>
+        <td><a href="/projects/{{$p}}/schedules/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}</td>
         <td><code>{{.Cron}}</code> <span class="muted small">{{.Timezone}}</span></td>
         <td class="small">{{if .NextFireAt}}{{zoned (derefTime .NextFireAt) .Timezone}}{{else}}<span class="status status-canceled">paused</span>{{end}}</td>
         <td class="small">{{range $k, $v := .Options}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</td>
@@ -105,7 +105,7 @@
     <tbody>
     {{range $t.Webhooks}}
       <tr>
-        <td><a class="mono" href="/projects/{{$p}}/webhooks/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}
+        <td><a href="/projects/{{$p}}/webhooks/{{.Name}}">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag" title="Defined in repository {{.OriginRepository}}">git</span>{{end}}
           {{if not .Enabled}} <span class="status status-canceled">disabled</span>{{end}}</td>
         <td class="small">{{.AuthType}} · <code>{{.AuthHeader}}</code></td>
         <td class="small">{{len .Filters}}</td>
@@ -126,16 +126,16 @@
     <tbody>
     {{range $t.ChainsTo}}
       <tr>
-        <td><a class="mono" href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
-        <td>after <a class="mono" href="/projects/{{$p}}/jobs/{{.Spec.From}}">{{.Spec.From}}</a> {{chainVerb .On}} → <span class="mono">{{$job}}</span>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
+        <td><a href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
+        <td>after <a href="/projects/{{$p}}/jobs/{{.Spec.From}}">{{.Spec.From}}</a> {{chainVerb .On}} → <span>{{$job}}</span>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
         <td class="small">{{range $k, $v := .Options}}<div><span class="mono">{{$k}}</span> = <code>{{$v}}</code></div>{{end}}</td>
         <td></td>
       </tr>
     {{end}}
     {{range $t.ChainsFrom}}
       <tr>
-        <td><a class="mono" href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
-        <td><span class="mono">{{$job}}</span> {{chainVerb .On}} → <a class="mono" href="/projects/{{$p}}/jobs/{{.Spec.To}}">{{.Spec.To}}</a>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
+        <td><a href="/projects/{{$p}}/chain-rules/{{.Name}}/edit">{{.Name}}</a>{{if .Origin.FromGit}} <span class="tag">git</span>{{end}}</td>
+        <td><span>{{$job}}</span> {{chainVerb .On}} → <a href="/projects/{{$p}}/jobs/{{.Spec.To}}">{{.Spec.To}}</a>{{if not .Enabled}} <span class="status status-canceled">off</span>{{end}}</td>
         <td class="small">{{range $k, $v := .Options}}<div><span class="mono">{{$k}}</span> = <code>{{$v}}</code></div>{{end}}</td>
         <td class="small">{{if and $d.CanEdit (not .Origin.FromGit)}}{{template "enabled-toggle" (dict "URL" (printf "/projects/%s/chain-rules/%s" $p .Name) "Enabled" .Enabled "Off" "Turn off" "On" "Turn on" "Back" (printf "/projects/%s/jobs/%s#triggers" $p $job))}}{{end}}</td>
       </tr>

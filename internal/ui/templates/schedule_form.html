@@ -2,7 +2,7 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
-<h1>{{if $d.Editing}}Edit schedule <span class="mono">{{$d.Name}}</span>{{else}}Schedule <span class="mono">{{$d.Spec.Job}}</span>{{end}}</h1>
+<h1>{{if $d.Editing}}Edit schedule <span>{{$d.Name}}</span>{{else}}Schedule <span>{{$d.Spec.Job}}</span>{{end}}</h1>
 {{template "form-errors" $d.Errors}}
 <form method="post" class="form" action="{{if $d.Editing}}/projects/{{$d.Project}}/schedules/{{$d.Name}}/edit{{else}}/projects/{{$d.Project}}/schedules/new{{end}}">
   <input type="hidden" name="job" value="{{$d.Spec.Job}}">

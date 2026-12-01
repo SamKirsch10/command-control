@@ -22,6 +22,8 @@ Create an OIDC client (often called an "application") with:
 
 ## Configure command-control
 
+![Settings, with single sign-on at the top](../images/settings.png)
+
 Single sign-on needs `http.public_url` in the server's configuration file (the provider sends
 people back to `<public URL>/auth/oidc/callback`). Everything else is set while the server
 runs, by an admin, on **Settings** (in the menu at the top right, under Admin):

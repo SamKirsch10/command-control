@@ -94,7 +94,7 @@
     <label for="labels">Pinned labels <span class="muted">(name=value per line; workers can't override them)</span></label>
     <textarea id="labels" name="labels" rows="2" class="mono" spellcheck="false" placeholder="zone=dmz">{{$d.Form.Labels}}</textarea>
     {{template "field-error" (fieldError $d.Errors "labels")}}
-    <div class="form-actions"><button type="submit">Create token</button></div>
+    <div class="form-actions"><button type="submit" class="primary inline">Create token</button></div>
   </form>
 </section>
 {{end}}

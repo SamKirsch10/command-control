@@ -37,6 +37,8 @@ The page filters by actor, action, project and resource; clicking a value in the
 filters by it. An action filter also matches actions that start with it: `job` finds
 `job.create`, `job.update` and `job.delete`.
 
+![The Audit log page](../images/audit-log.png)
+
 ```sh
 command-control audit list --action credential.use
 command-control audit list --actor alice --limit 200 -o json

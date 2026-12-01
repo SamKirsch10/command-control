@@ -14,13 +14,17 @@ enableGitInfo = false
   [[module.mounts]]
     source = "../docs"
     target = "content"
-    files = ["! README.md"]
+    files = ["! README.md", "! images/**"]
   [[module.mounts]]
     source = "../docs/README.md"
     target = "content/_index.md"
   [[module.mounts]]
     source = "content"
     target = "content"
+  # Screenshots (make screenshots) and other images.
+  [[module.mounts]]
+    source = "../docs/images"
+    target = "static/images"
 
 # Every page uses Hextra's docs layout (sidebar, table of contents).
 [[cascade]]
@@ -77,3 +81,7 @@ enableGitInfo = false
 
   [params.editURL]
     enable = false
+
+  # Click a screenshot to see it full size.
+  [params.imageZoom]
+    enable = true

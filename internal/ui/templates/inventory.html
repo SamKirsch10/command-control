@@ -3,7 +3,7 @@
 {{template "crumbs" .Data.Crumbs}}
 <div class="page-head">
   <div>
-    <h1 class="mono">{{.Data.Inventory.Name}}</h1>
+    <h1>{{.Data.Inventory.Name}}</h1>
     {{with .Data.Inventory.Description}}<p class="muted">{{.}}</p>{{end}}
   </div>
   <div class="head-actions">
@@ -26,7 +26,7 @@
   <h2>{{if eq .Kind "ansible-file"}}Ansible inventory file{{else}}Ansible inventory plugin{{end}}</h2>
   <dl class="kv">
     {{if .Source.Plugin}}<dt>Plugin</dt><dd class="mono">{{.Source.Plugin}}</dd>{{end}}
-    {{if .Source.Repository}}<dt>Repository</dt><dd><a class="mono" href="/projects/{{$.Data.Project.Name}}/repositories/{{.Source.Repository}}">{{.Source.Repository}}</a></dd>{{end}}
+    {{if .Source.Repository}}<dt>Repository</dt><dd><a href="/projects/{{$.Data.Project.Name}}/repositories/{{.Source.Repository}}">{{.Source.Repository}}</a></dd>{{end}}
     {{if .Source.Path}}<dt>{{if eq .Kind "ansible-plugin"}}Config{{else}}Path{{end}}</dt><dd class="mono">{{.Source.Path}}</dd>{{end}}
     {{if and (not .Source.Path) .Source.Config}}<dt>Config</dt><dd class="muted">inline</dd>{{end}}
     {{if .Source.RefreshInterval}}<dt>Refreshes</dt><dd>every {{.Source.RefreshInterval}}</dd>{{end}}

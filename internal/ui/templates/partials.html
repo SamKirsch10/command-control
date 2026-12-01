@@ -82,7 +82,7 @@
 {{/* origin: a banner for resources defined in a repository (D-018). */}}
 {{define "origin"}}{{if .Origin.FromGit}}
 <div class="origin" role="note">
-  <p>Defined in repository <a class="mono" href="/projects/{{.Project}}/repositories/{{.Repo}}">{{.Repo}}</a>,
+  <p>Defined in repository <a href="/projects/{{.Project}}/repositories/{{.Repo}}">{{.Repo}}</a>,
     <span class="mono">{{.Origin.Path}}</span> at <span class="mono">{{sha .Origin.Commit}}</span>. It's read-only here: change it in the repository.</p>
   {{if .CanDetach}}<form method="post" action="{{.DetachURL}}"><button type="submit" class="link-button" title="Make it editable here; delete its file from the repository too, or the next sync fails">Detach from the repository</button></form>{{end}}
 </div>

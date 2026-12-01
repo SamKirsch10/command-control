@@ -573,3 +573,10 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - Locally, `make docs-serve` installs the pinned Hugo into `bin/` with `go install`; CI downloads the same release and checks it against the published checksums.
 - **Why:** Hugo is a single Go binary with a long track record, which fits a Go project. MkDocs Material, the first candidate, is in maintenance mode until its end of life in May 2027, and its successor Zensical is still pre-1.0.
 - **Alternatives:** MkDocs Material; Zensical; Docusaurus (needs Node).
+
+## D-106: Screenshots from demo data
+- **Decision:** `make screenshots` (`tools/screenshots`) runs the real `bin/command-control standalone` with a fresh data directory, four in-process SSH servers as nodes (`sshtest.New`), and demo data created through the public API and `apply`: three projects, members and a group, a credential, an inventory, five jobs, schedules, a webhook, a chain rule, and runs (one failing on purpose) whose outcomes it checks. It then drives an installed Chrome-family browser with chromedp (v0.24.0) through 16 pages, signing in through the login form in the light theme, and saves 1280-wide viewports at 2x into `docs/images`. Before each capture it rewrites, in the page text only, the throwaway server's address to `https://cc.example.com` and each node's `127.0.0.1` and random port to a private address and 22. `make demo` runs the same server and data until interrupted.
+  - The docs link the images relatively (as GitHub shows them); the site mounts `docs/images` at `/images` and an image render hook resolves the paths.
+  - Screenshots are committed and retaken by hand when the UI changes, not in CI: they differ on every run (IDs and times).
+- **Why:** screenshots of real pages with realistic data, rerun in a minute after a UI change, stay accurate where hand-made ones drift. Driving the browser through the DevTools protocol works with whichever Chrome-family browser is installed.
+- **Alternatives:** Playwright (needs Node or Python and its own browsers); go-rod (unmaintained since 2024); hand-made screenshots.

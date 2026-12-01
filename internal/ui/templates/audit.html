@@ -1,4 +1,5 @@
 {{define "title"}}Audit log · command-control{{end}}
+{{define "main-class"}}page wide{{end}}
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
@@ -26,9 +27,9 @@
   {{range $d.Events}}
     <tr>
       <td class="small nowrap">{{ts .At}}</td>
-      <td><a class="mono" href="/admin/audit?actor={{.ActorName}}">{{.ActorName}}</a>{{if ne .ActorType "user"}} <span class="tag">{{.ActorType}}</span>{{end}}{{with .SourceIP}}<div class="muted small mono">{{.}}</div>{{end}}</td>
+      <td><a {{if or (eq .ActorType "user") (eq .ActorType "token")}}class="mono" {{end}}href="/admin/audit?actor={{.ActorName}}">{{.ActorName}}</a>{{if ne .ActorType "user"}} <span class="tag">{{.ActorType}}</span>{{end}}{{with .SourceIP}}<div class="muted small mono">{{.}}</div>{{end}}</td>
       <td class="mono"><a href="/admin/audit?action={{.Action}}">{{.Action}}</a></td>
-      <td>{{if .ResourceName}}<span class="muted small">{{.ResourceType}}</span> <a class="mono" href="/admin/audit?resource={{.ResourceName}}">{{.ResourceName}}</a>{{end}}</td>
+      <td>{{if .ResourceName}}<span class="muted small">{{.ResourceType}}</span> <a href="/admin/audit?resource={{.ResourceName}}">{{.ResourceName}}</a>{{end}}</td>
       <td>{{with .ProjectName}}<a class="mono" href="/admin/audit?project={{.}}">{{.}}</a>{{end}}</td>
       <td class="small mono wrap-anywhere">{{auditDetails .Details}}</td>
     </tr>

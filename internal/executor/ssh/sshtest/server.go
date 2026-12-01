@@ -42,18 +42,28 @@ type Server struct {
 // Start starts a server and stops it when the test ends.
 func Start(t testing.TB) *Server {
 	t.Helper()
+	s, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+// New starts a server outside a test (the docs screenshot tool uses it);
+// Close stops it.
+func New() (*Server, error) {
 	_, hostPriv, _ := ed25519.GenerateKey(rand.Reader)
 	hostSigner, err := ssh.NewSignerFromKey(hostPriv)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	clientPub, clientPriv, _ := ed25519.GenerateKey(rand.Reader)
 	clientSSHPub, _ := ssh.NewPublicKey(clientPub)
 	block, err := ssh.MarshalPrivateKey(clientPriv, "")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-
 	s := &Server{
 		HostKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hostSigner.PublicKey()))),
 		ClientKey: string(pem.EncodeToMemory(block)),
@@ -77,13 +87,18 @@ func Start(t testing.TB) *Server {
 
 	s.ln, err = net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	addr := s.ln.Addr().(*net.TCPAddr)
 	s.Host, s.Port = "127.0.0.1", addr.Port
 	go s.serve(cfg)
-	t.Cleanup(func() { s.ln.Close(); s.wg.Wait() })
-	return s
+	return s, nil
+}
+
+// Close stops the server and waits for its sessions.
+func (s *Server) Close() {
+	s.ln.Close()
+	s.wg.Wait()
 }
 
 // Commands returns the commands executed so far.

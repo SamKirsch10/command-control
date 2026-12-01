@@ -92,7 +92,7 @@ func TestTriggerPages(t *testing.T) {
 		"enabled": {"1"}, "opt.version": {"${parent.outputs.version}"}})
 	wantRedirect(t, resp, body, "/projects/web/jobs/build")
 	_, body = e.do(pa, "GET", "/projects/web/jobs/ship", nil)
-	if !strings.Contains(body, "on-push") || !strings.Contains(body, "build-ship") || !strings.Contains(body, "after <a class=\"mono\" href=\"/projects/web/jobs/build\">build</a> succeeds") {
+	if !strings.Contains(body, "on-push") || !strings.Contains(body, "build-ship") || !strings.Contains(body, "after <a href=\"/projects/web/jobs/build\">build</a> succeeds") {
 		t.Fatalf("ship's triggers:\n%s", body)
 	}
 
@@ -111,7 +111,7 @@ func TestTriggerPages(t *testing.T) {
 	i := strings.Index(body, "Chained runs")
 	child := executionLink.FindStringSubmatch(body[i:])
 	summary := e.waitFinished(pa, child[1])
-	if !strings.Contains(summary, "chain <a class=\"mono\" href=\"/projects/web/chain-rules/build-ship/edit\">build-ship</a> after") || !strings.Contains(summary, "version=3.1") {
+	if !strings.Contains(summary, "chain <a href=\"/projects/web/chain-rules/build-ship/edit\">build-ship</a> after") || !strings.Contains(summary, "version=3.1") {
 		t.Fatalf("child summary:\n%s", summary)
 	}
 

@@ -8,6 +8,8 @@ description: Start runs, follow their output, cancel and retry them.
 
 ## Running a job
 
+![The run form, generated from the job's options](../images/job-run.png)
+
 From the job page (or the project's **Jobs** page), **Run…** opens a form generated from the job's
 options; a job without options runs immediately from **Run**. Through the API:
 
@@ -25,6 +27,8 @@ Jobs also start from [schedules](schedules.md), [webhooks](webhooks.md) and
 [chain rules](job-chaining.md).
 
 ## Following a run
+
+![A run where one node failed: the status of each node and step, and the output, labelled by node](../images/execution-failed.png)
 
 The execution page shows:
 
@@ -61,6 +65,8 @@ inventory, a node filter (the matching nodes are previewed), a command, parallel
 timeout, and optionally `become`. Commands can use `${node.*}` values such as
 `${node.hostname}`.
 
+![The Run command form](../images/run-command.png)
+
 Ad-hoc runs are executions like any other, with the same live view and history. When one
 finishes you can **Retry failed nodes** (the same command, only on the nodes that failed) or
 **Run again** with the form pre-filled. Running ad-hoc commands needs the `editor` role.
@@ -69,3 +75,5 @@ finishes you can **Retry failed nodes** (the same command, only on the nodes tha
 
 **Executions** in the project's sidebar lists runs, newest first, and filters by job and
 status. Through the API: `GET /api/v1/projects/{project}/executions?job=deploy&status=failed`.
+
+![A project's Executions page](../images/executions.png)

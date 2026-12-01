@@ -5,8 +5,8 @@
 {{$url := printf "/projects/%s/webhooks/%s" $d.Project $w.Name}}
 <div class="page-head">
   <div>
-    <h1>Webhook <span class="mono">{{$w.Name}}</span> {{if not $w.Enabled}}<span class="status status-canceled">disabled</span>{{end}}</h1>
-    <p class="muted">Runs <a class="mono" href="/projects/{{$d.Project}}/jobs/{{$w.Spec.Job}}">{{$w.Spec.Job}}</a>{{with $w.Description}} · {{.}}{{end}}</p>
+    <h1>Webhook <span>{{$w.Name}}</span> {{if not $w.Enabled}}<span class="status status-canceled">disabled</span>{{end}}</h1>
+    <p class="muted">Runs <a href="/projects/{{$d.Project}}/jobs/{{$w.Spec.Job}}">{{$w.Spec.Job}}</a>{{with $w.Description}} · {{.}}{{end}}</p>
   </div>
   {{if and $d.CanEdit (not $w.Origin.FromGit)}}
   <div class="head-actions">

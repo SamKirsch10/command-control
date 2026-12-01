@@ -3,7 +3,7 @@
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
 {{$url := printf "/projects/%s/chain-rules/%s" $d.Project $d.Name}}
-<h1>{{if $d.Editing}}Chain rule <span class="mono">{{$d.Name}}</span>{{else}}After <span class="mono">{{$d.Spec.From}}</span>, run another job{{end}}</h1>
+<h1>{{if $d.Editing}}Chain rule <span>{{$d.Name}}</span>{{else}}After <span>{{$d.Spec.From}}</span>, run another job{{end}}</h1>
 {{if $d.Editing}}{{template "origin" (dict "Kind" "chain rule" "Repo" $d.Origin.OriginRepository "Origin" $d.Origin.Origin "Project" $d.Project "DetachURL" (printf "%s/detach" $url) "CanDetach" $d.CanEdit)}}{{end}}
 {{template "form-errors" $d.Errors}}
 {{$ro := or (not $d.CanEdit) $d.Origin.Origin.FromGit}}
@@ -17,7 +17,7 @@
 
   <div class="grid-2">
     <div>
-      <label for="on">When <span class="mono">{{$d.Spec.From}}</span></label>
+      <label for="on">When <span>{{$d.Spec.From}}</span></label>
       <select id="on" name="on">
         <option value="succeeded" {{if eq $d.Spec.On "succeeded"}}selected{{end}}>succeeds</option>
         <option value="failed" {{if eq $d.Spec.On "failed"}}selected{{end}}>fails (or is lost)</option>
@@ -36,7 +36,7 @@
 
   <fieldset class="section-box">
     <legend>Options for the job it runs</legend>
-    <p class="muted small">Fixed values, or values from <span class="mono">{{$d.Spec.From}}</span>:
+    <p class="muted small">Fixed values, or values from <span>{{$d.Spec.From}}</span>:
       {{range $d.ParentOutputs}}<code>${parent.outputs.{{.}}}</code> {{end}}
       {{range $d.ParentOptions}}<code>${parent.option.{{.}}}</code> {{end}}
       <code>${parent.execution.id}</code>.

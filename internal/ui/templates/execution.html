@@ -27,12 +27,12 @@
 <div id="exec-summary" {{if not .Finished}}hx-get="{{.BaseURL}}/summary" hx-trigger="refresh, every 5s" hx-swap="outerHTML"{{end}}>
   <div class="page-head">
     <div>
-      <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else if eq .Exec.Kind "system"}}Inventory sync: <a class="mono" href="/projects/{{.Project}}/inventories/{{.Exec.Spec.Targets.Inventory}}">{{.Exec.Spec.Targets.Inventory}}</a>{{else}}<a class="mono" href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
+      <h1>{{if eq .Exec.Kind "adhoc"}}Ad-hoc command{{else if eq .Exec.Kind "system"}}Inventory sync: <a href="/projects/{{.Project}}/inventories/{{.Exec.Spec.Targets.Inventory}}">{{.Exec.Spec.Targets.Inventory}}</a>{{else}}<a href="/projects/{{.Project}}/jobs/{{.Exec.JobName}}">{{.Exec.JobName}}</a>{{end}}
         <span class="status status-{{.Exec.Status}}" id="exec-status">{{statusLabel .Exec.Status}}</span></h1>
       <p class="muted small">
-        {{if .Exec.TriggerID}}{{if eq .Exec.Trigger "schedule"}}schedule <a class="mono" href="/projects/{{.Project}}/schedules/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
-        {{else if eq .Exec.Trigger "webhook"}}webhook <a class="mono" href="/projects/{{.Project}}/webhooks/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
-        {{else}}chain <a class="mono" href="/projects/{{.Project}}/chain-rules/{{.Exec.TriggeredByName}}/edit">{{.Exec.TriggeredByName}}</a>{{with .Chain.Parent}} after <a href="/projects/{{$.Project}}/executions/{{.ID}}"><span class="mono">{{.JobName}}</span> · {{short .ID}}</a>{{end}}{{end}}
+        {{if .Exec.TriggerID}}{{if eq .Exec.Trigger "schedule"}}schedule <a href="/projects/{{.Project}}/schedules/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
+        {{else if eq .Exec.Trigger "webhook"}}webhook <a href="/projects/{{.Project}}/webhooks/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
+        {{else}}chain <a href="/projects/{{.Project}}/chain-rules/{{.Exec.TriggeredByName}}/edit">{{.Exec.TriggeredByName}}</a>{{with .Chain.Parent}} after <a href="/projects/{{$.Project}}/executions/{{.ID}}"><span>{{.JobName}}</span> · {{short .ID}}</a>{{end}}{{end}}
         {{else}}{{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}}{{end}} ·
         queued {{ts .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
         {{if eq .Exec.Kind "job"}} · version {{.Exec.JobVersion}}{{end}}
@@ -93,7 +93,7 @@
   <section class="section">
     <h2 class="h3">Chained runs</h2>
     <ul class="plain">{{range .Chain.Children}}
-      <li><a href="/projects/{{$.Project}}/executions/{{.ID}}"><span class="mono">{{.JobName}}</span> · {{short .ID}}</a>
+      <li><a href="/projects/{{$.Project}}/executions/{{.ID}}"><span>{{.JobName}}</span> · {{short .ID}}</a>
         <span class="status status-{{.Status}} small">{{statusLabel .Status}}</span> <span class="muted small">by chain {{.TriggeredByName}}</span></li>
     {{end}}</ul>
   </section>

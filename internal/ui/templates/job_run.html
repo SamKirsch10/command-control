@@ -2,8 +2,8 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
-<h1>Run <span class="mono">{{$d.Job.Name}}</span></h1>
-<p class="muted">On <span class="mono">{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} matching <code>{{.}}</code>{{end}}.</p>
+<h1>Run <span>{{$d.Job.Name}}</span></h1>
+<p class="muted">On <span>{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} matching <code>{{.}}</code>{{end}}.</p>
 {{template "form-errors" $d.Errors}}
 <form method="post" class="form">
   {{range $d.Options}}

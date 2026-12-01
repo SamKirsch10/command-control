@@ -5,8 +5,8 @@
 {{$url := printf "/projects/%s/schedules/%s" $d.Project $s.Name}}
 <div class="page-head">
   <div>
-    <h1>Schedule <span class="mono">{{$s.Name}}</span> {{if not $s.Enabled}}<span class="status status-canceled">paused</span>{{end}}</h1>
-    <p class="muted">Runs <a class="mono" href="/projects/{{$d.Project}}/jobs/{{$s.Spec.Job}}">{{$s.Spec.Job}}</a> at <code>{{$s.Cron}}</code> ({{$s.Timezone}}){{with $s.Description}} · {{.}}{{end}}</p>
+    <h1>Schedule <span>{{$s.Name}}</span> {{if not $s.Enabled}}<span class="status status-canceled">paused</span>{{end}}</h1>
+    <p class="muted">Runs <a href="/projects/{{$d.Project}}/jobs/{{$s.Spec.Job}}">{{$s.Spec.Job}}</a> at <code>{{$s.Cron}}</code> ({{$s.Timezone}}){{with $s.Description}} · {{.}}{{end}}</p>
   </div>
   {{if and $d.CanEdit (not $s.Origin.FromGit)}}
   <div class="head-actions">

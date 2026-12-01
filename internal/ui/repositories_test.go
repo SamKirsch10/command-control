@@ -94,7 +94,7 @@ func TestRepositoryPages(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther || m == nil {
 		t.Fatalf("refresh: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if _, body = e.do(pa, "GET", "/projects/web/executions/"+m[1], nil); !strings.Contains(body, `Inventory sync: <a class="mono" href="/projects/web/inventories/ansible">`) {
+	if _, body = e.do(pa, "GET", "/projects/web/executions/"+m[1], nil); !strings.Contains(body, `Inventory sync: <a href="/projects/web/inventories/ansible">`) {
 		t.Fatalf("system execution page:\n%s", body)
 	}
 	_, body = e.do(pa, "GET", "/projects/web/inventories/ansible/edit", nil)

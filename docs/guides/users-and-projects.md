@@ -61,6 +61,8 @@ command-control admin user list
 
 ## Project members
 
+![A project's Members page](../images/members.png)
+
 The project's **Members** page (in the project's sidebar) lists its members, the groups with
 roles, and their roles. Project admins manage them there:
 

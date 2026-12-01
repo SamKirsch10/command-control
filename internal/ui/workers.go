@@ -45,7 +45,7 @@ func (u *UI) renderWorkers(w http.ResponseWriter, r *http.Request, status int, d
 		u.fail(w, r, err)
 		return
 	}
-	d.Crumbs = []crumb{{"Home", "/"}, {"Workers", ""}}
+	d.Crumbs = []crumb{{"Workers", ""}}
 	d.Fingerprint, d.Now = u.svc.CAFingerprint(), time.Now()
 	u.render(w, r, status, "workers", d)
 }
@@ -108,7 +108,7 @@ func (u *UI) workerAction(revoke bool) http.HandlerFunc {
 		}
 		name := r.PathValue("worker")
 		d := confirmData{
-			Crumbs: []crumb{{"Home", "/"}, {"Workers", workersURL}, {name, ""}}, CancelURL: workersURL,
+			Crumbs: []crumb{{"Workers", workersURL}, {name, ""}}, CancelURL: workersURL,
 			Title: "Delete worker " + name, Button: "Delete worker",
 			Message: "The worker is revoked and removed. It can enroll again under this name with a new join token. Executions it is running are marked lost.",
 		}

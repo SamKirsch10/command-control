@@ -225,6 +225,8 @@ make ee              # build the execution environment image (podman or docker)
 make test-ansible    # Ansible tests against a real ansible-playbook, plus the EE image if a container CLI exists
 make docs-serve      # the documentation site at http://localhost:1313/command-control/ (installs Hugo into bin/)
 make docs            # build it into site/public; broken links fail the build
+make screenshots     # retake the docs' screenshots (docs/images) with demo data; needs Chrome, Chromium, Brave or Edge
+make demo            # run standalone with that demo data until Ctrl-C (sign in as admin / demo-admin-password)
 make all             # fmt-check, vet, test, build
 ```
 

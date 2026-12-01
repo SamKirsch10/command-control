@@ -2,7 +2,7 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
-<h1>{{if $d.Editing}}Edit webhook <span class="mono">{{$d.Name}}</span>{{else}}Webhook for <span class="mono">{{$d.Spec.Job}}</span>{{end}}</h1>
+<h1>{{if $d.Editing}}Edit webhook <span>{{$d.Name}}</span>{{else}}Webhook for <span>{{$d.Spec.Job}}</span>{{end}}</h1>
 <p class="muted small">A POST to the webhook's URL runs the job. The request authenticates with a secret, its filters decide whether it runs, and its JSON body, headers and query fill in the job's options.</p>
 {{template "form-errors" $d.Errors}}
 <form method="post" class="form" action="{{if $d.Editing}}/projects/{{$d.Project}}/webhooks/{{$d.Name}}/edit{{else}}/projects/{{$d.Project}}/webhooks/new{{end}}">

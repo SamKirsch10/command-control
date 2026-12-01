@@ -16,7 +16,7 @@ HUGO         ?= bin/hugo-$(HUGO_VERSION)
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres test-s3 test-ansible docs docs-serve ee generate check-generated vendor-assets vet fmt fmt-check run clean
+.PHONY: all build test test-postgres test-s3 test-ansible docs docs-serve screenshots demo ee generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
@@ -114,6 +114,12 @@ docs: $(HUGO) ## Build the documentation site into site/public; broken links fai
 
 docs-serve: $(HUGO) ## Serve the documentation site at http://localhost:1313/command-control/, rebuilding on changes
 	cd site && $(abspath $(HUGO)) server --baseURL http://localhost:1313/command-control/
+
+screenshots: build ## Retake the docs' screenshots (docs/images) with demo data; needs Chrome, Chromium, Brave or Edge
+	go run ./tools/screenshots
+
+demo: build ## Run standalone with the screenshots' demo data, until Ctrl-C
+	go run ./tools/screenshots -serve
 
 run: ## Run standalone with human-readable logs
 	go run ./cmd/command-control standalone --log-format text

@@ -23,6 +23,8 @@ apply, see [Credentials](credentials.md#which-credential-connects-to-a-node)), *
 [node filters](node-filters.md) select on, and attributes are available in commands as
 `${node.attr.env}`.
 
+![An inventory's page with its nodes and a live node filter](../images/inventory.png)
+
 ## Static inventories
 
 Create one with **New inventory**, set defaults (username, port, credential, host key

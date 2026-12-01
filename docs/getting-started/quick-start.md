@@ -26,6 +26,8 @@ Open http://localhost:8080 and sign in as `admin`.
 
 ## 2. Create a project
 
+![The Projects page](../images/home.png)
+
 Projects hold everything else: inventories, credentials, jobs and their history. Creating
 projects and users is done through the API for now (there's no admin screen for them yet).
 Get an API token first, then create the project:
@@ -63,6 +65,8 @@ matching nodes appear as you type) and a command such as `uptime`. The output st
 live, with a status per node.
 
 ## 6. Create a job
+
+![A project's Jobs page, with its jobs and recent runs](../images/project-jobs.png)
 
 Choose **New job**. A job is a reusable, named piece of work:
 
