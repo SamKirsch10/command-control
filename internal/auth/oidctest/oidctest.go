@@ -121,11 +121,15 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	}
 	fail := func(msg string) {
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]string{"error": "invalid_grant", "error_description": msg})
 	}
 	if id != p.ClientID || secret != p.ClientSecret {
-		fail("bad client credentials")
+		// As real providers answer (RFC 6749 section 5.2).
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]string{"error": "invalid_client", "error_description": "Client authentication failed"})
 		return
 	}
 	p.mu.Lock()

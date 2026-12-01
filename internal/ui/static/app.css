@@ -405,3 +405,9 @@ button.small { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
 /* Radio buttons in a row, such as the Account page's color schemes. */
 .choice-row { display: flex; gap: 1.5rem; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
 .choice-row label.check { margin: 0; }
+
+/* The Settings page's stored-secret choice: keep, replace or remove. */
+.secret-choice { border: 0; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.35rem; }
+.secret-choice .label { margin: 0 0 0.15rem; padding: 0; }
+.secret-choice label.check { margin: 0; }
+.secret-choice input[type="password"] { margin-left: 1.4rem; width: calc(100% - 1.4rem); }

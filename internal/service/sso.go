@@ -41,6 +41,9 @@ func DefaultSSOSettings() SSOSettings {
 type SSOInput struct {
 	SSOSettings
 	ClientSecret *string
+	// ReplaceSecret means ClientSecret is a new secret, so it can't be
+	// empty (removing one sets ClientSecret to "" without it).
+	ReplaceSecret bool
 }
 
 // SSOView is the settings without the secret.
@@ -184,6 +187,7 @@ func (s *Service) normalizeSSO(ctx context.Context, in SSOInput) (SSOSettings, e
 	}
 	v.check(set.Enabled || set.LocalLogin, "local_login", "password sign-in can only be limited to admins while single sign-on is on")
 	v.check(len(set.DisplayName) <= 64, "display_name", "must be at most 64 characters")
+	v.check(!in.ReplaceSecret || set.ClientSecret != "", "client_secret", "paste the new secret, or choose Keep or Remove")
 	return set, v.err()
 }
 

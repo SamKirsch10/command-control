@@ -65,8 +65,10 @@ func (u *UI) renderSettings(w http.ResponseWriter, r *http.Request, status int, 
 	u.render(w, r, status, "settings", d)
 }
 
-// readSSOForm reads the single sign-on form. A blank secret keeps the
-// stored one unless "clear" is ticked.
+// readSSOForm reads the single sign-on form. Once a secret is stored, the
+// form says what to do with it (secret_action): keep it (the default),
+// replace it with the box's value, or remove it. The box alone never
+// replaces a stored secret: browsers fill saved passwords into it.
 func readSSOForm(r *http.Request) (service.SSOInput, string) {
 	f := r.PostForm
 	scopes := strings.TrimSpace(f.Get("scopes"))
@@ -75,11 +77,19 @@ func readSSOForm(r *http.Request) (service.SSOInput, string) {
 		Scopes: strings.Fields(strings.ReplaceAll(scopes, ",", " ")), UsernameClaim: f.Get("username_claim"),
 		GroupsClaim: f.Get("groups_claim"), LocalLogin: f.Get("passwords") != "admins",
 	}}
-	if s := strings.TrimSpace(f.Get("client_secret")); s != "" {
-		in.ClientSecret = &s
-	} else if f.Get("clear_secret") == "1" {
+	secret := strings.TrimSpace(f.Get("client_secret"))
+	switch f.Get("secret_action") {
+	case "keep":
+	case "replace":
+		in.ClientSecret = &secret
+		in.ReplaceSecret = true
+	case "remove":
 		empty := ""
 		in.ClientSecret = &empty
+	default: // no secret stored yet
+		if secret != "" {
+			in.ClientSecret = &secret
+		}
 	}
 	return in, scopes
 }

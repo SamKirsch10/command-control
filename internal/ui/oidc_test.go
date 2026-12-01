@@ -67,7 +67,7 @@ func TestOIDCSignIn(t *testing.T) {
 	form.Set("op", "save")
 	resp, body = e.do(root, "POST", "/admin/settings/sso", form)
 	wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
-	if _, body := e.do(root, "GET", "/admin/settings", nil); !strings.Contains(body, "(set; leave blank to keep it)") {
+	if _, body := e.do(root, "GET", "/admin/settings", nil); !strings.Contains(body, `value="keep" checked`) {
 		t.Fatal("the secret isn't shown as set")
 	}
 	idp.SetClaims(map[string]any{"sub": "jane-1", "preferred_username": "jane", "name": "Jane Doe", "groups": []string{"ops"}})
@@ -156,5 +156,78 @@ func TestPasswordsForAdminsOnlySetting(t *testing.T) {
 	wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
 	if resp, _ := e.do(e.browser(), "POST", "/login", url.Values{"username": {"dave"}, "password": {"dave-password-123"}}); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("password sign-in after turning SSO off: %d", resp.StatusCode)
+	}
+}
+
+// A provider that refuses the client's credentials (Authentik's
+// "invalid_client") gets an error page that says what to check.
+func TestOIDCClientRejected(t *testing.T) {
+	e := newEnv(t)
+	idp := oidctest.Start(t)
+	e.ui.svc.UseSSO(e.srv.URL, e.ui.authn)
+	root := e.signIn("root", "", true)
+	idp.SetClaims(map[string]any{"sub": "jane-1", "preferred_username": "jane"})
+	signIn := func() (int, string) {
+		t.Helper()
+		b := e.browser()
+		next := e.srv.URL + "/auth/oidc/login"
+		for range 5 {
+			resp, err := b.Get(next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := readBody(t, resp)
+			loc := resp.Header.Get("Location")
+			if loc == "" {
+				return resp.StatusCode, body
+			}
+			u, _ := url.Parse(next)
+			ref, _ := url.Parse(loc)
+			next = u.ResolveReference(ref).String()
+		}
+		t.Fatal("too many redirects")
+		return 0, ""
+	}
+	// action is "" before a secret is stored, then keep, replace or remove.
+	save := func(action, secret string) (*http.Response, string) {
+		t.Helper()
+		form := url.Values{"enabled": {"1"}, "issuer": {idp.Issuer()}, "client_id": {idp.ClientID}, "client_secret": {secret},
+			"scopes": {"openid profile"}, "username_claim": {"preferred_username"}, "passwords": {"all"}, "op": {"save"}}
+		if action != "" {
+			form.Set("secret_action", action)
+		}
+		return e.do(root, "POST", "/admin/settings/sso", form)
+	}
+	saved := func(action, secret string) {
+		t.Helper()
+		resp, body := save(action, secret)
+		wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
+	}
+
+	saved("", idp.ClientSecret)
+	if status, _ := signIn(); status != http.StatusOK {
+		t.Fatalf("right secret: %d", status)
+	}
+	// Saving again with a browser-filled box but "Keep" keeps the secret.
+	if _, body := e.do(root, "GET", "/admin/settings", nil); !strings.Contains(body, `value="keep" checked`) || !strings.Contains(body, `autocomplete="new-password"`) {
+		t.Fatalf("settings page:\n%s", body)
+	}
+	saved("keep", "root-password-123")
+	if status, _ := signIn(); status != http.StatusOK {
+		t.Fatalf("after re-saving with Keep: %d", status)
+	}
+	if resp, body := save("replace", ""); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "paste the new secret") {
+		t.Fatalf("replace with nothing: %d", resp.StatusCode)
+	}
+
+	saved("replace", "not-the-secret")
+	status, body := signIn()
+	if status != http.StatusBadRequest || !strings.Contains(body, "invalid_client") ||
+		!strings.Contains(body, "Check that the client ID and secret on Admin → Settings match") {
+		t.Fatalf("wrong secret: %d\n%s", status, body)
+	}
+	saved("remove", "")
+	if status, body = signIn(); status != http.StatusBadRequest || !strings.Contains(body, "No client secret is set") {
+		t.Fatalf("no secret: %d\n%s", status, body)
 	}
 }

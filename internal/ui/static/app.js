@@ -237,10 +237,23 @@
     });
   }
 
+  // An input with data-selects="<radio id>" chooses that radio when someone
+  // clicks or tabs into it (not when a browser autofills it): the Settings
+  // page's "Replace it with:" secret.
+  function initSelects() {
+    document.querySelectorAll("[data-selects]").forEach(function (input) {
+      input.addEventListener("focus", function () {
+        var radio = document.getElementById(input.dataset.selects);
+        if (radio) radio.checked = true;
+      });
+    });
+  }
+
   ready(function () {
     initYAMLEditors();
     initStepKinds();
     initLog();
     initMenus();
+    initSelects();
   });
 })();

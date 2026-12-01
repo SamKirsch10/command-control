@@ -588,3 +588,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - The sign-in page, before anyone is signed in, follows the browser.
 - **Why:** a server-side preference follows the person to every browser and device, unlike one kept in the browser. `light-dark()` lets one set of tokens serve all three choices without repeating the dark palette.
 - **Alternatives:** a per-browser toggle in local storage; keeping the `prefers-color-scheme` media query and repeating the dark tokens under `[data-theme="dark"]`.
+
+## D-108: Replacing the stored single sign-on secret is explicit
+- **Decision:** Once a client secret is stored, the Settings form offers Keep (the default), Replace it with a new one, or Remove it; the server ignores the secret box unless Replace is chosen, and refuses Replace with an empty box. Clicking into the box chooses Replace. The box has `autocomplete="new-password"` and the 1Password, LastPass and Bitwarden ignore attributes. A sign-in that fails with `invalid_client` explains what to check.
+- **Why:** browsers and password managers fill a saved sign-in password into any password box, `autocomplete="off"` notwithstanding; re-saving other settings then replaced the secret with the admin's password, and sign-in failed with `invalid_client` (found with Authentik). The API was not affected: leaving `client_secret` out keeps the stored one.

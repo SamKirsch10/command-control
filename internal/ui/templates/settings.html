@@ -29,9 +29,22 @@
         {{template "field-error" (fieldError $d.Errors "client_id")}}
       </div>
       <div>
-        <label for="client_secret">Client secret {{if $s.ClientSecretSet}}<span class="muted">(set; leave blank to keep it)</span>{{else}}<span class="muted">(optional for public clients)</span>{{end}}</label>
-        <input id="client_secret" name="client_secret" type="password" autocomplete="off">
-        {{if $s.ClientSecretSet}}<label class="check small"><input type="checkbox" name="clear_secret" value="1"> Remove the stored secret</label>{{end}}
+        {{/* Browsers and password managers fill a saved sign-in password into
+           any password box, whatever autocomplete says; so once a secret is
+           stored, replacing it is an explicit choice (D-099). */}}
+        {{if $s.ClientSecretSet}}
+        <fieldset class="secret-choice">
+          <legend class="label">Client secret <span class="muted">(stored)</span></legend>
+          <label class="check small"><input type="radio" name="secret_action" value="keep" checked> Keep the stored secret</label>
+          <label class="check small"><input type="radio" name="secret_action" value="replace" id="secret_replace"> Replace it with:</label>
+          <input id="client_secret" name="client_secret" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore
+                 data-selects="secret_replace" aria-label="New client secret">
+          <label class="check small"><input type="radio" name="secret_action" value="remove"> Remove it (public client)</label>
+        </fieldset>
+        {{else}}
+        <label for="client_secret">Client secret <span class="muted">(optional for public clients)</span></label>
+        <input id="client_secret" name="client_secret" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore>
+        {{end}}
       </div>
     </div>
 

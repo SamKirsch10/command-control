@@ -41,8 +41,10 @@ runs, by an admin, on **Settings** (in the menu at the top right, under Admin):
 
 The sign-in page then has a **Sign in with …** button. Changes apply at once on the server you
 saved on, and within 10 seconds on other servers. The settings are stored in the database,
-encrypted with the master key; the client secret is never shown again (leave it blank to keep
-it). Issuers must use `https://`, except a provider on the same machine.
+encrypted with the master key; the client secret is never shown again. Once one is stored, the
+form offers **Keep the stored secret** (the default), **Replace it with:** a new one, or **Remove
+it** for a public client, so a password your browser fills into the box can't replace it.
+Issuers must use `https://`, except a provider on the same machine.
 
 The same settings through the API, for automation:
 
@@ -122,6 +124,7 @@ The error page after a failed sign-in says what went wrong, and the server logs 
 |---------|-----|
 | "the identity provider sent no "preferred_username" claim" | Set the username claim to one your provider sends, such as `email`. |
 | "the sign-in response doesn't match this browser's sign-in" | The sign-in was started in another browser or tab, or took over 10 minutes. Start again. |
+| "exchanging the authorization code: … invalid_client" | The provider refused the client ID and secret. Check the client ID, and choose **Replace it with:** to paste the secret again (in Authentik, copy it from the provider's page). Authentik and Keycloak clients are confidential by default and need the secret; for a public client choose **Remove it**. The audit log's `settings.sso.update` events say when the secret last changed (`client_secret_changed`). |
 | "reaching the identity provider: …" | Check the issuer URL (it must match the provider's discovery document exactly, including any trailing path) and the network; **Test connection** shows the error. |
 | "the username X already belongs to an account that doesn't use single sign-on" | Rename or delete the local account, or map a different `username_claim`. |
 | Groups don't show up | Check that the provider includes the groups claim in the ID token or userinfo, and that the groups claim setting names it. The Account page lists the groups command-control saw. |

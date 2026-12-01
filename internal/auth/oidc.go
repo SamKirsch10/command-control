@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -200,7 +201,7 @@ func (a *Authenticator) FinishOIDC(ctx context.Context, w http.ResponseWriter, r
 	ctx = oidc.ClientContext(ctx, c.httpClient)
 	tok, err := c.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(st.Verifier))
 	if err != nil {
-		return OIDCIdentity{}, "", fmt.Errorf("exchanging the authorization code: %w", err)
+		return OIDCIdentity{}, "", fmt.Errorf("exchanging the authorization code: %w%s", err, exchangeHint(err, c.cfg.ClientSecret != ""))
 	}
 	rawID, ok := tok.Extra("id_token").(string)
 	if !ok || rawID == "" {
@@ -276,4 +277,22 @@ func (c *oidcClient) readState(r *http.Request, now time.Time) (oidcState, error
 		return st, errors.New("the sign-in took too long; start again")
 	}
 	return st, nil
+}
+
+// exchangeHint explains the provider refusing the client's credentials,
+// the most common setup mistake: it names what to check on the Settings
+// page and at the provider.
+func exchangeHint(err error, hasSecret bool) string {
+	var re *oauth2.RetrieveError
+	// ErrorCode is only parsed from a JSON response; some providers label
+	// theirs wrongly.
+	if !errors.As(err, &re) || (re.ErrorCode != "invalid_client" && !bytes.Contains(re.Body, []byte(`"invalid_client"`))) {
+		return ""
+	}
+	if !hasSecret {
+		return ". No client secret is set: if the provider's client is confidential (the usual default, as in " +
+			"Authentik and Keycloak), paste its secret on Admin → Settings; if it is public, check the client ID"
+	}
+	return ". Check that the client ID and secret on Admin → Settings match the provider's client " +
+		"(copy the secret again, or regenerate it), and that the client is confidential; for a public client, remove the secret"
 }
