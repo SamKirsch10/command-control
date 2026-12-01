@@ -19,6 +19,19 @@ new join token, so their data directories don't need backups.
 For SQLite, back up with SQLite's own online backup (for example `sqlite3 command-control.db
 ".backup backup.db"`) rather than copying the file while the server runs.
 
+## Retention
+
+By default command-control keeps every run forever. To limit history, set **Settings →
+Execution history** (or `PUT /api/v1/settings/retention`):
+
+- **Delete runs older than N days**
+- **Keep the newest N runs per job**: this also limits each inventory's syncs, which add up
+  quickly for plugin inventories that refresh every 15 minutes.
+
+Finished runs past either limit are deleted, with their per-node results and output, within
+the hour. Running and queued runs are never deleted; ad-hoc commands follow only the age
+limit. The audit log has its own retention ([Audit log](audit-log.md#retention)).
+
 ## Upgrades
 
 1. Back up (above).

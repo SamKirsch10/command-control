@@ -1631,6 +1631,15 @@ type RepositorySyncList struct {
 	Items []RepositorySync `json:"items"`
 }
 
+// RetentionSettings defines model for RetentionSettings.
+type RetentionSettings struct {
+	// ExecutionDays Delete finished executions older than this many days; 0 is no limit.
+	ExecutionDays int `json:"execution_days"`
+
+	// ExecutionsPerJob Keep only this many newest executions per job (and syncs per inventory); 0 is no limit. Ad-hoc commands follow execution_days only.
+	ExecutionsPerJob int `json:"executions_per_job"`
+}
+
 // RetryExecutionRequest defines model for RetryExecutionRequest.
 type RetryExecutionRequest struct {
 	// FailedOnly Retry only the nodes that failed.
@@ -2215,6 +2224,9 @@ type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 // UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
 type UpdateAuditSettingsJSONRequestBody = AuditSettings
 
+// UpdateRetentionSettingsJSONRequestBody defines body for UpdateRetentionSettings for application/json ContentType.
+type UpdateRetentionSettingsJSONRequestBody = RetentionSettings
+
 // UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
 type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
 
@@ -2508,6 +2520,12 @@ type ServerInterface interface {
 	// UpdateAuditSettings Change how long audit events are kept (admin)
 	// (PUT /settings/audit)
 	UpdateAuditSettings(w http.ResponseWriter, r *http.Request)
+	// GetRetentionSettings Get how long execution history is kept (admin)
+	// (GET /settings/retention)
+	GetRetentionSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateRetentionSettings Change how long execution history is kept (admin)
+	// (PUT /settings/retention)
+	UpdateRetentionSettings(w http.ResponseWriter, r *http.Request)
 	// GetSSOSettings Get the single sign-on settings (admin)
 	// (GET /settings/sso)
 	GetSSOSettings(w http.ResponseWriter, r *http.Request)
@@ -5527,6 +5545,34 @@ func (siw *ServerInterfaceWrapper) UpdateAuditSettings(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetRetentionSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetRetentionSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRetentionSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRetentionSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRetentionSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRetentionSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSSOSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetSSOSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -6042,6 +6088,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/audit", wrapper.GetAuditSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/audit", wrapper.UpdateAuditSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/retention", wrapper.GetRetentionSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/retention", wrapper.UpdateRetentionSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/credential-types", wrapper.ListCredentialTypes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.ListCredentials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.CreateCredential)
@@ -9668,6 +9716,83 @@ func (response UpdateAuditSettingsdefaultJSONResponse) VisitUpdateAuditSettingsR
 	return err
 }
 
+type GetRetentionSettingsRequestObject struct {
+}
+
+type GetRetentionSettingsResponseObject interface {
+	VisitGetRetentionSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetRetentionSettings200JSONResponse RetentionSettings
+
+func (response GetRetentionSettings200JSONResponse) VisitGetRetentionSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRetentionSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetRetentionSettingsdefaultJSONResponse) VisitGetRetentionSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRetentionSettingsRequestObject struct {
+	Body *UpdateRetentionSettingsJSONRequestBody
+}
+
+type UpdateRetentionSettingsResponseObject interface {
+	VisitUpdateRetentionSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateRetentionSettings200JSONResponse RetentionSettings
+
+func (response UpdateRetentionSettings200JSONResponse) VisitUpdateRetentionSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRetentionSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateRetentionSettingsdefaultJSONResponse) VisitUpdateRetentionSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSSOSettingsRequestObject struct {
 }
 
@@ -10524,6 +10649,12 @@ type StrictServerInterface interface {
 	// UpdateAuditSettings Change how long audit events are kept (admin)
 	// (PUT /settings/audit)
 	UpdateAuditSettings(ctx context.Context, request UpdateAuditSettingsRequestObject) (UpdateAuditSettingsResponseObject, error)
+	// GetRetentionSettings Get how long execution history is kept (admin)
+	// (GET /settings/retention)
+	GetRetentionSettings(ctx context.Context, request GetRetentionSettingsRequestObject) (GetRetentionSettingsResponseObject, error)
+	// UpdateRetentionSettings Change how long execution history is kept (admin)
+	// (PUT /settings/retention)
+	UpdateRetentionSettings(ctx context.Context, request UpdateRetentionSettingsRequestObject) (UpdateRetentionSettingsResponseObject, error)
 	// GetSSOSettings Get the single sign-on settings (admin)
 	// (GET /settings/sso)
 	GetSSOSettings(ctx context.Context, request GetSSOSettingsRequestObject) (GetSSOSettingsResponseObject, error)
@@ -13222,6 +13353,61 @@ func (sh *strictHandler) UpdateAuditSettings(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateAuditSettingsResponseObject); ok {
 		if err := validResponse.VisitUpdateAuditSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRetentionSettings operation middleware
+func (sh *strictHandler) GetRetentionSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetRetentionSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRetentionSettings(ctx, request.(GetRetentionSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRetentionSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRetentionSettingsResponseObject); ok {
+		if err := validResponse.VisitGetRetentionSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRetentionSettings operation middleware
+func (sh *strictHandler) UpdateRetentionSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateRetentionSettingsRequestObject
+
+	var body UpdateRetentionSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRetentionSettings(ctx, request.(UpdateRetentionSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRetentionSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRetentionSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateRetentionSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

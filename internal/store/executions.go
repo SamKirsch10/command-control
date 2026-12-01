@@ -246,6 +246,16 @@ type ExecutionQueries interface {
 	RequestExecutionCancel(ctx context.Context, id string) (bool, error)
 	ListActiveExecutionsForWorker(ctx context.Context, worker string) ([]Execution, error)
 
+	// ListExpiredExecutions lists finished executions that finished before
+	// cutoff (retention, STO-L4).
+	ListExpiredExecutions(ctx context.Context, cutoff time.Time, limit int) ([]string, error)
+	// ListExcessExecutions lists finished job executions (and inventory
+	// syncs) beyond the newest keep of their job; running ones count
+	// toward the newest but aren't listed.
+	ListExcessExecutions(ctx context.Context, keep, limit int) ([]string, error)
+	// DeleteFinishedExecution deletes a finished execution and its results;
+	// false if it isn't finished (or is gone).
+	DeleteFinishedExecution(ctx context.Context, id string) (bool, error)
 	// SetExecutionOutputs stores an execution's job outputs.
 	SetExecutionOutputs(ctx context.Context, id string, outputs map[string]string) error
 	// ListChildExecutions lists executions a chain started from parentID.

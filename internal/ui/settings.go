@@ -21,6 +21,8 @@ type settingsData struct {
 	Notice string
 	// AuditDays is the audit retention as shown in the form.
 	AuditDays string
+	// ExecDays and ExecPerJob are the execution retention in the form.
+	ExecDays, ExecPerJob string
 }
 
 func (u *UI) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +52,14 @@ func (u *UI) renderSettings(w http.ResponseWriter, r *http.Request, status int, 
 			return
 		}
 		d.AuditDays = strconv.Itoa(days)
+	}
+	if d.ExecDays == "" {
+		ret, err := u.svc.GetRetention(r.Context())
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		d.ExecDays, d.ExecPerJob = strconv.Itoa(ret.ExecutionDays), strconv.Itoa(ret.ExecutionsPerJob)
 	}
 	d.Crumbs = []crumb{{Label: "Settings"}}
 	u.render(w, r, status, "settings", d)
@@ -108,4 +118,35 @@ func (u *UI) saveSSO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, settingsURL+"?saved=1#sso", http.StatusSeeOther)
+}
+
+func (u *UI) saveRetention(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	f := r.PostForm
+	num := func(field string) int {
+		v := strings.TrimSpace(f.Get(field))
+		if v == "" {
+			return 0
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return -1
+		}
+		return n
+	}
+	err := u.svc.SetRetention(r.Context(), service.RetentionSettings{ExecutionDays: num("execution_days"), ExecutionsPerJob: num("executions_per_job")})
+	if err != nil {
+		errs := formErrors(err)
+		if errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+		d := settingsData{Errors: errs, ExecDays: f.Get("execution_days"), ExecPerJob: f.Get("executions_per_job")}
+		d.SSO, _ = u.svc.GetSSO(r.Context())
+		u.renderSettings(w, r, http.StatusBadRequest, d)
+		return
+	}
+	http.Redirect(w, r, settingsURL+"?saved=1#retention", http.StatusSeeOther)
 }

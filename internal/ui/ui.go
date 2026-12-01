@@ -101,6 +101,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("GET "+settingsURL, u.settingsPage)
 	mux.HandleFunc("POST "+settingsURL+"/sso", u.saveSSO)
 	mux.HandleFunc("POST "+settingsURL+"/audit", u.saveAuditSettings)
+	mux.HandleFunc("POST "+settingsURL+"/retention", u.saveRetention)
 	mux.HandleFunc("GET "+auditURL, u.auditPage)
 	mux.HandleFunc("GET "+workersURL, u.workersPage)
 	mux.HandleFunc("POST /admin/worker-tokens", u.createJoinToken)

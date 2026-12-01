@@ -40,3 +40,21 @@ func TestAuditPage(t *testing.T) {
 		t.Fatal("retention not shown")
 	}
 }
+
+func TestRetentionSettingsPage(t *testing.T) {
+	e := newEnv(t)
+	root := e.signIn("root", "", true)
+	_, body := e.do(root, "GET", "/admin/settings", nil)
+	if !strings.Contains(body, "Execution history") || !strings.Contains(body, `name="execution_days" value="0"`) {
+		t.Fatalf("settings page:\n%s", body)
+	}
+	resp, body := e.do(root, "POST", "/admin/settings/retention", url.Values{"execution_days": {"-3"}, "executions_per_job": {"100"}})
+	if resp.StatusCode != 400 || !strings.Contains(body, "between 0") || !strings.Contains(body, `value="100"`) {
+		t.Fatalf("bad input: %d", resp.StatusCode)
+	}
+	resp, body = e.do(root, "POST", "/admin/settings/retention", url.Values{"execution_days": {"90"}, "executions_per_job": {""}})
+	wantRedirect(t, resp, body, "/admin/settings?saved=1#retention")
+	if _, body = e.do(root, "GET", "/admin/settings", nil); !strings.Contains(body, `name="execution_days" value="90"`) || !strings.Contains(body, `name="executions_per_job" value="0"`) {
+		t.Fatal("saved values not shown")
+	}
+}

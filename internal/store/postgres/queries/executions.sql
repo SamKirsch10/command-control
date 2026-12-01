@@ -92,3 +92,24 @@ UPDATE executions SET outputs = sqlc.arg(outputs) WHERE id = sqlc.arg(id);
 
 -- name: ListChildExecutions :many
 SELECT * FROM executions WHERE parent_execution_id = sqlc.arg(parent_execution_id) ORDER BY id;
+
+-- name: ListExpiredExecutions :many
+SELECT id FROM executions
+WHERE status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost') AND finished_at IS NOT NULL AND finished_at < sqlc.arg(cutoff)
+ORDER BY id LIMIT sqlc.arg(max_rows);
+
+-- name: ListExecutionGroupsOver :many
+-- Jobs (and inventories, for syncs) with more than keep_rows executions.
+SELECT kind, COALESCE(job_id, job_name) AS group_key FROM executions
+WHERE kind IN ('job', 'system')
+GROUP BY kind, COALESCE(job_id, job_name)
+HAVING count(*) > CAST(sqlc.arg(keep_rows) AS INTEGER);
+
+-- name: ListGroupExecutionsAfter :many
+-- A job's executions after its newest skip_rows, newest first.
+SELECT id, status FROM executions
+WHERE kind = sqlc.arg(kind) AND COALESCE(job_id, job_name) = CAST(sqlc.arg(group_key) AS TEXT)
+ORDER BY id DESC LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
+
+-- name: DeleteFinishedExecution :execrows
+DELETE FROM executions WHERE id = sqlc.arg(id) AND status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost');

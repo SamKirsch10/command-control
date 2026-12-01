@@ -243,6 +243,40 @@ func (q queries) ListActiveExecutionsForWorker(ctx context.Context, worker strin
 	return toExecutions(rows)
 }
 
+func (q queries) ListExpiredExecutions(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	ids, err := q.q.ListExpiredExecutions(ctx, gen.ListExpiredExecutionsParams{Cutoff: nullTimeCol(&cutoff), MaxRows: intCol(limit)})
+	return ids, mapErr(err, "list expired executions")
+}
+
+func (q queries) ListExcessExecutions(ctx context.Context, keep, limit int) ([]string, error) {
+	groups, err := q.q.ListExecutionGroupsOver(ctx, intCol(keep))
+	if err != nil {
+		return nil, mapErr(err, "list execution groups")
+	}
+	var out []string
+	for _, g := range groups {
+		if len(out) >= limit {
+			break
+		}
+		rows, err := q.q.ListGroupExecutionsAfter(ctx, gen.ListGroupExecutionsAfterParams{Kind: g.Kind, GroupKey: g.GroupKey,
+			SkipRows: intCol(keep), MaxRows: intCol(limit - len(out))})
+		if err != nil {
+			return nil, mapErr(err, "list excess executions")
+		}
+		for _, r := range rows {
+			if store.ExecutionFinished(r.Status) {
+				out = append(out, r.ID)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (q queries) DeleteFinishedExecution(ctx context.Context, id string) (bool, error) {
+	n, err := q.q.DeleteFinishedExecution(ctx, id)
+	return n > 0, mapErr(err, "delete execution "+id)
+}
+
 func (q queries) SetExecutionOutputs(ctx context.Context, id string, outputs map[string]string) error {
 	n, err := q.q.SetExecutionOutputs(ctx, gen.SetExecutionOutputsParams{ID: id, Outputs: jsonCol(outputs, "{}")})
 	return rowsOrNotFound(n, err, "execution "+id)

@@ -372,7 +372,8 @@ func (s *Server) syncLoop(ctx context.Context) {
 // have changed (single sign-on).
 const settingsReload = 10 * time.Second
 
-// auditPrune is how often old audit events are deleted (retention).
+// auditPrune is how often old audit events and executions are deleted
+// (retention).
 const auditPrune = time.Hour
 
 func (s *Server) settingsLoop(ctx context.Context) {
@@ -393,6 +394,11 @@ func (s *Server) settingsLoop(ctx context.Context) {
 					s.logger.Warn("pruning the audit log", "error", err)
 				} else if n > 0 {
 					s.logger.Info("pruned the audit log", "deleted", n)
+				}
+				if n, err := s.svc.PruneExecutions(ctx); err != nil && ctx.Err() == nil {
+					s.logger.Warn("pruning execution history", "error", err)
+				} else if n > 0 {
+					s.logger.Info("pruned execution history", "deleted", n)
 				}
 			}
 		}

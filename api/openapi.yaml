@@ -646,6 +646,36 @@ paths:
               schema: { $ref: "#/components/schemas/AuditSettings" }
         default: { $ref: "#/components/responses/Error" }
 
+  /settings/retention:
+    get:
+      operationId: getRetentionSettings
+      tags: [settings]
+      summary: Get how long execution history is kept (admin)
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetentionSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateRetentionSettings
+      tags: [settings]
+      summary: Change how long execution history is kept (admin)
+      description: Finished executions beyond either limit are deleted with their results and output, within the hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetentionSettings" }
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetentionSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /credential-types:
     get:
       operationId: listCredentialTypes
@@ -2007,6 +2037,13 @@ components:
       required: [retention_days]
       properties:
         retention_days: { type: integer, minimum: 0, maximum: 36500, description: Events older than this are deleted; 0 keeps them forever. }
+
+    RetentionSettings:
+      type: object
+      required: [execution_days, executions_per_job]
+      properties:
+        execution_days: { type: integer, minimum: 0, maximum: 36500, description: Delete finished executions older than this many days; 0 is no limit. }
+        executions_per_job: { type: integer, minimum: 0, maximum: 1000000, description: 'Keep only this many newest executions per job (and syncs per inventory); 0 is no limit. Ad-hoc commands follow execution_days only.' }
 
     StringMap:
       type: object

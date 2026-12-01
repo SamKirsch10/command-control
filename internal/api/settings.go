@@ -60,3 +60,19 @@ func (h *handlers) TestSSOSettings(ctx context.Context, req apigen.TestSSOSettin
 	}
 	return apigen.TestSSOSettings204Response{}, nil
 }
+
+func (h *handlers) GetRetentionSettings(ctx context.Context, _ apigen.GetRetentionSettingsRequestObject) (apigen.GetRetentionSettingsResponseObject, error) {
+	r, err := h.svc.GetRetention(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetRetentionSettings200JSONResponse{ExecutionDays: r.ExecutionDays, ExecutionsPerJob: r.ExecutionsPerJob}, nil
+}
+
+func (h *handlers) UpdateRetentionSettings(ctx context.Context, req apigen.UpdateRetentionSettingsRequestObject) (apigen.UpdateRetentionSettingsResponseObject, error) {
+	r := service.RetentionSettings{ExecutionDays: req.Body.ExecutionDays, ExecutionsPerJob: req.Body.ExecutionsPerJob}
+	if err := h.svc.SetRetention(ctx, r); err != nil {
+		return nil, err
+	}
+	return apigen.UpdateRetentionSettings200JSONResponse(*req.Body), nil
+}

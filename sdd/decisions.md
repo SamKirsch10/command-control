@@ -531,3 +531,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - **Retention:** a database setting on the Settings page (`/api/v1/settings/audit`), 365 days by default, 0 keeps everything; servers delete older events hourly.
 - **Why:** recording in the service layer covers every entry point with one mechanism. Best-effort writes keep an audit outage from taking the product down; for stricter needs, ship the structured logs as well.
 - **Consequences:** the generated client now always prefixes enum constants (`client.RoleEditor`, `client.WebhookAuthTypeHmacSha256`), so new enum values elsewhere can't rename them.
+
+## D-101: Execution retention as built (STO-L4)
+- **Decision:** Two limits, set on Admin → Settings or `/api/v1/settings/retention` (setting `retention.executions`): delete finished executions older than N days, and keep only the newest N executions of each job, counting each inventory's syncs as a job of their own. Ad-hoc commands follow the age limit only. Queued, dispatched and running executions are never deleted (they count toward a job's newest N). Deleting removes the execution, its per-node and per-step results, and its output. Both limits are off by default. Every server runs a bounded pass (up to 5,000) hourly; each pass that deleted something adds one `executions.prune` audit event. Schedule events, webhook deliveries and audit events that name a deleted execution are kept.
+- **Why:** off by default means an upgrade never deletes history nobody asked to delete. Counting syncs per inventory matters because plugin inventories refresh every 15 minutes.
+- **Alternatives:** per-project or per-job limits (later, if needed); archiving output to object storage before deleting (with the S3 log store).

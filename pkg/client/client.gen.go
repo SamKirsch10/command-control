@@ -1629,6 +1629,15 @@ type RepositorySyncList struct {
 	Items []RepositorySync `json:"items"`
 }
 
+// RetentionSettings defines model for RetentionSettings.
+type RetentionSettings struct {
+	// ExecutionDays Delete finished executions older than this many days; 0 is no limit.
+	ExecutionDays int `json:"execution_days"`
+
+	// ExecutionsPerJob Keep only this many newest executions per job (and syncs per inventory); 0 is no limit. Ad-hoc commands follow execution_days only.
+	ExecutionsPerJob int `json:"executions_per_job"`
+}
+
 // RetryExecutionRequest defines model for RetryExecutionRequest.
 type RetryExecutionRequest struct {
 	// FailedOnly Retry only the nodes that failed.
@@ -2212,6 +2221,9 @@ type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 
 // UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
 type UpdateAuditSettingsJSONRequestBody = AuditSettings
+
+// UpdateRetentionSettingsJSONRequestBody defines body for UpdateRetentionSettings for application/json ContentType.
+type UpdateRetentionSettingsJSONRequestBody = RetentionSettings
 
 // UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
 type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
@@ -3089,6 +3101,29 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettings(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRetentionSettings Get how long execution history is kept (admin)
+	//
+	// Corresponds with GET /settings/retention (the `GetRetentionSettings` operationId).
+	GetRetentionSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRetentionSettingsWithBody Change how long execution history is kept (admin)
+	//
+	// Finished executions beyond either limit are deleted with their results and output, within the hour.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+	UpdateRetentionSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRetentionSettings Change how long execution history is kept (admin)
+	//
+	// Finished executions beyond either limit are deleted with their results and output, within the hour.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+	UpdateRetentionSettings(ctx context.Context, body UpdateRetentionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSSOSettings Get the single sign-on settings (admin)
 	//
@@ -5224,6 +5259,59 @@ func (c *Client) UpdateAuditSettingsWithBody(ctx context.Context, contentType st
 // Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
 func (c *Client) UpdateAuditSettings(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAuditSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRetentionSettings Get how long execution history is kept (admin)
+//
+// Corresponds with GET /settings/retention (the `GetRetentionSettings` operationId).
+func (c *Client) GetRetentionSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRetentionSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRetentionSettingsWithBody Change how long execution history is kept (admin)
+//
+// Finished executions beyond either limit are deleted with their results and output, within the hour.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+func (c *Client) UpdateRetentionSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRetentionSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRetentionSettings Change how long execution history is kept (admin)
+//
+// Finished executions beyond either limit are deleted with their results and output, within the hour.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+func (c *Client) UpdateRetentionSettings(ctx context.Context, body UpdateRetentionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRetentionSettingsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9706,6 +9794,73 @@ func NewUpdateAuditSettingsRequestWithBody(server string, contentType string, bo
 	return req, nil
 }
 
+// NewGetRetentionSettingsRequest constructs an http.Request for the GetRetentionSettings method
+func NewGetRetentionSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRetentionSettingsRequest calls the generic UpdateRetentionSettings builder with application/json body
+func NewUpdateRetentionSettingsRequest(server string, body UpdateRetentionSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRetentionSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateRetentionSettingsRequestWithBody constructs an http.Request for the UpdateRetentionSettings method, with any body, and a specified content type
+func NewUpdateRetentionSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetSSOSettingsRequest constructs an http.Request for the GetSSOSettings method
 func NewGetSSOSettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -11263,6 +11418,31 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /settings/audit (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettingsWithResponse(ctx context.Context, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// GetRetentionSettingsWithResponse Get how long execution history is kept (admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /settings/retention (the `GetRetentionSettings` operationId).
+	GetRetentionSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRetentionSettingsResponse, error)
+
+	// UpdateRetentionSettingsWithBodyWithResponse Change how long execution history is kept (admin)
+	//
+	// Finished executions beyond either limit are deleted with their results and output, within the hour.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+	UpdateRetentionSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRetentionSettingsResponse, error)
+
+	// UpdateRetentionSettingsWithResponse Change how long execution history is kept (admin)
+	//
+	// Finished executions beyond either limit are deleted with their results and output, within the hour.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+	UpdateRetentionSettingsWithResponse(ctx context.Context, body UpdateRetentionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRetentionSettingsResponse, error)
 
 	// GetSSOSettingsWithResponse Get the single sign-on settings (admin)
 	//
@@ -15678,6 +15858,102 @@ func (r UpdateAuditSettingsResponse) ContentType() string {
 	return ""
 }
 
+type GetRetentionSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RetentionSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRetentionSettingsResponse) GetJSON200() *RetentionSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetRetentionSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRetentionSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRetentionSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRetentionSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRetentionSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRetentionSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RetentionSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRetentionSettingsResponse) GetJSON200() *RetentionSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateRetentionSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRetentionSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRetentionSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRetentionSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRetentionSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetSSOSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -18024,6 +18300,49 @@ func (c *ClientWithResponses) UpdateAuditSettingsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// GetRetentionSettingsWithResponse Get how long execution history is kept (admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /settings/retention (the `GetRetentionSettings` operationId).
+func (c *ClientWithResponses) GetRetentionSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRetentionSettingsResponse, error) {
+	rsp, err := c.GetRetentionSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRetentionSettingsResponse(rsp)
+}
+
+// UpdateRetentionSettingsWithBodyWithResponse Change how long execution history is kept (admin)
+//
+// Finished executions beyond either limit are deleted with their results and output, within the hour.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+func (c *ClientWithResponses) UpdateRetentionSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRetentionSettingsResponse, error) {
+	rsp, err := c.UpdateRetentionSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRetentionSettingsResponse(rsp)
+}
+
+// UpdateRetentionSettingsWithResponse Change how long execution history is kept (admin)
+//
+// Finished executions beyond either limit are deleted with their results and output, within the hour.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/retention (the `UpdateRetentionSettings` operationId).
+func (c *ClientWithResponses) UpdateRetentionSettingsWithResponse(ctx context.Context, body UpdateRetentionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRetentionSettingsResponse, error) {
+	rsp, err := c.UpdateRetentionSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRetentionSettingsResponse(rsp)
 }
 
 // GetSSOSettingsWithResponse Get the single sign-on settings (admin)
@@ -21252,6 +21571,72 @@ func ParseUpdateAuditSettingsResponse(rsp *http.Response) (*UpdateAuditSettingsR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AuditSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRetentionSettingsResponse parses an HTTP response from a GetRetentionSettingsWithResponse call
+func ParseGetRetentionSettingsResponse(rsp *http.Response) (*GetRetentionSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRetentionSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RetentionSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRetentionSettingsResponse parses an HTTP response from a UpdateRetentionSettingsWithResponse call
+func ParseUpdateRetentionSettingsResponse(rsp *http.Response) (*UpdateRetentionSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRetentionSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RetentionSettings
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

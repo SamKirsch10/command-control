@@ -82,6 +82,27 @@
   <p class="muted small">Give groups roles in projects with <code>PUT /api/v1/projects/&lt;project&gt;/group-role-bindings/&lt;group&gt;</code>. See the single sign-on guide in the docs.</p>
 </section>
 
+<section class="section" id="retention">
+  <h2>Execution history</h2>
+  <p class="muted small">Finished runs past either limit are deleted, with their per-node results and output, within the hour. Leave a limit at 0 to keep everything.</p>
+  <form method="post" action="/admin/settings/retention" class="form">
+    <div class="grid-2">
+      <div>
+        <label for="execution_days">Delete runs older than <span class="muted">(days)</span></label>
+        <input id="execution_days" name="execution_days" value="{{$d.ExecDays}}" inputmode="numeric">
+        {{template "field-error" (fieldError $d.Errors "execution_days")}}
+      </div>
+      <div>
+        <label for="executions_per_job">Keep the newest <span class="muted">(runs per job)</span></label>
+        <input id="executions_per_job" name="executions_per_job" value="{{$d.ExecPerJob}}" inputmode="numeric">
+        {{template "field-error" (fieldError $d.Errors "executions_per_job")}}
+      </div>
+    </div>
+    <p class="muted small">"Per job" also limits each inventory's syncs. Ad-hoc commands follow the age limit only. Running and queued runs are never deleted.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Save</button></div>
+  </form>
+</section>
+
 <section class="section" id="audit">
   <h2>Audit log</h2>
   <p class="muted small">Sign-ins, changes, credential use and runs are recorded in the <a href="/admin/audit">audit log</a>.</p>

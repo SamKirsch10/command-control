@@ -151,6 +151,18 @@ func (q *Queries) DeleteExecutionNodes(ctx context.Context, executionID string) 
 	return err
 }
 
+const deleteFinishedExecution = `-- name: DeleteFinishedExecution :execrows
+DELETE FROM executions WHERE id = ?1 AND status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost')
+`
+
+func (q *Queries) DeleteFinishedExecution(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteFinishedExecution, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishExecution = `-- name: FinishExecution :execrows
 UPDATE executions
 SET status = ?1, error = ?2, finished_at = ?3, secret_options = ''
@@ -326,6 +338,42 @@ func (q *Queries) ListChildExecutions(ctx context.Context, parentExecutionID sql
 	return items, nil
 }
 
+const listExecutionGroupsOver = `-- name: ListExecutionGroupsOver :many
+SELECT kind, COALESCE(job_id, job_name) AS group_key FROM executions
+WHERE kind IN ('job', 'system')
+GROUP BY kind, COALESCE(job_id, job_name)
+HAVING count(*) > CAST(?1 AS INTEGER)
+`
+
+type ListExecutionGroupsOverRow struct {
+	Kind     string
+	GroupKey string
+}
+
+// Jobs (and inventories, for syncs) with more than keep_rows executions.
+func (q *Queries) ListExecutionGroupsOver(ctx context.Context, keepRows int64) ([]ListExecutionGroupsOverRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExecutionGroupsOver, keepRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExecutionGroupsOverRow
+	for rows.Next() {
+		var i ListExecutionGroupsOverRow
+		if err := rows.Scan(&i.Kind, &i.GroupKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExecutionNodes = `-- name: ListExecutionNodes :many
 SELECT execution_id, name, position, hostname, status, error, started_at, finished_at FROM execution_nodes WHERE execution_id = ?1 ORDER BY position
 `
@@ -424,6 +472,87 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 			&i.ChainDepth,
 			&i.TriggerID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredExecutions = `-- name: ListExpiredExecutions :many
+SELECT id FROM executions
+WHERE status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost') AND finished_at IS NOT NULL AND finished_at < ?1
+ORDER BY id LIMIT ?2
+`
+
+type ListExpiredExecutionsParams struct {
+	Cutoff  sql.NullString
+	MaxRows int64
+}
+
+func (q *Queries) ListExpiredExecutions(ctx context.Context, arg ListExpiredExecutionsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredExecutions, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupExecutionsAfter = `-- name: ListGroupExecutionsAfter :many
+SELECT id, status FROM executions
+WHERE kind = ?1 AND COALESCE(job_id, job_name) = CAST(?2 AS TEXT)
+ORDER BY id DESC LIMIT ?4 OFFSET ?3
+`
+
+type ListGroupExecutionsAfterParams struct {
+	Kind     string
+	GroupKey string
+	SkipRows int64
+	MaxRows  int64
+}
+
+type ListGroupExecutionsAfterRow struct {
+	ID     string
+	Status string
+}
+
+// A job's executions after its newest skip_rows, newest first.
+func (q *Queries) ListGroupExecutionsAfter(ctx context.Context, arg ListGroupExecutionsAfterParams) ([]ListGroupExecutionsAfterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGroupExecutionsAfter,
+		arg.Kind,
+		arg.GroupKey,
+		arg.SkipRows,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupExecutionsAfterRow
+	for rows.Next() {
+		var i ListGroupExecutionsAfterRow
+		if err := rows.Scan(&i.ID, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

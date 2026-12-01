@@ -65,5 +65,5 @@ type LogStore interface {
   - For live tailing in HA, the `LogStore` must make appended chunks readable before finalization. The S3 backend therefore keeps unfinalized chunks in the DB (or a staging prefix) until `Finalize` uploads the compacted object *(proposed)*.
   - With SQLite (single server) this reduces to in-process fan-out.
 - STO-L3: The chunk format carries `{seq, ts, step, node, stream, data}` so the UI can filter by node and step.
-- STO-L4: Retention policy: delete execution logs and records older than N days or beyond N executions per job (configurable).
+- STO-L4: Retention policy: delete execution logs and records older than N days or beyond N executions per job (configurable). *(Implemented in milestone 10, D-101: both limits on the Settings page, off by default, applied hourly.)*
 - STO-L5: Output can be downloaded as plain text, with or without timestamps (UI-6 in [interfaces.md](interfaces.md#web-ui-d-006)).
