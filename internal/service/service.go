@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"slices"
 	"unicode/utf8"
@@ -35,6 +36,11 @@ type Service struct {
 	gitOpts   GitOptions
 	syncLocks repoLocks
 	webhooks  debouncer
+
+	// Set by UseSSO.
+	authn     *auth.Authenticator
+	publicURL string
+	oidcHTTP  *http.Client // nil: the default client (tests swap it)
 
 	// hookLimit limits each job webhook's authenticated requests (TRG-W6);
 	// hookNoise limits how many refused ones are recorded.

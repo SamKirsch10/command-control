@@ -16,12 +16,12 @@ Lowest to highest priority:
 - CFG-5: `command-control config show` (server and standalone) and `command-control config show worker` print the effective configuration with secrets redacted and the source of each value (`default`, `file`, `env:<NAME>`, `flag:--<name>`).
 - CFG-7: Every config key also has a flag derived from its path: `.` and `_` become `-`, so `database.auto_migrate` becomes `--database-auto-migrate`.
 - CFG-8: With no config, `data_dir` defaults to `./data` in every mode, and the SQLite database defaults to `<data_dir>/command-control.db`.
-- CFG-6: Settings that operators change at runtime (retention, default EE image, etc.) live in the **database** and are edited in the Admin UI. The config file covers bootstrap and infrastructure only *(proposed split)*. The OIDC provider is in the config file (D-097).
+- CFG-6: Settings that operators change at runtime (retention, default EE image, etc.) live in the **database** and are edited in the Admin UI. The config file covers bootstrap and infrastructure only *(proposed split)*. Single sign-on is the first such setting, on the Admin → Settings page (D-099).
 
 ## Implementation status
 
 Keys join the config schema as their milestone lands, and unknown keys are rejected (CFG-4). Implemented so far (milestones 1–10):
-- **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `grpc.listen`, `grpc.ca.cert_file`, `grpc.ca.key_file`, `grpc.worker_cert_ttl` (720h), `grpc.heartbeat_grace` (5m), `grpc.lease_timeout` (1m), `database.dsn`, `database.auto_migrate`, `auth.session_key`, `auth.session_ttl` (12h), `auth.session_max_age` (168h), `auth.bootstrap_admin_password`, `auth.local_login` (true), `auth.oidc.issuer`, `auth.oidc.client_id`, `auth.oidc.client_secret`, `auth.oidc.display_name`, `auth.oidc.scopes` (`openid,profile,email`), `auth.oidc.username_claim` (`preferred_username`), `auth.oidc.groups_claim` (`groups`), `secrets.master_key`, `secrets.master_key_file`, `secrets.previous_master_key_files`, `ansible.*` (for the embedded worker), `webhooks.rate_limit` (60 a minute per webhook; 0 turns it off, D-093), `webhooks.burst` (20), `log.level`, `log.format`, `metrics.listen`.
+- **Server and standalone:** `data_dir`, `http.listen`, `http.public_url`, `http.tls.cert_file`, `http.tls.key_file`, `grpc.listen`, `grpc.ca.cert_file`, `grpc.ca.key_file`, `grpc.worker_cert_ttl` (720h), `grpc.heartbeat_grace` (5m), `grpc.lease_timeout` (1m), `database.dsn`, `database.auto_migrate`, `auth.session_key`, `auth.session_ttl` (12h), `auth.session_max_age` (168h), `auth.bootstrap_admin_password`, `secrets.master_key`, `secrets.master_key_file`, `secrets.previous_master_key_files`, `ansible.*` (for the embedded worker), `webhooks.rate_limit` (60 a minute per webhook; 0 turns it off, D-093), `webhooks.burst` (20), `log.level`, `log.format`, `metrics.listen`.
 - **Worker:** `data_dir`, `server`, `join_token` or `join_token_file`, `name`, `labels`, `capacity`, `drain_timeout` (30s), `ansible.container_runtime`, `ansible.default_image`, `ansible.container_network`, `ansible.playbook_roots`, `log.*`, `metrics.listen` (default `:9091`, serving `/metrics`, `/healthz` and `/readyz`).
 
 The examples below show the target schema, including keys for later milestones (`logs`).
@@ -55,17 +55,6 @@ database:
 
 secrets:
   master_key_file: /run/secrets/master_key
-
-auth:
-  local_login: true          # false: passwords only for global admins (break-glass)
-  oidc:                      # single sign-on (D-097); needs http.public_url
-    issuer: https://idp.example.com/realms/main
-    client_id: command-control
-    client_secret: ...       # or COMMAND_CONTROL_AUTH_OIDC_CLIENT_SECRET_FILE
-    display_name: Example SSO
-    scopes: [openid, profile, email, groups]
-    username_claim: preferred_username
-    groups_claim: groups
 
 logs:
   store: s3                  # db | filesystem | s3

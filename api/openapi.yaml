@@ -37,6 +37,8 @@ tags:
     description: Job definitions (sdd/jobs.md)
   - name: executions
     description: Executions, output, ad-hoc commands and host keys
+  - name: settings
+    description: Server-wide settings stored in the database, such as single sign-on (admin)
   - name: triggers
     description: Schedules, webhooks and chain rules. Webhook requests go to POST /api/v1/hooks/{token}, authenticated by the webhook's secret.
 
@@ -549,6 +551,50 @@ paths:
       summary: Remove a user from a local group (admin)
       responses:
         "204": { description: Removed }
+        default: { $ref: "#/components/responses/Error" }
+
+  /settings/sso:
+    get:
+      operationId: getSSOSettings
+      tags: [settings]
+      summary: Get the single sign-on settings (admin)
+      responses:
+        "200":
+          description: The settings; the client secret is never returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SSOSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateSSOSettings
+      tags: [settings]
+      summary: Change the single sign-on settings (admin)
+      description: Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSSOSettingsRequest" }
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SSOSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /settings/sso/test:
+    post:
+      operationId: testSSOSettings
+      tags: [settings]
+      summary: Check that settings' issuer can be discovered, without saving them (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSSOSettingsRequest" }
+      responses:
+        "204": { description: The issuer answered with a usable discovery document }
         default: { $ref: "#/components/responses/Error" }
 
   /credential-types:
@@ -1855,6 +1901,35 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/GroupRoleBinding" } }
+
+    SSOSettings:
+      type: object
+      required: [enabled, issuer, client_id, client_secret_set, display_name, scopes, username_claim, groups_claim, local_login]
+      properties:
+        enabled: { type: boolean }
+        issuer: { type: string, description: The OIDC issuer URL. }
+        client_id: { type: string }
+        client_secret_set: { type: boolean }
+        display_name: { type: string, description: 'The sign-in button says "Sign in with <display_name>".' }
+        scopes: { type: array, items: { type: string } }
+        username_claim: { type: string }
+        groups_claim: { type: string, description: '"" ignores groups.' }
+        local_login: { type: boolean, description: Password sign-in for everyone; false keeps it for global admins only. }
+        redirect_url: { type: string, description: The redirect URI to register with the provider. }
+
+    UpdateSSOSettingsRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        issuer: { type: string }
+        client_id: { type: string }
+        client_secret: { type: string, description: 'Omit to keep the stored secret; "" clears it.' }
+        display_name: { type: string, default: single sign-on }
+        scopes: { type: array, items: { type: string }, description: openid is always included. }
+        username_claim: { type: string, default: preferred_username }
+        groups_claim: { type: string, default: groups }
+        local_login: { type: boolean, default: true }
 
     StringMap:
       type: object

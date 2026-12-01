@@ -44,8 +44,8 @@ command-control admin secrets rewrap        # re-encrypts everything with the ne
 - Roles are per project; see [Users, projects and roles](../guides/users-and-projects.md).
 - Passwords are hashed with argon2id. Failed sign-ins are throttled.
 - [Single sign-on](single-sign-on.md) uses the authorization code flow with PKCE, and never
-  joins an SSO identity to an existing account by username. `auth.local_login: false` keeps
-  passwords for admins only.
+  joins an SSO identity to an existing account by username. The "Password sign-in: only
+  global admins" setting keeps passwords for break-glass access.
 - Browser requests are protected against cross-site request forgery by origin checks, and
   the UI sends a strict Content Security Policy.
 - API tokens are stored as hashes and shown once.

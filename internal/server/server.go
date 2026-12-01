@@ -138,22 +138,14 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 		return nil, err
 	}
 	authn, err := auth.New(s.store, auth.Options{
-		SessionKey:             key,
-		SessionTTL:             s.cfg.Auth.SessionTTL,
-		SessionMaxAge:          s.cfg.Auth.SessionMaxAge,
-		SecureCookies:          s.cfg.SecureCookies(),
-		PasswordsForAdminsOnly: !s.cfg.Auth.LocalLogin,
-		Logger:                 s.logger,
+		SessionKey:    key,
+		SessionTTL:    s.cfg.Auth.SessionTTL,
+		SessionMaxAge: s.cfg.Auth.SessionMaxAge,
+		SecureCookies: s.cfg.SecureCookies(),
+		Logger:        s.logger,
 	})
 	if err != nil {
 		return nil, err
-	}
-	if o := s.cfg.Auth.OIDC; o.Issuer != "" {
-		authn.EnableOIDC(auth.OIDCConfig{
-			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, Scopes: o.Scopes,
-			RedirectURL:   strings.TrimRight(s.cfg.HTTP.PublicURL, "/") + auth.OIDCCallbackPath,
-			UsernameClaim: o.UsernameClaim, GroupsClaim: o.GroupsClaim, DisplayName: o.DisplayName,
-		}, nil)
 	}
 	if err := s.bootstrapAdmin(ctx); err != nil {
 		return nil, err
@@ -161,6 +153,11 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 
 	svc := service.New(s.store, keyring, s.logger)
 	svc.SetWebhookRateLimit(s.cfg.Webhooks.RateLimit, s.cfg.Webhooks.Burst)
+	// Single sign-on settings live in the database (D-099).
+	svc.UseSSO(s.cfg.HTTP.PublicURL, authn)
+	if err := svc.ReloadSSO(ctx); err != nil {
+		return nil, fmt.Errorf("loading single sign-on settings: %w", err)
+	}
 	if s.logs, err = logstore.NewFS(filepath.Join(s.cfg.DataDir, "logs")); err != nil {
 		return nil, err
 	}
@@ -303,6 +300,7 @@ func (s *Server) Run(ctx context.Context) error {
 	g.Go(func() error { s.engine.Run(gctx); return nil })
 	g.Go(func() error { s.syncLoop(gctx); return nil })
 	g.Go(func() error { s.scheduleLoop(gctx); return nil })
+	g.Go(func() error { s.settingsLoop(gctx); return nil })
 	if s.grpcLn != nil {
 		g.Go(func() error { return s.workers.Serve(gctx, s.grpcLn) })
 	}
@@ -366,6 +364,25 @@ func (s *Server) syncLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		}
+	}
+}
+
+// settingsReload is how often a server re-reads settings other servers may
+// have changed (single sign-on).
+const settingsReload = 10 * time.Second
+
+func (s *Server) settingsLoop(ctx context.Context) {
+	t := time.NewTicker(settingsReload)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := s.svc.ReloadSSO(ctx); err != nil && ctx.Err() == nil {
+				s.logger.Warn("reloading single sign-on settings", "error", err)
+			}
 		}
 	}
 }

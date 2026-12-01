@@ -1,0 +1,100 @@
+package ui
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/samkirsch10/command-control/internal/service"
+)
+
+// settingsURL is the server-wide settings page (admins): settings kept in
+// the database rather than the config file (CFG-6, D-099).
+const settingsURL = "/admin/settings"
+
+type settingsData struct {
+	Crumbs []crumb
+	SSO    service.SSOView
+	// Scopes is the SSO scopes as typed.
+	Scopes string
+	Errors []service.FieldError
+	Notice string
+}
+
+func (u *UI) settingsPage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	v, err := u.svc.GetSSO(r.Context())
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d := settingsData{SSO: v}
+	if r.URL.Query().Get("saved") == "1" {
+		d.Notice = "Saved. Other servers pick up the change within 10 seconds."
+	}
+	u.renderSettings(w, r, http.StatusOK, d)
+}
+
+func (u *UI) renderSettings(w http.ResponseWriter, r *http.Request, status int, d settingsData) {
+	if d.Scopes == "" {
+		d.Scopes = strings.Join(d.SSO.Scopes, " ")
+	}
+	d.Crumbs = []crumb{{Label: "Settings"}}
+	u.render(w, r, status, "settings", d)
+}
+
+// readSSOForm reads the single sign-on form. A blank secret keeps the
+// stored one unless "clear" is ticked.
+func readSSOForm(r *http.Request) (service.SSOInput, string) {
+	f := r.PostForm
+	scopes := strings.TrimSpace(f.Get("scopes"))
+	in := service.SSOInput{SSOSettings: service.SSOSettings{
+		Enabled: f.Get("enabled") == "1", Issuer: f.Get("issuer"), ClientID: f.Get("client_id"), DisplayName: f.Get("display_name"),
+		Scopes: strings.Fields(strings.ReplaceAll(scopes, ",", " ")), UsernameClaim: f.Get("username_claim"),
+		GroupsClaim: f.Get("groups_claim"), LocalLogin: f.Get("passwords") != "admins",
+	}}
+	if s := strings.TrimSpace(f.Get("client_secret")); s != "" {
+		in.ClientSecret = &s
+	} else if f.Get("clear_secret") == "1" {
+		empty := ""
+		in.ClientSecret = &empty
+	}
+	return in, scopes
+}
+
+func (u *UI) saveSSO(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	in, scopes := readSSOForm(r)
+	if r.PostForm.Get("op") == "test" {
+		d := settingsData{Scopes: scopes}
+		d.SSO, _ = u.svc.GetSSO(r.Context())
+		d.SSO.SSOSettings, d.SSO.ClientSecret = in.SSOSettings, ""
+		if err := u.svc.TestSSO(r.Context(), in); err != nil {
+			if d.Errors = formErrors(err); d.Errors == nil {
+				u.fail(w, r, err)
+				return
+			}
+			u.renderSettings(w, r, http.StatusBadRequest, d)
+			return
+		}
+		d.Notice = "The issuer answered: its discovery document looks usable. The settings aren't saved yet."
+		u.renderSettings(w, r, http.StatusOK, d)
+		return
+	}
+	if _, err := u.svc.UpdateSSO(r.Context(), in); err != nil {
+		errs := formErrors(err)
+		if errs == nil {
+			u.fail(w, r, err)
+			return
+		}
+		d := settingsData{Errors: errs, Scopes: scopes}
+		d.SSO, _ = u.svc.GetSSO(r.Context())
+		d.SSO.SSOSettings, d.SSO.ClientSecret = in.SSOSettings, ""
+		u.renderSettings(w, r, http.StatusBadRequest, d)
+		return
+	}
+	http.Redirect(w, r, settingsURL+"?saved=1#sso", http.StatusSeeOther)
+}

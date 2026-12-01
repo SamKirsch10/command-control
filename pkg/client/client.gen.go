@@ -1595,6 +1595,30 @@ type RunJobRequest struct {
 	Options *StringMap `json:"options,omitempty"`
 }
 
+// SSOSettings defines model for SSOSettings.
+type SSOSettings struct {
+	ClientId        string `json:"client_id"`
+	ClientSecretSet bool   `json:"client_secret_set"`
+
+	// DisplayName The sign-in button says "Sign in with <display_name>".
+	DisplayName string `json:"display_name"`
+	Enabled     bool   `json:"enabled"`
+
+	// GroupsClaim "" ignores groups.
+	GroupsClaim string `json:"groups_claim"`
+
+	// Issuer The OIDC issuer URL.
+	Issuer string `json:"issuer"`
+
+	// LocalLogin Password sign-in for everyone; false keeps it for global admins only.
+	LocalLogin bool `json:"local_login"`
+
+	// RedirectUrl The redirect URI to register with the provider.
+	RedirectUrl   *string  `json:"redirect_url,omitempty"`
+	Scopes        []string `json:"scopes"`
+	UsernameClaim string   `json:"username_claim"`
+}
+
 // Schedule defines model for Schedule.
 type Schedule struct {
 	CreatedAt   time.Time  `json:"created_at"`
@@ -1761,6 +1785,23 @@ type UpdateRepositoryRequest struct {
 	// Example: 5m
 	SyncInterval *Duration `json:"sync_interval,omitempty"`
 	Url          *string   `json:"url,omitempty"`
+}
+
+// UpdateSSOSettingsRequest defines model for UpdateSSOSettingsRequest.
+type UpdateSSOSettingsRequest struct {
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientSecret Omit to keep the stored secret; "" clears it.
+	ClientSecret *string `json:"client_secret,omitempty"`
+	DisplayName  *string `json:"display_name,omitempty"`
+	Enabled      bool    `json:"enabled"`
+	GroupsClaim  *string `json:"groups_claim,omitempty"`
+	Issuer       *string `json:"issuer,omitempty"`
+	LocalLogin   *bool   `json:"local_login,omitempty"`
+
+	// Scopes openid is always included.
+	Scopes        *[]string `json:"scopes,omitempty"`
+	UsernameClaim *string   `json:"username_claim,omitempty"`
 }
 
 // UpdateScheduleRequest defines model for UpdateScheduleRequest.
@@ -2088,6 +2129,12 @@ type CreateWebhookJSONRequestBody = CreateWebhookRequest
 
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
+
+// UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
+type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
+
+// TestSSOSettingsJSONRequestBody defines body for TestSSOSettings for application/json ContentType.
+type TestSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
 
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -2935,6 +2982,43 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /projects/{project}/webhooks/{webhook}/secret (the `RotateHookSecret` operationId).
 	RotateHookSecret(ctx context.Context, project ProjectName, webhook string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSSOSettings Get the single sign-on settings (admin)
+	//
+	// Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
+	GetSSOSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSSOSettingsWithBody Change the single sign-on settings (admin)
+	//
+	// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+	UpdateSSOSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSSOSettings Change the single sign-on settings (admin)
+	//
+	// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+	UpdateSSOSettings(ctx context.Context, body UpdateSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestSSOSettingsWithBody Check that settings' issuer can be discovered, without saving them (admin)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+	TestSSOSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestSSOSettings Check that settings' issuer can be discovered, without saving them (admin)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+	TestSSOSettings(ctx context.Context, body TestSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUsers List users
 	//
@@ -4969,6 +5053,93 @@ func (c *Client) DetachWebhook(ctx context.Context, project ProjectName, webhook
 // Corresponds with POST /projects/{project}/webhooks/{webhook}/secret (the `RotateHookSecret` operationId).
 func (c *Client) RotateHookSecret(ctx context.Context, project ProjectName, webhook string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRotateHookSecretRequest(c.Server, project, webhook)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSSOSettings Get the single sign-on settings (admin)
+//
+// Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
+func (c *Client) GetSSOSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSSOSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSSOSettingsWithBody Change the single sign-on settings (admin)
+//
+// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+func (c *Client) UpdateSSOSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSSOSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSSOSettings Change the single sign-on settings (admin)
+//
+// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+func (c *Client) UpdateSSOSettings(ctx context.Context, body UpdateSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSSOSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestSSOSettingsWithBody Check that settings' issuer can be discovered, without saving them (admin)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+func (c *Client) TestSSOSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestSSOSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestSSOSettings Check that settings' issuer can be discovered, without saving them (admin)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+func (c *Client) TestSSOSettings(ctx context.Context, body TestSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestSSOSettingsRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9183,6 +9354,113 @@ func NewRotateHookSecretRequest(server string, project ProjectName, webhook stri
 	return req, nil
 }
 
+// NewGetSSOSettingsRequest constructs an http.Request for the GetSSOSettings method
+func NewGetSSOSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/sso"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSSOSettingsRequest calls the generic UpdateSSOSettings builder with application/json body
+func NewUpdateSSOSettingsRequest(server string, body UpdateSSOSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSSOSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateSSOSettingsRequestWithBody constructs an http.Request for the UpdateSSOSettings method, with any body, and a specified content type
+func NewUpdateSSOSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/sso"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTestSSOSettingsRequest calls the generic TestSSOSettings builder with application/json body
+func NewTestSSOSettingsRequest(server string, body TestSSOSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestSSOSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTestSSOSettingsRequestWithBody constructs an http.Request for the TestSSOSettings method, with any body, and a specified content type
+func NewTestSSOSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/settings/sso/test"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListUsersRequest constructs an http.Request for the ListUsers method
 func NewListUsersRequest(server string, params *ListUsersParams) (*http.Request, error) {
 	var err error
@@ -10605,6 +10883,45 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /projects/{project}/webhooks/{webhook}/secret (the `RotateHookSecret` operationId).
 	RotateHookSecretWithResponse(ctx context.Context, project ProjectName, webhook string, reqEditors ...RequestEditorFn) (*RotateHookSecretResponse, error)
+
+	// GetSSOSettingsWithResponse Get the single sign-on settings (admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
+	GetSSOSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSSOSettingsResponse, error)
+
+	// UpdateSSOSettingsWithBodyWithResponse Change the single sign-on settings (admin)
+	//
+	// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+	UpdateSSOSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSSOSettingsResponse, error)
+
+	// UpdateSSOSettingsWithResponse Change the single sign-on settings (admin)
+	//
+	// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+	UpdateSSOSettingsWithResponse(ctx context.Context, body UpdateSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSSOSettingsResponse, error)
+
+	// TestSSOSettingsWithBodyWithResponse Check that settings' issuer can be discovered, without saving them (admin)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+	TestSSOSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestSSOSettingsResponse, error)
+
+	// TestSSOSettingsWithResponse Check that settings' issuer can be discovered, without saving them (admin)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+	TestSSOSettingsWithResponse(ctx context.Context, body TestSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TestSSOSettingsResponse, error)
 
 	// ListUsersWithResponse List users
 	//
@@ -14837,6 +15154,143 @@ func (r RotateHookSecretResponse) ContentType() string {
 	return ""
 }
 
+type GetSSOSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSOSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSSOSettingsResponse) GetJSON200() *SSOSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetSSOSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSSOSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSSOSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSSOSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSSOSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSSOSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSOSettings
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSSOSettingsResponse) GetJSON200() *SSOSettings {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateSSOSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSSOSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSSOSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSSOSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSSOSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TestSSOSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r TestSSOSettingsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TestSSOSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TestSSOSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestSSOSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TestSSOSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListUsersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16994,6 +17448,75 @@ func (c *ClientWithResponses) RotateHookSecretWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseRotateHookSecretResponse(rsp)
+}
+
+// GetSSOSettingsWithResponse Get the single sign-on settings (admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /settings/sso (the `GetSSOSettings` operationId).
+func (c *ClientWithResponses) GetSSOSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSSOSettingsResponse, error) {
+	rsp, err := c.GetSSOSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSSOSettingsResponse(rsp)
+}
+
+// UpdateSSOSettingsWithBodyWithResponse Change the single sign-on settings (admin)
+//
+// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+func (c *ClientWithResponses) UpdateSSOSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSSOSettingsResponse, error) {
+	rsp, err := c.UpdateSSOSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSSOSettingsResponse(rsp)
+}
+
+// UpdateSSOSettingsWithResponse Change the single sign-on settings (admin)
+//
+// Takes effect at once on this server, and within 10 seconds on others. Omit client_secret to keep the stored one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /settings/sso (the `UpdateSSOSettings` operationId).
+func (c *ClientWithResponses) UpdateSSOSettingsWithResponse(ctx context.Context, body UpdateSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSSOSettingsResponse, error) {
+	rsp, err := c.UpdateSSOSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSSOSettingsResponse(rsp)
+}
+
+// TestSSOSettingsWithBodyWithResponse Check that settings' issuer can be discovered, without saving them (admin)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+func (c *ClientWithResponses) TestSSOSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestSSOSettingsResponse, error) {
+	rsp, err := c.TestSSOSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestSSOSettingsResponse(rsp)
+}
+
+// TestSSOSettingsWithResponse Check that settings' issuer can be discovered, without saving them (admin)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /settings/sso/test (the `TestSSOSettings` operationId).
+func (c *ClientWithResponses) TestSSOSettingsWithResponse(ctx context.Context, body TestSSOSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TestSSOSettingsResponse, error) {
+	rsp, err := c.TestSSOSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestSSOSettingsResponse(rsp)
 }
 
 // ListUsersWithResponse List users
@@ -20058,6 +20581,101 @@ func ParseRotateHookSecretResponse(rsp *http.Response) (*RotateHookSecretRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSSOSettingsResponse parses an HTTP response from a GetSSOSettingsWithResponse call
+func ParseGetSSOSettingsResponse(rsp *http.Response) (*GetSSOSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSSOSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSOSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSSOSettingsResponse parses an HTTP response from a UpdateSSOSettingsWithResponse call
+func ParseUpdateSSOSettingsResponse(rsp *http.Response) (*UpdateSSOSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSSOSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSOSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestSSOSettingsResponse parses an HTTP response from a TestSSOSettingsWithResponse call
+func ParseTestSSOSettingsResponse(rsp *http.Response) (*TestSSOSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestSSOSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

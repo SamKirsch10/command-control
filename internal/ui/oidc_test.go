@@ -43,13 +43,37 @@ func TestOIDCSignIn(t *testing.T) {
 	if _, err := e.st.SetGroupRoleBinding(ctx, p.ID, ops.ID, store.RoleOperator); err != nil {
 		t.Fatal(err)
 	}
-	e.ui.authn.EnableOIDC(auth.OIDCConfig{Issuer: idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret,
-		RedirectURL: e.srv.URL + auth.OIDCCallbackPath, Scopes: []string{"openid", "profile"}, UsernameClaim: "preferred_username",
-		GroupsClaim: "groups", DisplayName: "Corp SSO"}, nil)
+	// An admin sets single sign-on up on the Settings page.
+	e.ui.svc.UseSSO(e.srv.URL, e.ui.authn)
+	root := e.signIn("root", "", true)
+	if resp, _ := e.do(e.signIn("carol", store.RoleEditor, false), "GET", "/admin/settings", nil); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("non-admin settings page = %d", resp.StatusCode)
+	}
+	_, body := e.do(root, "GET", "/admin/settings", nil)
+	if !strings.Contains(body, e.srv.URL+auth.OIDCCallbackPath) {
+		t.Fatalf("settings page lacks the redirect URI:\n%s", body)
+	}
+	form := url.Values{"enabled": {"1"}, "issuer": {idp.Issuer()}, "client_id": {idp.ClientID}, "client_secret": {idp.ClientSecret},
+		"display_name": {"Corp SSO"}, "scopes": {"openid profile"}, "username_claim": {"preferred_username"}, "groups_claim": {"groups"},
+		"passwords": {"all"}, "op": {"test"}}
+	resp, body := e.do(root, "POST", "/admin/settings/sso", form)
+	if resp.StatusCode != 200 || !strings.Contains(body, "discovery document looks usable") {
+		t.Fatalf("test connection: %d\n%s", resp.StatusCode, body)
+	}
+	bad := url.Values{"enabled": {"1"}, "issuer": {"http://idp.example.com"}, "client_id": {"x"}, "username_claim": {"sub"}, "op": {"save"}}
+	if resp, body := e.do(root, "POST", "/admin/settings/sso", bad); resp.StatusCode != 400 || !strings.Contains(body, "must be an https:// URL") {
+		t.Fatalf("plain-http issuer: %d\n%s", resp.StatusCode, body)
+	}
+	form.Set("op", "save")
+	resp, body = e.do(root, "POST", "/admin/settings/sso", form)
+	wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
+	if _, body := e.do(root, "GET", "/admin/settings", nil); !strings.Contains(body, "(set; leave blank to keep it)") {
+		t.Fatal("the secret isn't shown as set")
+	}
 	idp.SetClaims(map[string]any{"sub": "jane-1", "preferred_username": "jane", "name": "Jane Doe", "groups": []string{"ops"}})
 
 	b := e.browser()
-	_, body := e.do(b, "GET", "/login?next=/projects/web", nil)
+	_, body = e.do(b, "GET", "/login?next=/projects/web", nil)
 	if !strings.Contains(body, "Sign in with Corp SSO") || !strings.Contains(body, `href="/auth/oidc/login?next=%2fprojects%2fweb"`) {
 		t.Fatalf("login page:\n%s", body)
 	}
@@ -101,5 +125,36 @@ func TestOIDCSignIn(t *testing.T) {
 	resp, _ = e.follow(e.browser(), e.srv.URL+"/auth/oidc/login", 5)
 	if resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("takeover attempt = %v", resp)
+	}
+}
+
+func TestPasswordsForAdminsOnlySetting(t *testing.T) {
+	e := newEnv(t)
+	idp := oidctest.Start(t)
+	e.ui.svc.UseSSO(e.srv.URL, e.ui.authn)
+	root := e.signIn("root", "", true)
+	e.signIn("dave", "", false)
+	form := url.Values{"enabled": {"1"}, "issuer": {idp.Issuer()}, "client_id": {idp.ClientID}, "username_claim": {"preferred_username"},
+		"passwords": {"admins"}, "op": {"save"}}
+	resp, body := e.do(root, "POST", "/admin/settings/sso", form)
+	wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
+
+	_, body = e.do(e.browser(), "GET", "/login", nil)
+	if !strings.Contains(body, "Administrator sign-in with a password") {
+		t.Fatalf("login page:\n%s", body)
+	}
+	resp, _ = e.do(e.browser(), "POST", "/login", url.Values{"username": {"dave"}, "password": {"dave-password-123"}})
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("non-admin password sign-in: %d", resp.StatusCode)
+	}
+	if resp, _ := e.do(e.browser(), "POST", "/login", url.Values{"username": {"root"}, "password": {"root-password-123"}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("break-glass admin: %d", resp.StatusCode)
+	}
+
+	// Turning single sign-on off brings passwords back for everyone.
+	resp, body = e.do(root, "POST", "/admin/settings/sso", url.Values{"passwords": {"all"}, "op": {"save"}})
+	wantRedirect(t, resp, body, "/admin/settings?saved=1#sso")
+	if resp, _ := e.do(e.browser(), "POST", "/login", url.Values{"username": {"dave"}, "password": {"dave-password-123"}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("password sign-in after turning SSO off: %d", resp.StatusCode)
 	}
 }

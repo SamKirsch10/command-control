@@ -16,7 +16,7 @@ Later sources win: **built-in defaults < config file < environment variables < f
   `database.dsn` is `COMMAND_CONTROL_DATABASE_DSN`.
 - **Flags:** the key with `.` and `_` as `-`: `--database-dsn`.
 - **Secrets** (`database.dsn`, `auth.session_key`, `auth.bootstrap_admin_password`,
-  `auth.oidc.client_secret`, `secrets.master_key`, the worker's `join_token`) can also be read from a file named by the
+  `secrets.master_key`, the worker's `join_token`) can also be read from a file named by the
   variable with `_FILE` appended: `COMMAND_CONTROL_DATABASE_DSN_FILE=/run/secrets/dsn`.
 
 `command-control config show` (or `config show worker`) prints the effective settings, with
@@ -25,6 +25,10 @@ secrets redacted and where each value came from.
 Durations are written like `30s`, `5m`, `12h`.
 
 ## Server and standalone
+
+Some settings live in the database instead, because they change at run time and every server
+shares them: single sign-on is set on the **Admin → Settings** page (see
+[Single sign-on](../operations/single-sign-on.md)).
 
 | Key | Default | Meaning |
 |-----|---------|---------|
@@ -43,13 +47,6 @@ Durations are written like `30s`, `5m`, `12h`.
 | `auth.session_ttl` | `12h` | Idle session lifetime; sessions in use are renewed. |
 | `auth.session_max_age` | `168h` | Absolute session lifetime. |
 | `auth.bootstrap_admin_password` | generated, logged once | Password for the `admin` user created on first start. Secret. |
-| `auth.local_login` | `true` | Password sign-in. `false` limits it to global admins; everyone else uses single sign-on. |
-| `auth.oidc.issuer` | | OIDC issuer URL; turns on [single sign-on](../operations/single-sign-on.md). Needs `http.public_url`. |
-| `auth.oidc.client_id`, `auth.oidc.client_secret` | | The OIDC client. The secret is a secret (`_FILE` works). |
-| `auth.oidc.display_name` | `single sign-on` | The sign-in button says "Sign in with …". |
-| `auth.oidc.scopes` | `openid,profile,email` | Scopes to request. |
-| `auth.oidc.username_claim` | `preferred_username` | Claim that becomes the username. |
-| `auth.oidc.groups_claim` | `groups` | Claim listing the user's groups; `""` ignores groups. |
 | `secrets.master_key` | | Base64 32-byte master key. Prefer `master_key_file`. Secret. |
 | `secrets.master_key_file` | `data_dir/master.key` (SQLite, generated) | File with the master key. Required with Postgres. |
 | `secrets.previous_master_key_files` | | Retired keys still needed during [rotation](../operations/security.md#rotating-it). |

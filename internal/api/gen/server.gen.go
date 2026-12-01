@@ -1597,6 +1597,30 @@ type RunJobRequest struct {
 	Options *StringMap `json:"options,omitempty"`
 }
 
+// SSOSettings defines model for SSOSettings.
+type SSOSettings struct {
+	ClientId        string `json:"client_id"`
+	ClientSecretSet bool   `json:"client_secret_set"`
+
+	// DisplayName The sign-in button says "Sign in with <display_name>".
+	DisplayName string `json:"display_name"`
+	Enabled     bool   `json:"enabled"`
+
+	// GroupsClaim "" ignores groups.
+	GroupsClaim string `json:"groups_claim"`
+
+	// Issuer The OIDC issuer URL.
+	Issuer string `json:"issuer"`
+
+	// LocalLogin Password sign-in for everyone; false keeps it for global admins only.
+	LocalLogin bool `json:"local_login"`
+
+	// RedirectUrl The redirect URI to register with the provider.
+	RedirectUrl   *string  `json:"redirect_url,omitempty"`
+	Scopes        []string `json:"scopes"`
+	UsernameClaim string   `json:"username_claim"`
+}
+
 // Schedule defines model for Schedule.
 type Schedule struct {
 	CreatedAt   time.Time  `json:"created_at"`
@@ -1763,6 +1787,23 @@ type UpdateRepositoryRequest struct {
 	// Example: 5m
 	SyncInterval *Duration `json:"sync_interval,omitempty"`
 	Url          *string   `json:"url,omitempty"`
+}
+
+// UpdateSSOSettingsRequest defines model for UpdateSSOSettingsRequest.
+type UpdateSSOSettingsRequest struct {
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientSecret Omit to keep the stored secret; "" clears it.
+	ClientSecret *string `json:"client_secret,omitempty"`
+	DisplayName  *string `json:"display_name,omitempty"`
+	Enabled      bool    `json:"enabled"`
+	GroupsClaim  *string `json:"groups_claim,omitempty"`
+	Issuer       *string `json:"issuer,omitempty"`
+	LocalLogin   *bool   `json:"local_login,omitempty"`
+
+	// Scopes openid is always included.
+	Scopes        *[]string `json:"scopes,omitempty"`
+	UsernameClaim *string   `json:"username_claim,omitempty"`
 }
 
 // UpdateScheduleRequest defines model for UpdateScheduleRequest.
@@ -2091,6 +2132,12 @@ type CreateWebhookJSONRequestBody = CreateWebhookRequest
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = UpdateWebhookRequest
 
+// UpdateSSOSettingsJSONRequestBody defines body for UpdateSSOSettings for application/json ContentType.
+type UpdateSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
+
+// TestSSOSettingsJSONRequestBody defines body for TestSSOSettings for application/json ContentType.
+type TestSSOSettingsJSONRequestBody = UpdateSSOSettingsRequest
+
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = CreateUserRequest
 
@@ -2369,6 +2416,15 @@ type ServerInterface interface {
 	// RotateHookSecret Replace a webhook's generated secret (job:edit)
 	// (POST /projects/{project}/webhooks/{webhook}/secret)
 	RotateHookSecret(w http.ResponseWriter, r *http.Request, project ProjectName, webhook string)
+	// GetSSOSettings Get the single sign-on settings (admin)
+	// (GET /settings/sso)
+	GetSSOSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateSSOSettings Change the single sign-on settings (admin)
+	// (PUT /settings/sso)
+	UpdateSSOSettings(w http.ResponseWriter, r *http.Request)
+	// TestSSOSettings Check that settings' issuer can be discovered, without saving them (admin)
+	// (POST /settings/sso/test)
+	TestSSOSettings(w http.ResponseWriter, r *http.Request)
 	// ListUsers List users
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -5253,6 +5309,48 @@ func (siw *ServerInterfaceWrapper) RotateHookSecret(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetSSOSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSSOSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSSOSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSSOSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSSOSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSSOSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestSSOSettings operation middleware
+func (siw *ServerInterfaceWrapper) TestSSOSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestSSOSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -5720,6 +5818,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/groups/{group}", wrapper.UpdateGroup)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/groups/{group}/members/{username}", wrapper.RemoveGroupMember)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/groups/{group}/members/{username}", wrapper.AddGroupMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/sso", wrapper.GetSSOSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/sso", wrapper.UpdateSSOSettings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/settings/sso/test", wrapper.TestSSOSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/credential-types", wrapper.ListCredentialTypes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.ListCredentials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/credentials", wrapper.CreateCredential)
@@ -9230,6 +9331,116 @@ func (response RotateHookSecretdefaultJSONResponse) VisitRotateHookSecretRespons
 	return err
 }
 
+type GetSSOSettingsRequestObject struct {
+}
+
+type GetSSOSettingsResponseObject interface {
+	VisitGetSSOSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSSOSettings200JSONResponse SSOSettings
+
+func (response GetSSOSettings200JSONResponse) VisitGetSSOSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSSOSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetSSOSettingsdefaultJSONResponse) VisitGetSSOSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSSOSettingsRequestObject struct {
+	Body *UpdateSSOSettingsJSONRequestBody
+}
+
+type UpdateSSOSettingsResponseObject interface {
+	VisitUpdateSSOSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateSSOSettings200JSONResponse SSOSettings
+
+func (response UpdateSSOSettings200JSONResponse) VisitUpdateSSOSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSSOSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateSSOSettingsdefaultJSONResponse) VisitUpdateSSOSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestSSOSettingsRequestObject struct {
+	Body *TestSSOSettingsJSONRequestBody
+}
+
+type TestSSOSettingsResponseObject interface {
+	VisitTestSSOSettingsResponse(w http.ResponseWriter) error
+}
+
+type TestSSOSettings204Response struct {
+}
+
+func (response TestSSOSettings204Response) VisitTestSSOSettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type TestSSOSettingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response TestSSOSettingsdefaultJSONResponse) VisitTestSSOSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -9967,6 +10178,15 @@ type StrictServerInterface interface {
 	// RotateHookSecret Replace a webhook's generated secret (job:edit)
 	// (POST /projects/{project}/webhooks/{webhook}/secret)
 	RotateHookSecret(ctx context.Context, request RotateHookSecretRequestObject) (RotateHookSecretResponseObject, error)
+	// GetSSOSettings Get the single sign-on settings (admin)
+	// (GET /settings/sso)
+	GetSSOSettings(ctx context.Context, request GetSSOSettingsRequestObject) (GetSSOSettingsResponseObject, error)
+	// UpdateSSOSettings Change the single sign-on settings (admin)
+	// (PUT /settings/sso)
+	UpdateSSOSettings(ctx context.Context, request UpdateSSOSettingsRequestObject) (UpdateSSOSettingsResponseObject, error)
+	// TestSSOSettings Check that settings' issuer can be discovered, without saving them (admin)
+	// (POST /settings/sso/test)
+	TestSSOSettings(ctx context.Context, request TestSSOSettingsRequestObject) (TestSSOSettingsResponseObject, error)
 	// ListUsers List users
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -12575,6 +12795,92 @@ func (sh *strictHandler) RotateHookSecret(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RotateHookSecretResponseObject); ok {
 		if err := validResponse.VisitRotateHookSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSSOSettings operation middleware
+func (sh *strictHandler) GetSSOSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetSSOSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSSOSettings(ctx, request.(GetSSOSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSSOSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSSOSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSSOSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSSOSettings operation middleware
+func (sh *strictHandler) UpdateSSOSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateSSOSettingsRequestObject
+
+	var body UpdateSSOSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSSOSettings(ctx, request.(UpdateSSOSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSSOSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSSOSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateSSOSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestSSOSettings operation middleware
+func (sh *strictHandler) TestSSOSettings(w http.ResponseWriter, r *http.Request) {
+	var request TestSSOSettingsRequestObject
+
+	var body TestSSOSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestSSOSettings(ctx, request.(TestSSOSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestSSOSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestSSOSettingsResponseObject); ok {
+		if err := validResponse.VisitTestSSOSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

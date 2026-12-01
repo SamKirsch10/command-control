@@ -21,23 +21,43 @@ Create an OIDC client (often called an "application") with:
 
 ## Configure command-control
 
-```yaml
-http:
-  public_url: https://cc.example.com          # required for single sign-on
-auth:
-  oidc:
-    issuer: https://idp.example.com/realms/main
-    client_id: command-control
-    client_secret: ...                         # better: COMMAND_CONTROL_AUTH_OIDC_CLIENT_SECRET_FILE
-    display_name: Example SSO                  # the button says "Sign in with Example SSO"
-    scopes: [openid, profile, email, groups]
-    username_claim: preferred_username         # becomes the username
-    groups_claim: groups                       # "" to ignore groups
+Single sign-on needs `http.public_url` in the server's configuration file (the provider sends
+people back to `<public URL>/auth/oidc/callback`). Everything else is set while the server
+runs, by an admin, on **Settings** (top right):
+
+1. Tick **Sign in with an OpenID Connect provider**.
+2. Enter the **issuer URL**, **client ID** and **client secret**. The page shows the redirect
+   URI to register with the provider.
+3. Under **Claims, scopes and the button**, adjust the username claim (default
+   `preferred_username`), the groups claim (default `groups`; empty ignores groups), the scopes
+   (default `openid profile email`; add whatever your provider needs for groups) and the
+   button label.
+4. **Test connection** checks that the issuer answers with a usable discovery document,
+   without saving. **Save** turns it on.
+
+The sign-in page then has a **Sign in with …** button. Changes apply at once on the server you
+saved on, and within 10 seconds on other servers. The settings are stored in the database,
+encrypted with the master key; the client secret is never shown again (leave it blank to keep
+it). Issuers must use `https://`, except a provider on the same machine.
+
+The same settings through the API, for automation:
+
+```sh
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "enabled": true,
+  "issuer": "https://idp.example.com/realms/main",
+  "client_id": "command-control",
+  "client_secret": "...",
+  "display_name": "Example SSO",
+  "scopes": ["openid", "profile", "email", "groups"],
+  "username_claim": "preferred_username",
+  "groups_claim": "groups",
+  "local_login": true
+}' https://cc.example.com/api/v1/settings/sso
 ```
 
-Restart the server. The sign-in page gets a **Sign in with …** button. The provider is
-contacted on the first sign-in, not at startup, so a provider that's down doesn't stop the
-server; the button then shows an error until it's back.
+`POST /api/v1/settings/sso/test` with the same body tests without saving, and
+`GET /api/v1/settings/sso` reads the settings (without the secret).
 
 ## Accounts
 
@@ -75,15 +95,10 @@ no groups claim at all, memberships are left as they were. See
 ## Passwords
 
 By default people can still sign in with a password, if their account has one. To make
-single sign-on the only way in:
-
-```yaml
-auth:
-  local_login: false
-```
-
-Password sign-in then works only for global admins (break-glass access if the provider is
-down), behind **Administrator sign-in** on the sign-in page. API tokens keep working.
+single sign-on the only way in, set **Password sign-in** to **Only global admins** (or
+`"local_login": false` in the API). Password sign-in then works only for global admins
+(break-glass access if the provider is down), behind **Administrator sign-in** on the sign-in
+page. API tokens keep working.
 
 ## The command line and API tokens
 
@@ -100,8 +115,8 @@ The error page after a failed sign-in says what went wrong, and the server logs 
 
 | Message | Fix |
 |---------|-----|
-| "the identity provider sent no "preferred_username" claim" | Set `username_claim` to a claim your provider sends, such as `email`. |
+| "the identity provider sent no "preferred_username" claim" | Set the username claim to one your provider sends, such as `email`. |
 | "the sign-in response doesn't match this browser's sign-in" | The sign-in was started in another browser or tab, or took over 10 minutes. Start again. |
-| "reaching the identity provider: …" | Check `issuer` (it must match the provider's discovery document exactly, including any trailing path) and the network. |
+| "reaching the identity provider: …" | Check the issuer URL (it must match the provider's discovery document exactly, including any trailing path) and the network; **Test connection** shows the error. |
 | "the username X already belongs to an account that doesn't use single sign-on" | Rename or delete the local account, or map a different `username_claim`. |
-| Groups don't show up | Check that the provider includes the groups claim in the ID token or userinfo, and that `groups_claim` names it. The Account page lists the groups command-control saw. |
+| Groups don't show up | Check that the provider includes the groups claim in the ID token or userinfo, and that the groups claim setting names it. The Account page lists the groups command-control saw. |

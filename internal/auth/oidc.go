@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -74,23 +75,49 @@ type oidcState struct {
 	Expires  int64  `json:"e"`
 }
 
-// EnableOIDC turns on single sign-on. httpClient may be nil.
-func (a *Authenticator) EnableOIDC(cfg OIDCConfig, httpClient *http.Client) {
+// ConfigureOIDC turns single sign-on on with cfg, or off with nil. It can
+// be called at any time (D-099); an unchanged cfg keeps the discovered
+// provider. httpClient may be nil.
+func (a *Authenticator) ConfigureOIDC(cfg *OIDCConfig, httpClient *http.Client) {
+	if cfg == nil {
+		a.oidc.Store(nil)
+		return
+	}
+	if cur := a.oidc.Load(); cur != nil && reflect.DeepEqual(cur.cfg, *cfg) {
+		return
+	}
 	mac := hmac.New(sha256.New, a.codec.key)
 	mac.Write([]byte("command-control oidc state v1"))
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
-	a.oidc = &oidcClient{cfg: cfg, key: mac.Sum(nil), httpClient: httpClient}
+	a.oidc.Store(&oidcClient{cfg: *cfg, key: mac.Sum(nil), httpClient: httpClient})
 }
 
 // OIDCEnabled reports whether single sign-on is configured, and the label
 // of its button.
 func (a *Authenticator) OIDCEnabled() (bool, string) {
-	if a.oidc == nil {
+	c := a.oidc.Load()
+	if c == nil {
 		return false, ""
 	}
-	return true, a.oidc.cfg.DisplayName
+	return true, c.cfg.DisplayName
+}
+
+// CheckOIDCIssuer runs discovery against an issuer, to test settings
+// before saving them.
+func CheckOIDCIssuer(ctx context.Context, issuer string, httpClient *http.Client) error {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	p, err := oidc.NewProvider(oidc.ClientContext(ctx, httpClient), issuer)
+	if err != nil {
+		return err
+	}
+	if p.Endpoint().AuthURL == "" || p.Endpoint().TokenURL == "" {
+		return errors.New("the discovery document has no authorization or token endpoint")
+	}
+	return nil
 }
 
 func (c *oidcClient) setup(ctx context.Context) error {
@@ -128,7 +155,7 @@ func (c *oidcClient) sign(body string) string {
 // BeginOIDC starts a sign-in: it sets the state cookie and returns the
 // provider URL to redirect to. next is where to go afterwards.
 func (a *Authenticator) BeginOIDC(ctx context.Context, w http.ResponseWriter, next string) (string, error) {
-	c := a.oidc
+	c := a.oidc.Load()
 	if c == nil {
 		return "", errors.New("single sign-on is not configured")
 	}
@@ -150,7 +177,7 @@ func (a *Authenticator) BeginOIDC(ctx context.Context, w http.ResponseWriter, ne
 // exchanges the code (with the PKCE verifier) and verifies the ID token.
 // It returns the identity and where to go next.
 func (a *Authenticator) FinishOIDC(ctx context.Context, w http.ResponseWriter, r *http.Request) (OIDCIdentity, string, error) {
-	c := a.oidc
+	c := a.oidc.Load()
 	if c == nil {
 		return OIDCIdentity{}, "", errors.New("single sign-on is not configured")
 	}

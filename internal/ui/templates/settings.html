@@ -1,0 +1,81 @@
+{{define "title"}}Settings · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$s := $d.SSO}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted small">Server-wide settings, stored in the database and shared by every server. Infrastructure settings (listen addresses, the database, the master key, public URL) stay in the configuration file.</p>
+  </div>
+</div>
+{{with $d.Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+
+<section class="section" id="sso">
+  <h2>Single sign-on</h2>
+  <p class="muted small">Sign people in through an OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID, Google, …). Accounts are created on first sign-in, and the provider's groups can hold project roles.</p>
+  {{template "form-errors" $d.Errors}}
+  <form method="post" action="/admin/settings/sso" class="form">
+    <label class="check"><input type="checkbox" name="enabled" value="1" {{if $s.Enabled}}checked{{end}}> Sign in with an OpenID Connect provider</label>
+    {{template "field-error" (fieldError $d.Errors "enabled")}}
+
+    <label for="issuer">Issuer URL</label>
+    <input id="issuer" name="issuer" value="{{$s.Issuer}}" class="mono" placeholder="https://idp.example.com/realms/main" spellcheck="false">
+    {{template "field-error" (fieldError $d.Errors "issuer")}}
+
+    <div class="grid-2">
+      <div>
+        <label for="client_id">Client ID</label>
+        <input id="client_id" name="client_id" value="{{$s.ClientID}}" class="mono" placeholder="command-control" spellcheck="false">
+        {{template "field-error" (fieldError $d.Errors "client_id")}}
+      </div>
+      <div>
+        <label for="client_secret">Client secret {{if $s.ClientSecretSet}}<span class="muted">(set; leave blank to keep it)</span>{{else}}<span class="muted">(optional for public clients)</span>{{end}}</label>
+        <input id="client_secret" name="client_secret" type="password" autocomplete="off">
+        {{if $s.ClientSecretSet}}<label class="check small"><input type="checkbox" name="clear_secret" value="1"> Remove the stored secret</label>{{end}}
+      </div>
+    </div>
+
+    <p class="small">Register this redirect URI with the provider:
+      {{if $s.RedirectURL}}<code>{{$s.RedirectURL}}</code>{{else}}<span class="alert">set <code>http.public_url</code> in the server's configuration first</span>{{end}}</p>
+
+    <details {{if or $d.Errors (ne $s.UsernameClaim "preferred_username") (ne $s.GroupsClaim "groups")}}open{{end}}>
+      <summary>Claims, scopes and the button</summary>
+      <div class="grid-2">
+        <div>
+          <label for="username_claim">Username claim</label>
+          <input id="username_claim" name="username_claim" value="{{$s.UsernameClaim}}" class="mono" spellcheck="false">
+          {{template "field-error" (fieldError $d.Errors "username_claim")}}
+        </div>
+        <div>
+          <label for="groups_claim">Groups claim <span class="muted">(empty: ignore groups)</span></label>
+          <input id="groups_claim" name="groups_claim" value="{{$s.GroupsClaim}}" class="mono" spellcheck="false">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label for="scopes">Scopes</label>
+          <input id="scopes" name="scopes" value="{{$d.Scopes}}" class="mono" spellcheck="false">
+        </div>
+        <div>
+          <label for="display_name">Button label <span class="muted">("Sign in with …")</span></label>
+          <input id="display_name" name="display_name" value="{{$s.DisplayName}}">
+          {{template "field-error" (fieldError $d.Errors "display_name")}}
+        </div>
+      </div>
+    </details>
+
+    <fieldset class="section-box">
+      <legend>Password sign-in</legend>
+      <label class="check"><input type="radio" name="passwords" value="all" {{if $s.LocalLogin}}checked{{end}}> Anyone with a password can also use it</label>
+      <label class="check"><input type="radio" name="passwords" value="admins" {{if not $s.LocalLogin}}checked{{end}}> Only global admins (break-glass if the provider is down); everyone else uses single sign-on</label>
+      {{template "field-error" (fieldError $d.Errors "local_login")}}
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit" name="op" value="save" class="primary inline">Save</button>
+      <button type="submit" name="op" value="test" class="secondary">Test connection</button>
+    </div>
+  </form>
+  <p class="muted small">Give groups roles in projects with <code>PUT /api/v1/projects/&lt;project&gt;/group-role-bindings/&lt;group&gt;</code>. See the single sign-on guide in the docs.</p>
+</section>
+{{end}}

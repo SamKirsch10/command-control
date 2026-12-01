@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/secrets"
@@ -59,10 +60,7 @@ type Options struct {
 	SessionMaxAge time.Duration
 	// SecureCookies sets the cookie Secure flag (HTTPS deployments).
 	SecureCookies bool
-	// PasswordsForAdminsOnly limits password sign-in to global admins
-	// (auth.local_login: false): everyone else signs in with OIDC.
-	PasswordsForAdminsOnly bool
-	Logger                 *slog.Logger
+	Logger        *slog.Logger
 }
 
 // Authenticator authenticates requests and performs password logins.
@@ -74,8 +72,9 @@ type Authenticator struct {
 	logger        *slog.Logger
 	now           func() time.Time
 	dummyHash     string
-	adminsOnly    bool
-	oidc          *oidcClient
+	// Single sign-on settings change at run time (D-099).
+	adminsOnly atomic.Bool
+	oidc       atomic.Pointer[oidcClient]
 }
 
 // New creates an Authenticator.
@@ -102,13 +101,16 @@ func New(q Queries, opts Options) (*Authenticator, error) {
 		logger:        logger,
 		now:           time.Now,
 		dummyHash:     dummy,
-		adminsOnly:    opts.PasswordsForAdminsOnly,
 	}, nil
 }
 
 // PasswordsForAdminsOnly reports whether password sign-in is limited to
-// admins (auth.local_login: false).
-func (a *Authenticator) PasswordsForAdminsOnly() bool { return a.adminsOnly }
+// global admins, because everyone else uses single sign-on.
+func (a *Authenticator) PasswordsForAdminsOnly() bool { return a.adminsOnly.Load() }
+
+// SetPasswordsForAdminsOnly limits password sign-in to global admins
+// (break-glass), or lifts the limit.
+func (a *Authenticator) SetPasswordsForAdminsOnly(on bool) { a.adminsOnly.Store(on) }
 
 // NormalizeUsername lowercases and trims a username; usernames are case-insensitive.
 func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -140,7 +142,7 @@ func (a *Authenticator) Login(ctx context.Context, username, password, clientIP 
 	}
 
 	a.limiter.Reset(userKey)
-	if a.adminsOnly && !u.IsAdmin {
+	if a.adminsOnly.Load() && !u.IsAdmin {
 		return store.User{}, ErrPasswordLoginOff
 	}
 	if err := a.q.RecordUserLogin(ctx, u.ID, store.Now()); err != nil {

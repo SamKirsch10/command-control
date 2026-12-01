@@ -481,10 +481,8 @@ func TestBootstrapAdmin(t *testing.T) {
 func TestPasswordsForAdminsOnly(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	a, err := New(s, Options{SessionKey: testKey, SessionTTL: time.Hour, SessionMaxAge: 24 * time.Hour, PasswordsForAdminsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := newAuthenticator(t, s)
+	a.SetPasswordsForAdminsOnly(true)
 	createUser(t, s, "alice", "alice-password-1")
 	root := createUser(t, s, "root", "root-password-1")
 	root.IsAdmin = true
