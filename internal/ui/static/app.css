@@ -417,3 +417,8 @@ input.narrow { max-width: 8rem; }
   .project-nav a { white-space: nowrap; border-radius: 6px 6px 0 0; }
   .project-nav .project-nav-name { display: none; }
 }
+
+/* Members: a role picker with its Save button in a table cell. */
+.role-form { display: flex; gap: 0.5rem; align-items: center; margin: 0; }
+.role-form select { width: auto; margin: 0; }
+button.small { padding: 0.3rem 0.7rem; font-size: 0.85rem; }

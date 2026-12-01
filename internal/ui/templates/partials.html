@@ -145,3 +145,11 @@
   <button type="submit" class="link-button">{{if .Enabled}}{{or .Off "Pause"}}{{else}}{{or .On "Resume"}}{{end}}</button>
 </form>
 {{end}}
+
+{{/* A project role picker: Roles, the selected Role, and an ID or an
+   aria Label. */}}
+{{define "role-select"}}
+<select name="role"{{with .ID}} id="{{.}}"{{end}}{{with .Label}} aria-label="{{.}}"{{end}}>
+  {{range .Roles}}<option value="{{.}}"{{if eq . $.Role}} selected{{end}}>{{.}}</option>{{end}}
+</select>
+{{end}}

@@ -58,6 +58,17 @@ command-control admin user list
 ```
 
 The project's **Members** page lists its members, the groups with roles, and their roles.
+Project admins manage them there:
+
+- **Add a person** by username, with a role. Adding someone who's already a member changes
+  their role. People who use single sign-on can be added after their first sign-in, which
+  creates their account.
+- **Add a group**: choose whether it's a local or a single sign-on group (names are only
+  unique within each), then its name and role.
+- Change a role with the picker on its row, or **Remove** a person or group.
+
+Global admins also get name suggestions as they type; project admins type names. Every change
+is recorded in the [audit log](../operations/audit-log.md).
 
 ## Groups
 

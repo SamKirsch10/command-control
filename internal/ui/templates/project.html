@@ -138,19 +138,94 @@
 {{else if eq $d.Section "members"}}
 <div class="page-head">
   <h1>Members</h1>
-  
 </div>
-  {{if or .Data.Members .Data.GroupMembers}}
-  <table class="table">
-    <thead><tr><th>User or group</th><th>Role</th></tr></thead>
-    <tbody>
-      {{range .Data.Members}}<tr><td class="mono">{{.Username}}</td><td><span class="role">{{.Role}}</span></td></tr>{{end}}
-      {{range .Data.GroupMembers}}<tr><td><span class="mono">{{.GroupName}}</span> <span class="tag" title="{{if eq .GroupSource "oidc"}}synced from single sign-on{{else}}local group{{end}}">group{{if eq .GroupSource "oidc"}} · SSO{{end}}</span></td><td><span class="role">{{.Role}}</span></td></tr>{{end}}
-    </tbody>
-  </table>
-  <p class="muted small">People get the highest of their own role and their groups' roles.</p>
-  {{else}}
-  <p class="empty muted">No members. Admins can add them with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/role-bindings/&lt;user&gt;</code>, or give a group a role with <code>PUT /api/v1/projects/{{.Data.Project.Name}}/group-role-bindings/&lt;group&gt;</code>.</p>
-  {{end}}
+{{$p := $d.Project.Name}}
+{{if or $d.Members $d.GroupMembers}}
+<table class="table members">
+  <thead><tr><th>User or group</th><th>Role</th>{{if $d.CanManageMembers}}<th></th>{{end}}</tr></thead>
+  <tbody>
+    {{range $d.Members}}
+    <tr>
+      <td class="mono">{{.Username}}</td>
+      <td>{{if $d.CanManageMembers}}
+        <form method="post" action="/projects/{{$p}}/members/users/{{.Username}}" class="role-form">
+          {{template "role-select" (dict "Roles" $d.Roles "Role" .Role "Label" (printf "Role of %s" .Username))}}
+          <button type="submit" class="secondary small">Save</button>
+        </form>
+        {{else}}<span class="role">{{.Role}}</span>{{end}}</td>
+      {{if $d.CanManageMembers}}<td class="actions"><a class="danger-text" href="/projects/{{$p}}/members/users/{{.Username}}/remove">Remove</a></td>{{end}}
+    </tr>
+    {{end}}
+    {{range $d.GroupMembers}}
+    <tr>
+      <td><span class="mono">{{.GroupName}}</span> <span class="tag" title="{{if eq .GroupSource "oidc"}}synced from single sign-on{{else}}local group{{end}}">group{{if eq .GroupSource "oidc"}} · SSO{{end}}</span></td>
+      <td>{{if $d.CanManageMembers}}
+        <form method="post" action="/projects/{{$p}}/members/groups/{{.GroupID}}" class="role-form">
+          {{template "role-select" (dict "Roles" $d.Roles "Role" .Role "Label" (printf "Role of group %s" .GroupName))}}
+          <button type="submit" class="secondary small">Save</button>
+        </form>
+        {{else}}<span class="role">{{.Role}}</span>{{end}}</td>
+      {{if $d.CanManageMembers}}<td class="actions"><a class="danger-text" href="/projects/{{$p}}/members/groups/{{.GroupID}}/remove">Remove</a></td>{{end}}
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+<p class="muted small">People get the highest of their own role and their groups' roles. Global admins can do everything in every project.</p>
+{{else}}
+<p class="empty muted">No members yet.{{if not $d.CanManageMembers}} A project admin can add them.{{end}}</p>
+{{end}}
+
+{{if $d.CanManageMembers}}
+<section class="section" id="add-member">
+  <h2>Add a person</h2>
+  <form method="post" action="/projects/{{$p}}/members/users" class="form">
+    <div class="grid-2">
+      <div>
+        <label for="add-username">Username</label>
+        <input id="add-username" name="username" value="{{$d.AddUser.Username}}" autocomplete="off" required{{if $d.UserNames}} list="add-usernames"{{end}}>
+        {{with $d.UserNames}}<datalist id="add-usernames">{{range .}}<option value="{{.}}">{{end}}</datalist>{{end}}
+        {{if eq $d.MemberForm "user"}}{{template "field-error" (fieldError $d.MemberErrors "username")}}{{end}}
+      </div>
+      <div>
+        <label for="add-user-role">Role</label>
+        {{template "role-select" (dict "Roles" $d.Roles "Role" $d.AddUser.Role "ID" "add-user-role")}}
+        {{if eq $d.MemberForm "user"}}{{template "field-error" (fieldError $d.MemberErrors "role")}}{{end}}
+      </div>
+    </div>
+    <p class="muted small">People who sign in with single sign-on can be added after their first sign-in. Adding someone who is already a member changes their role.</p>
+    {{if eq $d.MemberForm "user"}}{{template "field-error" (fieldErrorExact $d.MemberErrors "")}}{{end}}
+    <div class="form-actions"><button type="submit">Add person</button></div>
+  </form>
+</section>
+
+<section class="section">
+  <h2>Add a group</h2>
+  <form method="post" action="/projects/{{$p}}/members/groups" class="form">
+    <div class="grid-3">
+      <div>
+        <label for="add-group-source">Kind</label>
+        <select id="add-group-source" name="source">
+          <option value="local"{{if eq $d.AddGroup.Source "local"}} selected{{end}}>Local group</option>
+          <option value="oidc"{{if eq $d.AddGroup.Source "oidc"}} selected{{end}}>Single sign-on group</option>
+        </select>
+      </div>
+      <div>
+        <label for="add-group">Group</label>
+        <input id="add-group" name="group" value="{{$d.AddGroup.Name}}" autocomplete="off" required{{if or $d.LocalGroups $d.SSOGroups}} list="add-groups"{{end}}>
+        {{if or $d.LocalGroups $d.SSOGroups}}<datalist id="add-groups">{{range $d.LocalGroups}}<option value="{{.}}" label="local">{{end}}{{range $d.SSOGroups}}<option value="{{.}}" label="single sign-on">{{end}}</datalist>{{end}}
+        {{if eq $d.MemberForm "group"}}{{template "field-error" (fieldError $d.MemberErrors "group")}}{{template "field-error" (fieldError $d.MemberErrors "source")}}{{end}}
+      </div>
+      <div>
+        <label for="add-group-role">Role</label>
+        {{template "role-select" (dict "Roles" $d.Roles "Role" $d.AddGroup.Role "ID" "add-group-role")}}
+        {{if eq $d.MemberForm "group"}}{{template "field-error" (fieldError $d.MemberErrors "role")}}{{end}}
+      </div>
+    </div>
+    <p class="muted small">Single sign-on groups exist once someone in them has signed in.</p>
+    {{if eq $d.MemberForm "group"}}{{template "field-error" (fieldErrorExact $d.MemberErrors "")}}{{end}}
+    <div class="form-actions"><button type="submit" class="secondary">Add group</button></div>
+  </form>
+</section>
+{{end}}
 {{end}}
 {{end}}

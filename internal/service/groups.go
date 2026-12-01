@@ -246,3 +246,27 @@ func (s *Service) MyGroups(ctx context.Context) ([]store.Group, error) {
 	}
 	return s.store.ListUserGroups(ctx, p.User.ID)
 }
+
+// GroupForProject finds a group by source and name for giving it a role in
+// a project (project-admin). Names are only unique per source.
+func (s *Service) GroupForProject(ctx context.Context, project, source, name string) (store.Group, error) {
+	if _, _, err := s.authorizeProject(ctx, project, auth.PermRoleBindingsManage); err != nil {
+		return store.Group{}, err
+	}
+	if source != store.GroupLocal && source != store.GroupOIDC {
+		return store.Group{}, invalid("source", "must be %s or %s", store.GroupLocal, store.GroupOIDC)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return store.Group{}, invalid("group", "is required")
+	}
+	g, err := s.store.GetGroupByName(ctx, source, name)
+	if errors.Is(err, store.ErrNotFound) {
+		what := "local group "
+		if source == store.GroupOIDC {
+			what = "single sign-on group "
+		}
+		return store.Group{}, invalid("group", "no %s%q", what, name)
+	}
+	return g, err
+}

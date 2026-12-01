@@ -120,6 +120,15 @@ func (u *UI) Handler() http.Handler {
 	for _, sec := range []string{"inventories", "repositories", "credentials", "host-keys", "members"} {
 		mux.HandleFunc("GET "+proj+"/"+sec, u.projectPage(sec))
 	}
+	delMember, delGroupMember := u.memberRemovals()
+	mux.HandleFunc("POST "+proj+"/members/users", u.setUserRole)
+	mux.HandleFunc("POST "+proj+"/members/users/{username}", u.setUserRole)
+	mux.HandleFunc("GET "+proj+"/members/users/{username}/remove", u.deletePage(delMember))
+	mux.HandleFunc("POST "+proj+"/members/users/{username}/remove", u.deleteAction(u.removedMember(delMember)))
+	mux.HandleFunc("POST "+proj+"/members/groups", u.setGroupRole)
+	mux.HandleFunc("POST "+proj+"/members/groups/{group}", u.setGroupRole)
+	mux.HandleFunc("GET "+proj+"/members/groups/{group}/remove", u.deletePage(delGroupMember))
+	mux.HandleFunc("POST "+proj+"/members/groups/{group}/remove", u.deleteAction(u.removedMember(delGroupMember)))
 	mux.HandleFunc("GET "+proj+"/inventories/new", u.newInventory)
 	mux.HandleFunc("POST "+proj+"/inventories/new", u.createInventory)
 	mux.HandleFunc("GET "+inv, u.inventoryPage)

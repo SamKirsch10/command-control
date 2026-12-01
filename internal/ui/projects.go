@@ -65,25 +65,35 @@ func formErrors(err error) []service.FieldError {
 // --- project page
 
 type projectData struct {
-	Project              store.Project
-	Access               service.Access
-	Section              string // which of projectSections this page is
-	Crumbs               []crumb
-	Jobs                 []service.JobView
-	Executions           []store.Execution
-	Inventories          []service.InventoryView
-	Credentials          []store.Credential
-	HostKeys             []store.HostKey
-	Members              []store.RoleBinding
-	GroupMembers         []store.GroupRoleBinding
-	Repositories         []service.RepositoryView
-	CanManageRepos       bool
-	CanEditInventory     bool
-	CanManageCredentials bool
-	CanEditJobs          bool
-	CanRun               bool
-	CanAdhoc             bool
-	CanForgetKeys        bool
+	Project store.Project
+	Access  service.Access
+	Section string // which of projectSections this page is
+	// The Members page's forms (project-admins).
+	CanManageMembers bool
+	Roles            []string
+	AddUser          struct{ Username, Role string }
+	AddGroup         struct{ Source, Name, Role string }
+	MemberErrors     []service.FieldError
+	MemberForm       string // "user" or "group": which form MemberErrors belong to
+	// UserNames and GroupNames suggest names to global admins, who can
+	// list them.
+	UserNames, LocalGroups, SSOGroups []string
+	Crumbs                            []crumb
+	Jobs                              []service.JobView
+	Executions                        []store.Execution
+	Inventories                       []service.InventoryView
+	Credentials                       []store.Credential
+	HostKeys                          []store.HostKey
+	Members                           []store.RoleBinding
+	GroupMembers                      []store.GroupRoleBinding
+	Repositories                      []service.RepositoryView
+	CanManageRepos                    bool
+	CanEditInventory                  bool
+	CanManageCredentials              bool
+	CanEditJobs                       bool
+	CanRun                            bool
+	CanAdhoc                          bool
+	CanForgetKeys                     bool
 }
 
 // projectSection is an entry of the project sidebar.
@@ -128,12 +138,20 @@ func navFor(r *http.Request) *projectNav {
 	return &projectNav{Project: name, Section: section, Sections: projectSections}
 }
 
-// projectPage loads the project and what one of its pages shows.
+// projectPage shows one of a project's pages.
 func (u *UI) projectPage(section string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if requireUser(w, r) == nil {
 			return
 		}
+		u.showProject(w, r, section, http.StatusOK, nil)
+	}
+}
+
+// showProject loads the project and what one of its pages shows; form, if
+// set, adds a submitted form's state.
+func (u *UI) showProject(w http.ResponseWriter, r *http.Request, section string, status int, form func(*projectData)) {
+	{
 		ctx, name := r.Context(), r.PathValue("project")
 		p, access, err := u.svc.ProjectAccess(ctx, name)
 		if err != nil {
@@ -170,9 +188,12 @@ func (u *UI) projectPage(section string) http.HandlerFunc {
 		case "host-keys":
 			steps = []func() error{func() (err error) { d.HostKeys, err = u.svc.ListHostKeys(ctx, name); return }}
 		case "members":
+			d.CanManageMembers, d.Roles = access.Can(auth.PermRoleBindingsManage), auth.Roles
+			d.AddUser.Role, d.AddGroup.Role, d.AddGroup.Source = store.RoleViewer, store.RoleViewer, store.GroupLocal
 			steps = []func() error{
 				func() (err error) { d.Members, err = u.svc.ListRoleBindings(ctx, name); return },
 				func() (err error) { d.GroupMembers, err = u.svc.ListGroupRoleBindings(ctx, name); return },
+				func() error { u.memberSuggestions(r, &d); return nil },
 			}
 		}
 		for _, step := range steps {
@@ -181,7 +202,10 @@ func (u *UI) projectPage(section string) http.HandlerFunc {
 				return
 			}
 		}
-		u.render(w, r, http.StatusOK, "project", d)
+		if form != nil {
+			form(&d)
+		}
+		u.render(w, r, status, "project", d)
 	}
 }
 
