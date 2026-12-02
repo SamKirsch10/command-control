@@ -66,7 +66,7 @@ test-ansible: ## Ansible step tests against a real ansible-playbook (and the EE 
 	@bin="$${COMMAND_CONTROL_TEST_ANSIBLE:-$$(command -v ansible-playbook)}"; \
 	if [ -z "$$bin" ]; then echo "install ansible-core or set COMMAND_CONTROL_TEST_ANSIBLE to ansible-playbook's path"; exit 1; fi; \
 	ee=; if [ -n "$(CONTAINER_CLI)" ]; then $(MAKE) --no-print-directory ee && ee="$(EE_IMAGE)"; fi; \
-	PATH="$$(dirname $(CONTAINER_CLI) 2>/dev/null):$$PATH" COMMAND_CONTROL_TEST_ANSIBLE="$$bin" COMMAND_CONTROL_TEST_EE_IMAGE="$$ee" \
+	PATH="$$PATH:$$(dirname $(CONTAINER_CLI) 2>/dev/null)" COMMAND_CONTROL_TEST_ANSIBLE="$$bin" COMMAND_CONTROL_TEST_EE_IMAGE="$$ee" \
 		go test -race -count=1 -v -run 'Ansible|InventorySync|RepositoryPlaybook' ./internal/worker/ ./internal/ui/
 
 OAPI_SERVER := api/oapi-codegen.server.yaml
