@@ -150,13 +150,19 @@ func (u *UI) saveTheme(w http.ResponseWriter, r *http.Request) {
 	if requireUser(w, r) == nil || !parseForm(w, r) {
 		return
 	}
-	if _, err := u.svc.SetMyTheme(r.Context(), r.PostForm.Get("theme")); err != nil {
+	theme := r.PostForm.Get("theme")
+	if _, err := u.svc.SetMyTheme(r.Context(), theme); err != nil {
 		if errs := formErrors(err); errs != nil {
 			u.renderAccount(w, r, http.StatusBadRequest, accountData{Error: "Choose System, Light or Dark."})
 			return
 		}
 		u.fail(w, r, err)
 		return
+	}
+	for _, c := range themeChoices {
+		if c.Value == theme {
+			u.flash(w, "Appearance set to %s.", c.Label)
+		}
 	}
 	http.Redirect(w, r, accountURL+"#appearance", http.StatusSeeOther)
 }

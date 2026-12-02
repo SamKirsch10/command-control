@@ -115,3 +115,56 @@ func mustUser(t *testing.T, e *env, username string) store.User {
 	}
 	return u
 }
+
+// Saves on the Members page confirm themselves once (D-109).
+func TestMembersFlash(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.signIn("bob", "", false)
+	if _, err := e.st.CreateGroup(context.Background(), store.NewGroup{Name: "authentik Admins", Source: store.GroupOIDC}); err != nil {
+		t.Fatal(err)
+	}
+	flashOf := func(body string) string {
+		i := strings.Index(body, `<p class="flash" role="status">`)
+		if i < 0 {
+			return ""
+		}
+		rest := body[i+len(`<p class="flash" role="status">`):]
+		return rest[:strings.Index(rest, "</p>")]
+	}
+	resp, body := e.do(pa, "POST", "/projects/web/members/groups", url.Values{"source": {"oidc"}, "group": {"authentik Admins"}, "role": {"editor"}})
+	wantRedirect(t, resp, body, "/projects/web/members")
+	_, body = e.do(pa, "GET", "/projects/web/members", nil)
+	if got := flashOf(body); got != "Members of group authentik Admins are now an editor in web." {
+		t.Fatalf("flash = %q", got)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/members", nil); flashOf(body) != "" {
+		t.Fatal("the flash showed twice")
+	}
+	e.do(pa, "POST", "/projects/web/members/users", url.Values{"username": {"bob"}, "role": {"operator"}})
+	if _, body = e.do(pa, "GET", "/projects/web/members", nil); flashOf(body) != "bob is now an operator in web." {
+		t.Fatalf("user flash = %q", flashOf(body))
+	}
+	e.do(pa, "POST", "/projects/web/members/users/bob/remove", url.Values{})
+	if _, body = e.do(pa, "GET", "/projects/web/members", nil); flashOf(body) != "Removed bob from web." {
+		t.Fatalf("remove flash = %q", flashOf(body))
+	}
+	// A failed add shows its error and no flash.
+	if _, body = e.do(pa, "POST", "/projects/web/members/users", url.Values{"username": {"nobody"}, "role": {"viewer"}}); flashOf(body) != "" {
+		t.Fatal("a failed add flashed")
+	}
+}
+
+func TestDoneMessage(t *testing.T) {
+	for title, want := range map[string]string{
+		"Delete job Deploy web app?": "Deleted job Deploy web app.",
+		"Remove bob from web?":       "Removed bob from web.",
+		"Revoke worker dmz-1?":       "Revoked worker dmz-1.",
+		"Forget the host key?":       "Forgot the host key.",
+		"Something else entirely?":   "",
+	} {
+		if got := doneMessage(title); got != want {
+			t.Errorf("doneMessage(%q) = %q, want %q", title, got, want)
+		}
+	}
+}

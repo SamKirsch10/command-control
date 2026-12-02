@@ -884,8 +884,16 @@ func (u *UI) deleteAction(d deletion) http.HandlerFunc {
 		if requireUser(w, r) == nil {
 			return
 		}
+		// The confirm page's title names what goes, before it's gone.
+		var done string
+		if c, err := d.confirm(r); err == nil {
+			done = doneMessage(c.Title)
+		}
 		err := d.do(r)
 		if err == nil {
+			if done != "" {
+				u.flash(w, "%s", done)
+			}
 			http.Redirect(w, r, d.done(r), http.StatusSeeOther)
 			return
 		}
@@ -1036,4 +1044,23 @@ func formatKeyValues(m map[string]string) string {
 		fmt.Fprintf(&b, "%s=%s\n", k, m[k])
 	}
 	return b.String()
+}
+
+// doneMessage turns a confirm page's question into a confirmation:
+// "Delete job deploy?" becomes "Deleted job deploy." (D-109).
+func doneMessage(title string) string {
+	q := strings.TrimSuffix(title, "?")
+	for _, verb := range []string{"Delete", "Remove", "Revoke", "Forget"} {
+		if rest, ok := strings.CutPrefix(q, verb+" "); ok {
+			past := verb + "d"
+			if !strings.HasSuffix(verb, "e") {
+				past = verb + "ed"
+			}
+			if verb == "Forget" {
+				past = "Forgot"
+			}
+			return past + " " + rest + "."
+		}
+	}
+	return ""
 }

@@ -247,6 +247,8 @@ type page struct {
 	Nav *projectNav
 	// Theme forces "light" or "dark"; empty follows the browser (D-107).
 	Theme string
+	// Flash confirms what the previous request did (D-109).
+	Flash string
 }
 
 // themeOf is the color scheme a user chose, or "" to follow the browser.
@@ -266,6 +268,9 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 		user, admin = &p.User, p.Admin
 	}
 	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion, Theme: themeOf(user)}
+	if u.authn != nil {
+		pg.Flash = u.authn.TakeFlash(w, r)
+	}
 	if status < 400 && name != "error" {
 		pg.Nav = navFor(r) // error pages may be for a project the user can't see
 	}
@@ -618,4 +623,9 @@ func (u *UI) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	u.svc.AuditLogin(r.Context(), user, "oidc")
 	http.SetCookie(w, u.authn.SessionCookie(user))
 	http.Redirect(w, r, safeNext(next), http.StatusSeeOther)
+}
+
+// flash confirms an action on the page the browser is redirected to.
+func (u *UI) flash(w http.ResponseWriter, format string, args ...any) {
+	u.authn.SetFlash(w, fmt.Sprintf(format, args...))
 }

@@ -36,9 +36,10 @@ func (u *UI) memberSuggestions(r *http.Request, d *projectData) {
 	}
 }
 
-// memberSaved redirects to the Members page, or home if the change took
-// away the signed-in user's own access to the project.
-func (u *UI) memberSaved(w http.ResponseWriter, r *http.Request) {
+// memberSaved confirms a change and redirects to the Members page, or home
+// if the change took away the signed-in user's own access to the project.
+func (u *UI) memberSaved(w http.ResponseWriter, r *http.Request, format string, args ...any) {
+	u.flash(w, format, args...)
 	pname := r.PathValue("project")
 	if _, _, err := u.svc.ProjectAccess(r.Context(), pname); err != nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -74,13 +75,14 @@ func (u *UI) setUserRole(w http.ResponseWriter, r *http.Request) {
 	if username == "" {
 		username = r.PathValue("username")
 	}
-	if _, err := u.svc.SetRoleBinding(r.Context(), r.PathValue("project"), username, role); err != nil {
+	b, err := u.svc.SetRoleBinding(r.Context(), r.PathValue("project"), username, role)
+	if err != nil {
 		u.memberFailed(w, r, err, "user", "username", func(d *projectData) {
 			d.AddUser.Username, d.AddUser.Role = username, role
 		})
 		return
 	}
-	u.memberSaved(w, r)
+	u.memberSaved(w, r, "%s is now %s %s in %s.", b.Username, article(b.Role), b.Role, b.ProjectName)
 }
 
 // setGroupRole gives a group a role: a new one by source and name, an
@@ -102,11 +104,12 @@ func (u *UI) setGroupRole(w http.ResponseWriter, r *http.Request) {
 		}
 		ref = g.ID
 	}
-	if _, err := u.svc.SetGroupRoleBinding(ctx, pname, ref, role); err != nil {
+	b, err := u.svc.SetGroupRoleBinding(ctx, pname, ref, role)
+	if err != nil {
 		u.memberFailed(w, r, err, "group", "group", keep)
 		return
 	}
-	u.memberSaved(w, r)
+	u.memberSaved(w, r, "Members of group %s are now %s %s in %s.", b.GroupName, article(b.Role), b.Role, pname)
 }
 
 // memberRemovals confirm and remove a person's or a group's role.
@@ -169,4 +172,12 @@ func (u *UI) removedMember(d deletion) deletion {
 		return done(r)
 	}
 	return d
+}
+
+// article is "a" or "an" for a role name.
+func article(role string) string {
+	if strings.IndexAny(role, "aeiou") == 0 {
+		return "an"
+	}
+	return "a"
 }
