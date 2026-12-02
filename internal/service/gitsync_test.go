@@ -588,3 +588,44 @@ func TestRepositorySyncReadableNames(t *testing.T) {
 		t.Fatalf("duplicate sync = %+v", rec)
 	}
 }
+
+// Syncs without a user (interval, webhook, a job's sync step) resolve the
+// credentials an inventory references: the repository was authorized
+// when it was added, not on each sync.
+func TestRepositorySyncWithoutUserResolvesCredentials(t *testing.T) {
+	f := newFixture(t)
+	_, pa, _, _, _ := f.projectWithRoles()
+	mirrors, _ := gitsync.New(t.TempDir())
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+	key, _ := sshKey(t, "")
+	for _, name := range []string{"deploy", "root"} {
+		in := CredentialInput{Name: name, Type: store.CredentialSSHKey, Fields: map[string]string{"username": name}, Secrets: map[string]string{"private_key": key}}
+		if _, err := f.svc.CreateCredential(pa, "web", in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := newGitSource(t)
+	src.write(".command-control/inventory.yaml", `apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: lab}
+spec:
+  default_credential: deploy
+  nodes:
+    - {name: lab-01, hostname: 10.0.0.1, credential: root}
+`)
+	src.commit("first")
+	repo, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: src.dir, SyncInterval: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	f.svc.SyncDueRepositories(ctx, map[string]time.Time{})
+	syncs, err := f.store.ListRepositorySyncs(ctx, repo.ID, 10)
+	if err != nil || len(syncs) != 1 || syncs[0].Status != store.SyncSucceeded {
+		t.Fatalf("syncs = %+v %v", syncs, err)
+	}
+	inv, err := f.svc.GetInventory(pa, "web", "lab")
+	if err != nil || inv.DefaultCredential != "deploy" {
+		t.Fatalf("inventory = %+v %v", inv, err)
+	}
+}

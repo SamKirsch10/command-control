@@ -447,7 +447,7 @@ func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r s
 	v.check(slices.Contains([]string{store.InventoryStatic, store.InventoryAnsibleFile, store.InventoryAnsiblePlugin}, spec.Kind),
 		"spec.kind", "must be static, ansible-file or ansible-plugin")
 	validateInventorySettings(&v, res.Description, spec.HostKeyPolicy, spec.DefaultUsername, spec.DefaultPort)
-	cred, err := s.credentialRef(ctx, &v, p, "spec.default_credential", spec.DefaultCredential)
+	cred, err := s.resolveCredential(ctx, &v, p, "spec.default_credential", spec.DefaultCredential)
 	if err != nil {
 		v.add("spec.default_credential", "%v", err)
 	}
@@ -469,7 +469,7 @@ func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r s
 			nn.Tags = normalizeTags(&nv, n.Tags)
 			nn.Attributes = normalizeAttributes(&nv, n.Attributes)
 			nn.HostKey = normalizeHostKey(&nv, n.HostKey)
-			if nn.CredentialID, err = s.credentialRef(ctx, &nv, p, "credential", n.Credential); err != nil {
+			if nn.CredentialID, err = s.resolveCredential(ctx, &nv, p, "credential", n.Credential); err != nil {
 				nv.add("credential", "%v", err)
 			}
 			if names[nn.Name] {

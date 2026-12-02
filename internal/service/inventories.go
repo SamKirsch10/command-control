@@ -402,12 +402,23 @@ func (s *Service) credentialNames(ctx context.Context, projectID string) (map[st
 // credentialRef resolves a credential name in the project to its ID. An
 // empty name means no credential. Referencing one requires credential:use.
 func (s *Service) credentialRef(ctx context.Context, v *validator, p store.Project, field, name string) (*string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		return nil, nil
 	}
 	if _, _, err := s.authorizeProject(ctx, p.Name, auth.PermCredentialUse); err != nil {
 		return nil, err
+	}
+	return s.resolveCredential(ctx, v, p, field, name)
+}
+
+// resolveCredential resolves a credential name like credentialRef, without
+// checking the caller. Repository syncs use it: they often run without a
+// user, and the repository was authorized when it was added (like a Git
+// webhook's credential).
+func (s *Service) resolveCredential(ctx context.Context, v *validator, p store.Project, field, name string) (*string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
 	}
 	c, err := s.store.GetCredentialByName(ctx, p.ID, name)
 	if errors.Is(err, store.ErrNotFound) {
