@@ -389,7 +389,12 @@ func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi
 			hv[k] = v
 		}
 		hv["ansible_host"] = n.Hostname
-		hv["ansible_port"] = n.Port
+		// Only a node's own port: the inventory's default is for command and
+		// script steps, and Ansible's settings (group_vars, ansible.cfg, the
+		// connection's default) choose otherwise (D-114).
+		if n.OwnPort {
+			hv["ansible_port"] = n.Port
+		}
 		if n.Username != "" {
 			hv["ansible_user"] = n.Username
 		}

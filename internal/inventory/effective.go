@@ -2,7 +2,11 @@
 // the execution engine.
 package inventory
 
-import "github.com/samkirsch10/command-control/internal/store"
+import (
+	"strings"
+
+	"github.com/samkirsch10/command-control/internal/store"
+)
 
 // Effective resolves a node's connection settings (D-067): the node's own
 // values win over the inventory's defaults, and the username finally falls
@@ -29,4 +33,19 @@ func Effective(n store.Node, inv store.Inventory, creds map[string]store.Credent
 		username = cred.Fields["username"]
 	}
 	return username, port, cred
+}
+
+// UsesSSH reports whether Ansible reaches a node over SSH, going by its
+// ansible_connection attribute. The UI shows the connection's default port
+// for other connections, such as winrm or psrp (D-114).
+func UsesSSH(attributes map[string]string) bool {
+	c := attributes["ansible_connection"]
+	if i := strings.LastIndexByte(c, '.'); i >= 0 {
+		c = c[i+1:] // ansible.builtin.ssh
+	}
+	switch c {
+	case "", "ssh", "smart", "paramiko", "paramiko_ssh":
+		return true
+	}
+	return false
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -277,5 +278,41 @@ func TestProjectSidebar(t *testing.T) {
 	resp, body := e.do(outsider, "GET", "/projects/web/members", nil)
 	if resp.StatusCode != 404 || strings.Contains(body, "project-nav") {
 		t.Fatalf("outsider: %d, sidebar shown: %v", resp.StatusCode, strings.Contains(body, "project-nav"))
+	}
+}
+
+// A node's page shows its settings and attributes in full; JSON values are
+// indented and WinRM nodes don't claim the SSH port.
+func TestNodePage(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.setupTargets(pa)
+	attrs := "ansible_connection=winrm\nos=windows\n"
+	for i := range 9 {
+		attrs += fmt.Sprintf("extra_%d=v%d\n", i, i)
+	}
+	attrs += `disks=[{"name":"C:","size":"64G"}]`
+	resp, body := e.do(pa, "POST", "/projects/web/inventories/prod/nodes/new", url.Values{
+		"name": {"win-01"}, "hostname": {"10.0.3.5"}, "tags": {"windows"}, "attributes": {attrs},
+	})
+	wantRedirect(t, resp, body, "/projects/web/inventories/prod")
+
+	_, body = e.do(pa, "GET", "/projects/web/inventories/prod", nil)
+	if !strings.Contains(body, `href="/projects/web/inventories/prod/nodes/win-01"`) || !strings.Contains(body, "12 attributes</a>") ||
+		!strings.Contains(body, "winrm default") {
+		t.Fatalf("inventory page:\n%s", body)
+	}
+	resp, body = e.do(pa, "GET", "/projects/web/inventories/prod/nodes/win-01", nil)
+	for _, want := range []string{
+		"10.0.3.5", "winrm default", `data-filter-rows="#attribute-rows"`, `data-filter-text="os windows"`,
+		"&#34;name&#34;: &#34;C:&#34;,\n", // indented JSON
+		`href="/projects/web/inventories/prod?filter=tags%3Awindows"`, `href="/projects/web/inventories/prod/nodes/win-01/edit"`,
+	} {
+		if resp.StatusCode != 200 || !strings.Contains(body, want) {
+			t.Fatalf("node page lacks %q: %d\n%s", want, resp.StatusCode, body)
+		}
+	}
+	if resp, _ = e.do(pa, "GET", "/projects/web/inventories/prod/nodes/nope", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing node: %d", resp.StatusCode)
 	}
 }

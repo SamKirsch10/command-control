@@ -1,0 +1,61 @@
+{{define "title"}}{{.Data.Node.Name}} · {{.Data.Inventory.Name}} · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$n := $d.Node}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{$n.Name}}</h1>
+    <p class="muted">Node in inventory <a href="{{$d.BaseURL}}">{{$d.Inventory.Name}}</a>{{if ne $d.Inventory.Kind "static"}}, from its Ansible inventory; refresh the inventory to update it{{end}}.</p>
+  </div>
+  {{if $d.CanEdit}}<div class="head-actions">
+    <a class="button secondary" href="{{$d.BaseURL}}/nodes/{{$n.Name}}/edit">Edit</a>
+  </div>{{end}}
+</div>
+
+<dl class="facts">
+  <div><dt>Hostname</dt><dd class="mono">{{$n.Hostname}}</dd></div>
+  <div><dt>User</dt><dd>{{if $n.Username}}{{$n.EffectiveUsername}}{{else if $n.EffectiveUsername}}{{$n.EffectiveUsername}} <span class="muted small">inherited</span>{{else}}<span class="muted">-</span>{{end}}</dd></div>
+  <div><dt>Port</dt><dd>{{if $n.Port}}{{$n.EffectivePort}}{{else if usesSSH $n.Attributes}}{{$n.EffectivePort}} <span class="muted small" title="Ansible steps use Ansible's settings: group_vars, ansible.cfg or the connection's default">inherited, for command and script steps</span>{{else}}{{index $n.Attributes "ansible_connection"}} default <span class="muted small">(SSH: {{$n.EffectivePort}})</span>{{end}}</dd></div>
+  <div><dt>Credential</dt><dd>{{if $n.Credential}}{{$n.EffectiveCredential}}{{else if $n.EffectiveCredential}}{{$n.EffectiveCredential}} <span class="muted small">inherited</span>{{else}}<span class="muted">-</span>{{end}}</dd></div>
+  <div><dt>Connection</dt><dd>{{with index $n.Attributes "ansible_connection"}}{{.}}{{else}}ssh{{end}}</dd></div>
+</dl>
+
+<section class="section">
+  <h2>Tags</h2>
+  {{if $n.Tags}}<p>{{range $n.Tags}}<a class="tag" href="{{$d.BaseURL}}?filter={{printf "tags:%s" . | urlquery}}" title="Nodes tagged {{.}}">{{.}}</a> {{end}}</p>
+  <p class="muted small">Select the nodes with a tag in filters with <code>tags:{{index $n.Tags 0}}</code>; choose one to see them.</p>
+  {{else}}<p class="muted">No tags.</p>{{end}}
+</section>
+
+<section class="section" id="attributes">
+  <h2>Attributes {{with $n.Attributes}}<span class="muted small">({{len .}})</span>{{end}}</h2>
+  {{if $n.Attributes}}
+  {{if gt (len $n.Attributes) 8}}<p><input type="search" class="attr-filter" data-filter-rows="#attribute-rows" placeholder="Filter attributes" aria-label="Filter attributes"></p>{{end}}
+  <div class="table-wrap">
+  <table class="table attr-table">
+    <thead><tr><th>Name</th><th>Value</th></tr></thead>
+    <tbody id="attribute-rows">
+    {{range $k, $v := $n.Attributes}}
+      {{$p := prettyValue $v}}
+      <tr data-filter-text="{{$k}} {{$v}}">
+        <td class="mono nowrap">{{$k}}</td>
+        <td>{{if ne $p $v}}<pre class="attr-value">{{$p}}</pre>{{else if eq $v ""}}<span class="muted">empty</span>{{else}}<span class="mono attr-value">{{$v}}</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Ansible sees them as host variables; command and script steps as <code>${node.attr.NAME}</code>; filters match them with <code>NAME=VALUE</code>.</p>
+  {{else}}<p class="muted">No attributes.</p>{{end}}
+</section>
+
+<section class="section">
+  <h2>SSH host key</h2>
+  {{if eq $d.Inventory.HostKeyPolicy "insecure"}}<p class="warn">The inventory doesn't verify host keys.</p>{{end}}
+  {{with $n.HostKey}}<p>Pre-loaded key:</p><pre class="mono wrap">{{.}}</pre>{{end}}
+  {{if $d.HostKeys}}
+  <dl class="kv">{{range $d.HostKeys}}<dt>Trusted {{ts .CreatedAt}}</dt><dd class="mono">{{.Fingerprint}}</dd>{{end}}</dl>
+  <p class="muted small">Manage them on the <a href="/projects/{{$d.Project}}/host-keys">Host keys</a> page.</p>
+  {{else if not $n.HostKey}}<p class="muted">None trusted yet{{if eq $d.Inventory.HostKeyPolicy "tofu"}}; the first SSH connection stores it{{end}}.</p>{{end}}
+</section>
+{{end}}

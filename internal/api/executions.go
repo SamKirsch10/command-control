@@ -368,7 +368,16 @@ func (s *OutputStream) Serve(w http.ResponseWriter) error {
 	if err := backlog(); err != nil {
 		return err
 	}
-	if st, err := status(); err != nil || store.ExecutionFinished(st) {
+	if ex, err := s.svc.GetExecution(s.ctx, s.project, s.ex.ID); err != nil {
+		return err
+	} else if store.ExecutionFinished(ex.Status) {
+		// It finished after the backlog was read: send what came in between.
+		if err := backlog(); err != nil {
+			return err
+		}
+		_, err := status()
+		return err
+	} else if err := write("status", "", ex.Status); err != nil {
 		return err
 	}
 	tick := time.NewTicker(heartbeat)

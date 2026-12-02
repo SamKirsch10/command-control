@@ -2,10 +2,12 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -467,5 +469,40 @@ func TestInventorySyncInContainer(t *testing.T) {
 	r.Run(context.Background(), workerapi.Assignment{Plan: p, Snapshots: snaps}, rec)
 	if out := rec.output(""); rec.status != store.ExecFailed || !strings.Contains(out, "isn't available in the image "+image) {
 		t.Fatalf("missing plugin in image: %s\n%s", rec.status, out)
+	}
+}
+
+// Ansible gets only ports set on nodes; otherwise its own settings choose
+// (D-114).
+func TestInventoryPortsByConnection(t *testing.T) {
+	ws := workspace{dir: t.TempDir()}
+	nodes := []workerapi.Node{
+		{Name: "linux", Hostname: "10.0.0.1", Port: 22},
+		{Name: "win", Hostname: "10.0.0.2", Port: 22, Attributes: map[string]string{"ansible_connection": "winrm"}},
+		{Name: "win-https", Hostname: "10.0.0.3", Port: 5986, OwnPort: true, Attributes: map[string]string{"ansible_connection": "ansible.windows.winrm"}},
+		{Name: "fq-ssh", Hostname: "10.0.0.4", Port: 2222, Attributes: map[string]string{"ansible_connection": "ansible.builtin.ssh"}},
+	}
+	if _, err := (&execution{}).writeInventory(ws, jobs.Step{}, nodes); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(ws.host("inventory.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inv struct {
+		All struct {
+			Hosts map[string]map[string]any `json:"hosts"`
+		} `json:"all"`
+	}
+	if err := json.Unmarshal(b, &inv); err != nil {
+		t.Fatal(err)
+	}
+	ports := map[string]any{}
+	for name, hv := range inv.All.Hosts {
+		ports[name] = hv["ansible_port"]
+	}
+	want := map[string]any{"linux": nil, "win": nil, "win-https": float64(5986), "fq-ssh": nil}
+	if !reflect.DeepEqual(ports, want) {
+		t.Fatalf("ports = %v, want %v\n%s", ports, want, b)
 	}
 }

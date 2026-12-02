@@ -30,7 +30,9 @@ apply, see [Credentials](credentials.md#which-credential-connects-to-a-node)), *
 
 Create one with **New inventory**, set defaults (username, port, credential, host key
 policy), then **Add node**. The inventory page has a live filter box that shows which nodes an
-expression matches. As YAML (in a [repository](git-repositories.md)):
+expression matches. Choose a node's name for its page: its effective connection settings,
+its tags (each links to the nodes that share it), all its attributes with a filter box and JSON
+values indented, and its trusted SSH host keys. As YAML (in a [repository](git-repositories.md)):
 
 ```yaml
 apiVersion: command-control/v1
@@ -51,6 +53,15 @@ spec:
       hostname: 10.0.2.21
       tags: [db]
 ```
+
+### Ports and Ansible
+
+The inventory's default port is for **command and script steps**, which connect with SSH.
+Ansible steps don't get it: Ansible chooses the port from its own settings, such as
+`group_vars` next to the playbook, `ansible.cfg`, or the connection's default (22 for SSH,
+5985 or 5986 for WinRM). A port set on a node itself, including `ansible_port` from an
+Ansible inventory, is passed to Ansible as that host's `ansible_port`. So a mixed inventory
+with Windows hosts (`ansible_connection: winrm`) works without per-node ports.
 
 ## SSH host keys
 

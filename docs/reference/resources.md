@@ -93,7 +93,7 @@ such as `${option.version}`, and the CLI's `-p`.
 |-------|---------|-------|
 | `kind` | `static` | `static`, `ansible-file` or `ansible-plugin`. |
 | `host_key_policy` | `tofu` | `tofu`, `strict` or `insecure`. |
-| `default_username`, `default_port`, `default_credential` | `22` for the port | Defaults for nodes. |
+| `default_username`, `default_port`, `default_credential` | `22` for the port | Defaults for nodes. The default port is for command and script steps; Ansible steps use Ansible's own port settings unless a node sets its own port. |
 | `nodes` | | Static only: `name`, `hostname`, `port`, `username`, `tags`, `attributes`, `credential`, `host_key`. |
 | `repository`, `path` | | `ansible-file`: the inventory file or directory. `ansible-plugin`: a plugin config file (instead of `config`). |
 | `plugin` | | `ansible-plugin`: the fully qualified plugin name. |

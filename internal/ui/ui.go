@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"html/template"
 	"io/fs"
@@ -51,7 +53,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{
-		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node_form",
+		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node", "node_form",
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
 		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings", "audit",
@@ -161,6 +163,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+inv+"/delete", u.deleteAction(delInv))
 	mux.HandleFunc("GET "+inv+"/nodes/new", u.newNode)
 	mux.HandleFunc("POST "+inv+"/nodes/new", u.createNode)
+	mux.HandleFunc("GET "+node, u.nodePage)
 	mux.HandleFunc("GET "+node+"/edit", u.editNode)
 	mux.HandleFunc("POST "+node+"/edit", u.updateNode)
 	mux.HandleFunc("GET "+node+"/delete", u.deletePage(delNode))
@@ -340,12 +343,14 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"has":      slices.Contains[[]string],
-	"lower":    strings.ToLower,
-	"join":     strings.Join,
-	"kvLines":  formatKeyValues,
-	"contains": strings.Contains,
-	"base":     path.Base,
+	"has":         slices.Contains[[]string],
+	"lower":       strings.ToLower,
+	"join":        strings.Join,
+	"kvLines":     formatKeyValues,
+	"contains":    strings.Contains,
+	"usesSSH":     inventory.UsesSSH,
+	"prettyValue": prettyValue,
+	"base":        path.Base,
 	// withBlank appends an empty entry, for "add another" pickers.
 	"duration":  jobs.FormatDuration,
 	"withBlank": func(s []string) []string { return append(slices.Clone(s), "") },
@@ -651,4 +656,18 @@ func (u *UI) oidcCallback(w http.ResponseWriter, r *http.Request) {
 // flash confirms an action on the page the browser is redirected to.
 func (u *UI) flash(w http.ResponseWriter, format string, args ...any) {
 	u.authn.SetFlash(w, fmt.Sprintf(format, args...))
+}
+
+// prettyValue indents an attribute value holding a JSON object or array
+// (Ansible inventories store non-string variables as JSON).
+func prettyValue(v string) string {
+	t := strings.TrimSpace(v)
+	if !strings.HasPrefix(t, "{") && !strings.HasPrefix(t, "[") {
+		return v
+	}
+	var out bytes.Buffer
+	if json.Indent(&out, []byte(t), "", "  ") != nil {
+		return v
+	}
+	return out.String()
 }

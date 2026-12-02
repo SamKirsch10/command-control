@@ -309,7 +309,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 		}
 		username, port, cred := inventory.Effective(n, inv, credsByID)
 		node := workerapi.Node{
-			Name: n.Name, Hostname: n.Hostname, Port: port, Username: username, Tags: n.Tags,
+			Name: n.Name, Hostname: n.Hostname, Port: port, OwnPort: n.Port != nil, Username: username, Tags: n.Tags,
 			Attributes: n.Attributes, HostKeyPolicy: inv.HostKeyPolicy,
 		}
 		if n.HostKey != "" {

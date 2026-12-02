@@ -190,6 +190,12 @@ button.primary.inline { width: auto; margin-top: 0; padding: 0.55rem 1.2rem; }
 .attr-list { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.6rem; margin: 0.4rem 0 0; font-family: var(--mono); }
 .attr-list dt { color: var(--muted); }
 .attr-list dd { margin: 0; overflow-wrap: anywhere; }
+.attr-table td { vertical-align: top; }
+.attr-value { overflow-wrap: anywhere; white-space: pre-wrap; }
+pre.attr-value { margin: 0; font-size: 0.85rem; max-height: 20rem; overflow: auto; }
+.attr-filter { max-width: 22rem; }
+a.tag { text-decoration: none; }
+a.tag:hover { text-decoration: underline; }
 .table td.actions { text-align: right; white-space: nowrap; }
 .table td.actions form { display: inline; margin: 0; }
 .tag { display: inline-block; padding: 0 0.4rem; border-radius: 4px; background: var(--tag-bg); font-size: 0.8rem; font-family: var(--mono); }

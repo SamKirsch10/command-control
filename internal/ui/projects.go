@@ -641,6 +641,53 @@ func (u *UI) createNode(w http.ResponseWriter, r *http.Request) {
 	u.nodeFormPage(w, r, http.StatusBadRequest, nodeFormData{Form: f, Errors: errs})
 }
 
+type nodeData struct {
+	Project   string
+	Inventory service.InventoryView
+	Node      service.NodeView
+	BaseURL   string // the inventory's
+	Crumbs    []crumb
+	CanEdit   bool
+	// HostKeys are the keys trusted for the node's host and SSH port.
+	HostKeys []store.HostKey
+}
+
+// nodePage shows one node: its connection settings, tags and attributes.
+func (u *UI) nodePage(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	ctx, pname, iname := r.Context(), r.PathValue("project"), r.PathValue("inventory")
+	_, access, err := u.svc.ProjectAccess(ctx, pname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	inv, err := u.svc.GetInventory(ctx, pname, iname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	n, err := u.svc.GetNode(ctx, pname, iname, r.PathValue("node"))
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	d := nodeData{
+		Project: pname, Inventory: inv, Node: n, BaseURL: inventoryURL(pname, iname),
+		CanEdit: access.Can(auth.PermInventoryEdit) && !inv.Origin.FromGit() && inv.Kind == store.InventoryStatic,
+		Crumbs:  append(sectionCrumbs(pname, "inventories"), crumb{Label: iname, URL: inventoryURL(pname, iname)}, crumb{Label: n.Name}),
+	}
+	if keys, err := u.svc.ListHostKeys(ctx, pname); err == nil {
+		for _, k := range keys {
+			if strings.EqualFold(k.Host, n.Hostname) && k.Port == n.EffectivePort {
+				d.HostKeys = append(d.HostKeys, k)
+			}
+		}
+	}
+	u.render(w, r, http.StatusOK, "node", d)
+}
+
 func (u *UI) editNode(w http.ResponseWriter, r *http.Request) {
 	if requireUser(w, r) == nil {
 		return

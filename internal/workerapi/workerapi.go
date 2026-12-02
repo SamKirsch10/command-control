@@ -38,9 +38,12 @@ type Plan struct {
 
 // Node is a resolved target with effective connection settings.
 type Node struct {
-	Name       string
-	Hostname   string
-	Port       int
+	Name     string
+	Hostname string
+	Port     int
+	// OwnPort is set when the port is the node's own rather than the
+	// inventory's default, which Ansible steps don't use (D-114).
+	OwnPort    bool `json:",omitempty"`
 	Username   string
 	Tags       []string
 	Attributes map[string]string

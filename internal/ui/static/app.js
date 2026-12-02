@@ -249,8 +249,23 @@
     });
   }
 
+  // An input with data-filter-rows="<selector>" hides the rows under it whose
+  // data-filter-text doesn't contain what's typed: a node's attributes.
+  function initRowFilters() {
+    document.querySelectorAll("[data-filter-rows]").forEach(function (input) {
+      var rows = document.querySelectorAll(input.dataset.filterRows + " [data-filter-text]");
+      input.addEventListener("input", function () {
+        var q = input.value.trim().toLowerCase();
+        rows.forEach(function (row) {
+          row.hidden = q !== "" && row.dataset.filterText.toLowerCase().indexOf(q) < 0;
+        });
+      });
+    });
+  }
+
   ready(function () {
     initYAMLEditors();
+    initRowFilters();
     initStepKinds();
     initLog();
     initMenus();
