@@ -99,9 +99,18 @@ func TestSchedules(t *testing.T) {
 	s, _ = f.store.UpdateSchedule(ctx, s)
 	f.svc.RunDueSchedules(ctx, time.Now())
 	ev, _ = f.svc.ScheduleEvents(viewer, "web", "nightly", 10)
-	if len(ev) < 4 || ev[0].Status != store.ScheduleMissed {
+	// The three days before are missed. (Today's fire time can be on time,
+	// when the test runs just after it.)
+	missed := 0
+	for _, e := range ev {
+		if e.Status == store.ScheduleMissed {
+			missed++
+		}
+	}
+	if missed < 3 {
 		t.Fatalf("skip events = %+v", ev)
 	}
+	startedBefore := len(ev) - missed
 	recent := time.Now().Add(-5 * time.Minute).Truncate(time.Minute)
 	in.Spec.Cron, in.Spec.Timezone = fmt.Sprintf("%d * * * *", recent.UTC().Minute()), "UTC"
 	in.Spec.Misfire, in.Spec.MisfireGrace = store.MisfireRunOnce, jobs.Duration(time.Hour)
@@ -113,16 +122,16 @@ func TestSchedules(t *testing.T) {
 	_, _ = f.store.UpdateSchedule(ctx, s)
 	f.svc.RunDueSchedules(ctx, time.Now())
 	ev, _ = f.svc.ScheduleEvents(viewer, "web", "nightly", 100)
-	started := 0
+	started := -startedBefore // only this phase's runs
 	for _, e := range ev {
 		if e.Status == store.ScheduleStarted {
-			started++
-			if started == 1 && !strings.Contains(e.Message, "catch-up") {
+			if started == -startedBefore && !strings.Contains(e.Message, "catch-up") {
 				t.Errorf("catch-up message = %q", e.Message)
 			}
+			started++
 		}
 	}
-	if started != 2 {
+	if started != 1 {
 		t.Fatalf("run-once started %d runs: %+v", started, ev)
 	}
 

@@ -46,10 +46,10 @@ func TestRepositoryPages(t *testing.T) {
 		t.Fatal("repositories page doesn't list the repository")
 	}
 
-	// The job is read-only, with a way to detach it.
+	// The job is read-only, with a way to detach it; Edit leads to a download (D-113).
 	_, body = e.do(pa, "GET", "/projects/web/jobs/uptime", nil)
 	if !strings.Contains(body, "Defined in repository") || !strings.Contains(body, ".command-control/jobs.yaml") ||
-		strings.Contains(body, "/jobs/uptime/edit") || !strings.Contains(body, "Detach from the repository") {
+		!strings.Contains(body, "download the repository file") || !strings.Contains(body, "Detach from the repository") {
 		t.Fatalf("job page:\n%s", body)
 	}
 	// It runs the script from the repository.
@@ -101,5 +101,54 @@ func TestRepositoryPages(t *testing.T) {
 	if !strings.Contains(body, `value="inventory/hosts.ini"`) || !strings.Contains(body, `<option value="ansible-file" selected>`) ||
 		!strings.Contains(body, `<option value="vault-prod" selected>vault-prod</option>`) || !strings.Contains(body, "Add another…") {
 		t.Fatalf("edit form:\n%s", body)
+	}
+}
+
+// A job from a repository opens in the editor; Download gives its file with
+// the change, to commit (D-113).
+func TestEditGitJobDownloads(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.setupTargets(pa)
+	dir := t.TempDir()
+	repo, _ := git.PlainInitWithOptions(dir, &git.PlainInitOptions{InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")}})
+	file := "# Our jobs\napiVersion: command-control/v1\nkind: Job\nmetadata: {name: Uptime check}\n" +
+		"spec:\n  targets: {inventory: prod}\n  steps:\n    - {id: up, script: {path: scripts/up.sh}}\n" +
+		"---\napiVersion: command-control/v1\nkind: Job\nmetadata: {name: Other}\nspec: {targets: {inventory: prod}, steps: [{command: other}]}\n"
+	for name, content := range map[string]string{".command-control/jobs.yaml": file, "scripts/up.sh": "#!/bin/sh\nuptime\n"} {
+		os.MkdirAll(filepath.Join(dir, filepath.Dir(name)), 0o755)
+		os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)
+	}
+	wt, _ := repo.Worktree()
+	wt.AddWithOptions(&git.AddOptions{All: true})
+	wt.Commit("init", &git.CommitOptions{Author: &object.Signature{Name: "alice", When: time.Now()}})
+	if resp, body := e.do(pa, "POST", "/projects/web/repositories/new", url.Values{"name": {"infra"}, "url": {dir}, "ref": {"main"}, "sync_interval": {"0"}}); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("add repository: %d\n%s", resp.StatusCode, body)
+	}
+	edit := "/projects/web/jobs/" + url.PathEscape("Uptime check") + "/edit"
+	_, body := e.do(pa, "GET", edit, nil)
+	if !strings.Contains(body, "This job comes from repository") || !strings.Contains(body, "Download jobs.yaml") || strings.Contains(body, `value="save"`) {
+		t.Fatalf("editor:\n%s", body)
+	}
+	yaml := "apiVersion: command-control/v1\nkind: Job\nmetadata: {name: Uptime check, description: Now with a description}\n" +
+		"spec:\n  targets: {inventory: prod}\n  steps:\n    - {id: up, script: {path: scripts/up.sh}}\n    - {id: date, command: date}\n"
+	// Validate uses the repository's rules: a path without a repository is fine.
+	if _, body = e.do(pa, "POST", edit, url.Values{"tab": {"yaml"}, "yaml": {yaml}, "op": {"validate"}}); !strings.Contains(body, "The job is valid.") {
+		t.Fatalf("validate:\n%s", body)
+	}
+	resp, body := e.do(pa, "POST", edit, url.Values{"tab": {"yaml"}, "yaml": {yaml}, "op": {"download"}})
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Disposition") != `attachment; filename="jobs.yaml"` ||
+		!strings.HasPrefix(body, "# Our jobs\n") || !strings.Contains(body, "description: Now with a description") ||
+		!strings.Contains(body, "command: date") || !strings.Contains(body, "metadata: {name: Other}") {
+		t.Fatalf("download: %d %v\n%s", resp.StatusCode, resp.Header, body)
+	}
+	// Nothing was saved: the repository is still the source.
+	if j, _ := e.ui.svc.GetJob(withUser(t, e.st, "pa"), "web", "Uptime check"); len(j.Spec.Steps) != 1 {
+		t.Fatalf("the job changed: %+v", j.Spec.Steps)
+	}
+	// Invalid changes are errors on the page, not a download.
+	resp, _ = e.do(pa, "POST", edit, url.Values{"tab": {"yaml"}, "yaml": {strings.Replace(yaml, "inventory: prod", "inventory: nope", 1)}, "op": {"download"}})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid download: %d", resp.StatusCode)
 	}
 }

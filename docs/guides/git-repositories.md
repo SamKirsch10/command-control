@@ -83,6 +83,10 @@ Rules:
 - Resources from Git are **read-only** in the UI and API; their pages say which file they
   come from. **Detach** makes one local and editable; then delete its file from the
   repository, or the next sync fails.
+- A job from Git still opens in the **job editor**: change it with the form or YAML tab and
+  **Validate** as usual, then **Download** gets its file, from the repository's last sync,
+  with your changes. Other resources in the file and the comments above the job are kept.
+  Commit it in place of the old one; the next sync applies it.
 - Names must be unique, ignoring case: a sync fails if a resource already exists locally or
   comes from another repository. Local ones can be adopted; see
   [Moving existing jobs into a repository](#moving-existing-jobs-into-a-repository). Changing only the case of a name renames the resource and

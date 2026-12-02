@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	pathpkg "path"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,7 +33,12 @@ type editorData struct {
 	Inventories  []string
 	Repositories []string
 	// JobNames are the project's jobs, for job steps.
-	JobNames    []string
+	JobNames []string
+	// Git is set for a job defined in a repository: the editor downloads
+	// the changed file instead of saving (D-113).
+	Git *editorGit
+	// Project is the project's name.
+	Project     string
 	OptionTypes []string
 	// Credentials by type, for Ansible step pickers.
 	VaultCredentials    []string
@@ -42,8 +48,29 @@ type editorData struct {
 
 func jobURL(p, j string) string { return projectURL(p) + "/jobs/" + url.PathEscape(j) }
 
+// editorGit is where a job defined in a repository comes from.
+type editorGit struct {
+	Repo, Path string
+}
+
+// gitOrigin returns where an existing job comes from, or nil for a local job.
+func (u *UI) gitOrigin(r *http.Request, project, name string) *editorGit {
+	if name == "" {
+		return nil
+	}
+	j, err := u.svc.GetJob(r.Context(), project, name)
+	if err != nil || !j.Origin.FromGit() {
+		return nil
+	}
+	return &editorGit{Repo: j.OriginRepository, Path: j.Origin.Path}
+}
+
 func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d editorData) {
 	pname := r.PathValue("project")
+	d.Project = pname
+	if !d.New && d.Git == nil {
+		d.Git = u.gitOrigin(r, pname, d.Name)
+	}
 	invs, err := u.svc.ListInventories(r.Context(), pname)
 	if err != nil {
 		u.fail(w, r, err)
@@ -216,7 +243,11 @@ func (u *UI) saveJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sp := d.Spec
-		if err := u.svc.ValidateJobSpec(r.Context(), p, &sp); err != nil {
+		validate := u.svc.ValidateJobSpec
+		if !isNew && u.gitOrigin(r, pname, d.Name) != nil {
+			validate = u.svc.ValidateRepositoryJobSpec
+		}
+		if err := validate(r.Context(), p, &sp); err != nil {
 			if d.Errors = formErrors(err); d.Errors == nil {
 				u.fail(w, r, err)
 				return
@@ -225,6 +256,24 @@ func (u *UI) saveJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Notice = "The job is valid."
+	case op == "download" && !isNew:
+		path, data, err := u.svc.GitJobFile(r.Context(), pname, d.Name, d.Description, d.Spec)
+		if err != nil {
+			if d.Errors = formErrors(err); d.Errors == nil {
+				u.fail(w, r, err)
+				return
+			}
+			if d.Tab == "yaml" {
+				d.YAML = r.PostForm.Get("yaml")
+			}
+			u.editorPage(w, r, http.StatusBadRequest, d)
+			return
+		}
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(pathpkg.Base(path), `"`, "")+`"`)
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(data)
+		return
 	case op == "save":
 		var j service.JobView
 		var err error

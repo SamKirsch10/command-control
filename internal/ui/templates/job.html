@@ -10,7 +10,7 @@
   <div class="head-actions">
     {{if $d.CanRun}}{{if $d.Job.Spec.Options}}<a class="button" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run">Run…</a>
     {{else}}<form method="post" action="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run"><button type="submit">Run</button></form>{{end}}{{end}}
-    {{if and $d.CanEdit (not $d.Job.Origin.FromGit)}}<a class="button secondary" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/edit">Edit</a>{{end}}
+    {{if $d.CanEdit}}<a class="button secondary" href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/edit"{{if $d.Job.Origin.FromGit}} title="Edit, then download the repository file with your changes"{{end}}>Edit</a>{{end}}
     <a class="button secondary" href="/projects/{{$d.Project}}/export.yaml?resource=job/{{$d.Job.Name}}" title="This job as YAML, to apply or commit to a repository">Export YAML</a>
   </div>
 </div>

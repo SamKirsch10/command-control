@@ -8,6 +8,13 @@
 {{$d := .Data}}
 {{template "crumbs" $d.Crumbs}}
 <h1>{{if $d.New}}New job{{else}}Edit job <span>{{$d.Name}}</span>{{end}}</h1>
+{{with $d.Git}}
+<div class="notice" role="status">
+  <p><strong>This job comes from repository <a href="/projects/{{$.Data.Project}}/repositories/{{.Repo}}">{{.Repo}}</a></strong>, file <code>{{.Path}}</code>.
+    Changes can't be saved here: <strong>Download</strong> gives you that file with your changes, from the repository's last sync, to commit in its place.
+    The next sync applies it.</p>
+</div>
+{{end}}
 
 <form method="post" class="form editor" id="job-editor">
   <input type="hidden" name="tab" value="{{$d.Tab}}">
@@ -432,7 +439,8 @@
   {{end}}
 
   <div class="form-actions sticky-actions">
-    <button type="submit" name="op" value="save" class="primary inline">{{if $d.New}}Create job{{else}}Save{{end}}</button>
+    {{if $d.Git}}<button type="submit" name="op" value="download" class="primary inline" title="The repository file with your changes">Download {{base $d.Git.Path}}</button>
+    {{else}}<button type="submit" name="op" value="save" class="primary inline">{{if $d.New}}Create job{{else}}Save{{end}}</button>{{end}}
     <button type="submit" name="op" value="validate" class="secondary">Validate</button>
     <a href="{{$d.CancelURL}}">Cancel</a>
   </div>

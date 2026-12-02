@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -344,6 +345,7 @@ var funcs = template.FuncMap{
 	"join":     strings.Join,
 	"kvLines":  formatKeyValues,
 	"contains": strings.Contains,
+	"base":     path.Base,
 	// withBlank appends an empty entry, for "add another" pickers.
 	"duration":  jobs.FormatDuration,
 	"withBlank": func(s []string) []string { return append(slices.Clone(s), "") },
