@@ -188,7 +188,7 @@ func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerap
 		e.metrics.started.Inc()
 		e.publish(ex.ID, logstore.Event{Status: store.ExecDispatched})
 		ex.Worker = worker
-		return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: e}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
+		return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: e, Actions: e}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
 	}
 	return workerapi.Assignment{}, nil, nil
 }
@@ -458,6 +458,11 @@ func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
 	}
 	e.closeCancel(id)
 	e.unregisterCancel(id)
+	if ok {
+		// In the background: Cancel, which may have called finish, holds
+		// the claim lock that cancelling a child takes.
+		go e.cancelStepChildren(context.WithoutCancel(ctx), id, "its parent run finished "+status)
+	}
 	if ok {
 		e.metrics.finished.WithLabelValues(status).Inc()
 		e.publish(id, logstore.Event{Status: status})

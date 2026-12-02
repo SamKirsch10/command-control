@@ -2369,13 +2369,31 @@ components:
 
     JobStep:
       type: object
-      description: Set exactly one of command, script and ansible.
+      description: Set exactly one of command, script, ansible, job, sync and refresh.
       properties:
         id: { type: string, description: 'Stable id for ${steps.<id>.outputs.<key>}; defaults from the name.' }
         name: { type: string }
         command: { type: string }
         script: { $ref: "#/components/schemas/JobScript" }
         ansible: { $ref: "#/components/schemas/JobAnsible" }
+        job:
+          type: object
+          description: Run another job of the project and wait for it; its job outputs become the step's outputs.
+          required: [name]
+          properties:
+            name: { type: string }
+            options: { $ref: "#/components/schemas/StringMap" }
+        sync:
+          type: object
+          description: Sync a repository now; later steps use the synced commit (output `commit`).
+          properties:
+            repository: { type: string, description: Empty for the repository the job is defined in. }
+        refresh:
+          type: object
+          description: Refresh an Ansible inventory and wait for it.
+          required: [inventory]
+          properties:
+            inventory: { type: string }
         timeout: { $ref: "#/components/schemas/Duration" }
         on_error: { type: string, enum: [fail, continue, retry], default: fail }
         retry: { $ref: "#/components/schemas/JobRetry" }

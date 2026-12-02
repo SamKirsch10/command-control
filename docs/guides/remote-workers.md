@@ -46,8 +46,11 @@ needed. Certificates last 30 days and renew themselves.
   labels. Every worker also has the label `worker=<name>`, so `worker_selector: {worker: dmz-1}`
   pins a job to one worker.
 - **Capabilities:** command and script steps need `ssh`; Ansible steps need `ansible-host`
-  (Ansible installed) or `ansible-container` (podman or docker). Workers detect theirs at start.
-- **Capacity:** how many executions a worker runs at once (default 4).
+  (Ansible installed) or `ansible-container` (podman or docker); `job`, `sync` and `refresh`
+  steps need `actions`, which every worker of this version or later has. Workers detect theirs
+  at start.
+- **Capacity:** how many executions a worker runs at once (default 4). A `job` step that waits
+  for its run lets the worker take one more meanwhile.
 
 A run that no connected worker can take stays queued, and its page says why.
 

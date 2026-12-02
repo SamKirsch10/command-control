@@ -21,6 +21,11 @@ type SystemHooks interface {
 	// JobFinished evaluates a job execution's outputs and starts chained
 	// jobs; it returns notes for the execution's output.
 	JobFinished(ctx context.Context, ex store.Execution, status string) []string
+	// StartStepChild starts the run a job or refresh step waits for (D-111).
+	StartStepChild(ctx context.Context, ex store.Execution, step int, st jobs.Step, options map[string]string) (store.Execution, error)
+	// SyncStep syncs a sync step's repository and returns the execution's
+	// repository pins at the synced commit.
+	SyncStep(ctx context.Context, ex store.Execution, st jobs.Step) (map[string]store.PinnedRepository, store.RepositorySync, error)
 }
 
 // SnapshotFunc returns the path of a repository commit's snapshot.

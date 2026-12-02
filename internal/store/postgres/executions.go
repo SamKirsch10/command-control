@@ -115,6 +115,7 @@ func toExecution(r gen.Execution) (store.Execution, error) {
 		Repositories:      decodeCol[map[string]store.PinnedRepository](&c, r.Repositories, "repositories"),
 		Outputs:           decodeCol[map[string]string](&c, r.Outputs, "outputs"),
 		ParentExecutionID: fromNullString(r.ParentExecutionID), ChainDepth: int(r.ChainDepth), TriggerID: r.TriggerID,
+		ParentStep:   fromNullIntCol(r.ParentStep),
 		DispatchedAt: c.nullTime(r.DispatchedAt), StartedAt: c.nullTime(r.StartedAt), FinishedAt: c.nullTime(r.FinishedAt),
 	}
 	return e, c.err
@@ -139,7 +140,7 @@ func (q queries) CreateExecution(ctx context.Context, e store.NewExecution) (sto
 		SecretOptions: e.SecretOptions, Trigger: e.Trigger, TriggeredBy: nullString(e.TriggeredBy),
 		TriggeredByName: e.TriggeredByName, RetryOf: nullString(e.RetryOf), AvoidWorker: e.AvoidWorker, QueuedAt: timeCol(store.Now()),
 		Repositories: jsonCol(e.Repositories, "{}"), ParentExecutionID: nullString(e.ParentExecutionID),
-		ChainDepth: intCol(e.ChainDepth), TriggerID: e.TriggerID,
+		ChainDepth: intCol(e.ChainDepth), TriggerID: e.TriggerID, ParentStep: nullIntCol(e.ParentStep),
 	})
 	if err != nil {
 		return store.Execution{}, mapErr(err, "create execution")
@@ -401,4 +402,33 @@ func (q queries) ListHostKeys(ctx context.Context, projectID string) ([]store.Ho
 func (q queries) DeleteHostKey(ctx context.Context, projectID, id string) error {
 	n, err := q.q.DeleteHostKey(ctx, gen.DeleteHostKeyParams{ID: id, ProjectID: projectID})
 	return rowsOrNotFound(n, err, "delete host key "+id)
+}
+
+func (q queries) GetStepChild(ctx context.Context, parentID string, step int) (store.Execution, error) {
+	r, err := q.q.GetStepChild(ctx, gen.GetStepChildParams{ParentExecutionID: nullString(&parentID), ParentStep: nullIntCol(&step)})
+	if err != nil {
+		return store.Execution{}, mapErr(err, "step child")
+	}
+	return toExecution(r)
+}
+
+func (q queries) ListActiveStepChildren(ctx context.Context, parentID string) ([]store.Execution, error) {
+	rows, err := q.q.ListActiveStepChildren(ctx, nullString(&parentID))
+	if err != nil {
+		return nil, mapErr(err, "step children")
+	}
+	out := make([]store.Execution, 0, len(rows))
+	for _, r := range rows {
+		e, err := toExecution(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func (q queries) SetExecutionRepositories(ctx context.Context, id string, repos map[string]store.PinnedRepository) error {
+	rows, err := q.q.SetExecutionRepositories(ctx, gen.SetExecutionRepositoriesParams{ID: id, Repositories: jsonCol(repos, "{}")})
+	return rowsOrNotFound(rows, err, "set the repositories of execution "+id)
 }

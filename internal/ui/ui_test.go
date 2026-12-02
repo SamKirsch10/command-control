@@ -74,7 +74,7 @@ func newEnv(t *testing.T) *env {
 	}
 	svc.UseGit(mirrors, service.GitOptions{AllowLocalURLs: true})
 	eng.UseSystem(svc, mirrors.Snapshot)
-	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
+	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container", "actions"}}))
 	if err != nil {
 		t.Fatal(err)
 	}

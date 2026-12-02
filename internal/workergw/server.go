@@ -237,7 +237,7 @@ func (s *Server) RenewCertificate(ctx context.Context, req *pb.RenewCertificateR
 
 // --- registration and sessions
 
-var knownCapabilities = []string{jobs.CapabilitySSH, jobs.CapabilityAnsibleHost, jobs.CapabilityAnsibleContainer}
+var knownCapabilities = []string{jobs.CapabilitySSH, jobs.CapabilityAnsibleHost, jobs.CapabilityAnsibleContainer, jobs.CapabilityActions}
 
 func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
 	w := workerFrom(ctx)
@@ -537,4 +537,29 @@ func (s *Server) FetchSnapshot(req *pb.FetchSnapshotRequest, stream pb.WorkerSer
 			return status.Error(codes.Internal, "reading the snapshot")
 		}
 	}
+}
+
+// StepAction carries out a job, sync or refresh step of one of the
+// worker's executions (D-111).
+func (s *Server) StepAction(ctx context.Context, req *pb.StepActionRequest) (*pb.StepActionResponse, error) {
+	w := workerFrom(ctx)
+	ex, err := s.store.GetExecution(ctx, req.ExecutionId)
+	if err != nil || ex.Worker != w.Name {
+		return nil, status.Error(codes.PermissionDenied, "the execution isn't assigned to this worker")
+	}
+	res, err := s.eng.StepAction(ctx, workerapi.ActionRequest{ExecutionID: req.ExecutionId, StepIndex: int(req.StepIndex), Options: req.Options})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, status.Error(codes.Canceled, "canceled")
+		}
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+	out := &pb.StepActionResponse{Done: res.Done, Status: res.Status, Message: res.Message, ChildExecutionId: res.ChildExecutionID, Outputs: res.Outputs}
+	if len(res.Repositories) > 0 {
+		out.Repositories = map[string]*pb.PinnedRepository{}
+		for name, r := range res.Repositories {
+			out.Repositories[name] = &pb.PinnedRepository{Id: r.ID, Commit: r.Commit}
+		}
+	}
+	return out, nil
 }

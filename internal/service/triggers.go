@@ -24,6 +24,8 @@ const (
 	TriggerSchedule = "schedule"
 	TriggerWebhook  = "webhook"
 	TriggerChain    = "chain"
+	// TriggerStep: a job step of another execution started the run (D-111).
+	TriggerStep = "step"
 )
 
 // upcomingFires is how many fire times a schedule view lists (TRG-S5).

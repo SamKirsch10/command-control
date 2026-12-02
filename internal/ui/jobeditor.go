@@ -31,7 +31,9 @@ type editorData struct {
 	Notice       string
 	Inventories  []string
 	Repositories []string
-	OptionTypes  []string
+	// JobNames are the project's jobs, for job steps.
+	JobNames    []string
+	OptionTypes []string
 	// Credentials by type, for Ansible step pickers.
 	VaultCredentials    []string
 	RegistryCredentials []string
@@ -57,6 +59,13 @@ func (u *UI) editorPage(w http.ResponseWriter, r *http.Request, status int, d ed
 	}
 	for _, repo := range repos {
 		d.Repositories = append(d.Repositories, repo.Name)
+	}
+	if js, err := u.svc.ListJobs(r.Context(), pname); err == nil {
+		for _, j := range js {
+			if j.Name != d.Name {
+				d.JobNames = append(d.JobNames, j.Name)
+			}
+		}
 	}
 	creds, err := u.svc.ListCredentials(r.Context(), pname)
 	if err != nil {
@@ -336,6 +345,17 @@ func readEditorForm(r *http.Request) (name, desc string, sp jobs.Spec, errs []se
 				a.ExtraVars = vars
 			}
 			st.Ansible = a
+		case "job":
+			opts, optErrs := parseKeyValues(f.Get(pre+"job_options"), path+".job.options")
+			errs = append(errs, optErrs...)
+			st.Job = &jobs.JobAction{Name: get(pre + "job")}
+			if len(opts) > 0 {
+				st.Job.Options = opts
+			}
+		case "sync":
+			st.Sync = &jobs.SyncAction{Repository: get(pre + "sync_repository")}
+		case "refresh":
+			st.Refresh = &jobs.RefreshAction{Inventory: get(pre + "refresh_inventory")}
 		default:
 			st.Command = strings.TrimRight(strings.ReplaceAll(f.Get(pre+"command"), "\r\n", "\n"), "\n ")
 		}

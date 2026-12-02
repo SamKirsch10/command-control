@@ -30,6 +30,10 @@ type Runner struct {
 	Executor executor.Executor
 	Ansible  ansibleSettings
 	Logger   *slog.Logger
+	// Lend, when set, runs one more execution elsewhere on the worker until
+	// the returned func is called: action steps lend their slot while they
+	// wait (D-111).
+	Lend func() (release func())
 
 	repos repoCache
 }
@@ -43,6 +47,7 @@ type execution struct {
 	plan      *workerapi.Plan
 	rep       workerapi.Reporter
 	snapshots workerapi.Snapshots
+	actions   workerapi.Actions
 	out       *sink
 	// rctx is for reporting: it outlives cancellation of the run.
 	rctx context.Context
@@ -88,7 +93,7 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 
 	masks := append([]string(nil), plan.Masks...)
 	x := &execution{
-		r: r, plan: &plan, rep: rep, rctx: rctx, snapshots: a.Snapshots,
+		r: r, plan: &plan, rep: rep, rctx: rctx, snapshots: a.Snapshots, actions: a.Actions,
 		nodes: map[string]*nodeState{}, outputs: map[string]map[string]map[string]string{},
 		results: map[int]map[string]string{},
 	}
@@ -142,9 +147,16 @@ func (x *execution) stepFirst(ctx context.Context) {
 		if ctx.Err() != nil || len(active) == 0 {
 			return
 		}
-		if x.plan.Spec.Steps[si].Ansible != nil {
-			// One ansible-playbook run covers every node (it parallelizes itself).
-			if failed := x.runAnsibleStep(ctx, si, active); len(failed) > 0 {
+		if st := x.plan.Spec.Steps[si]; st.Ansible != nil || st.IsAction() {
+			// One ansible-playbook run covers every node (it parallelizes
+			// itself); the server carries out job, sync and refresh steps once.
+			var failed []string
+			if st.IsAction() {
+				failed = x.runActionStep(ctx, si, active)
+			} else {
+				failed = x.runAnsibleStep(ctx, si, active)
+			}
+			if len(failed) > 0 {
 				if stopOnFailure {
 					x.out.system(-1, "", "stopping: step %q failed on %s (node_failure: stop)", x.plan.Spec.Steps[si].Label(), strings.Join(failed, ", "))
 					return

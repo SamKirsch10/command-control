@@ -338,7 +338,7 @@ func (r *remote) Next(ctx context.Context) (workerapi.Assignment, workerapi.Repo
 			r.mu.Unlock()
 		},
 	}
-	return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: r}, rep, nil
+	return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: r, Actions: r}, rep, nil
 }
 
 // confirm tells the server the execution starts. Without a confirmation
@@ -436,4 +436,22 @@ func (r *remote) Snapshot(ctx context.Context, executionID, repositoryID, commit
 		}
 	}()
 	return pr, nil
+}
+
+// StepAction asks the server to carry out a job, sync or refresh step
+// (D-111). A broken connection is retried: the server recognizes the step.
+func (r *remote) StepAction(ctx context.Context, req workerapi.ActionRequest) (workerapi.ActionResult, error) {
+	res, err := r.client.StepAction(ctx, &pb.StepActionRequest{ExecutionId: req.ExecutionID, StepIndex: int32(req.StepIndex), Options: req.Options},
+		grpc.WaitForReady(true))
+	if err != nil {
+		return workerapi.ActionResult{}, err
+	}
+	out := workerapi.ActionResult{Done: res.Done, Status: res.Status, Message: res.Message, ChildExecutionID: res.ChildExecutionId, Outputs: res.Outputs}
+	if len(res.Repositories) > 0 {
+		out.Repositories = map[string]workerapi.Repository{}
+		for name, p := range res.Repositories {
+			out.Repositories[name] = workerapi.Repository{ID: p.Id, Commit: p.Commit}
+		}
+	}
+	return out, nil
 }

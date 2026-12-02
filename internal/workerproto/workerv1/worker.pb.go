@@ -27,6 +27,204 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type StepActionRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ExecutionId string                 `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	StepIndex   int32                  `protobuf:"varint,2,opt,name=step_index,json=stepIndex,proto3" json:"step_index,omitempty"`
+	// A job step's option values, templates expanded.
+	Options       map[string]string `protobuf:"bytes,3,rep,name=options,proto3" json:"options,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepActionRequest) Reset() {
+	*x = StepActionRequest{}
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepActionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepActionRequest) ProtoMessage() {}
+
+func (x *StepActionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepActionRequest.ProtoReflect.Descriptor instead.
+func (*StepActionRequest) Descriptor() ([]byte, []int) {
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *StepActionRequest) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+func (x *StepActionRequest) GetStepIndex() int32 {
+	if x != nil {
+		return x.StepIndex
+	}
+	return 0
+}
+
+func (x *StepActionRequest) GetOptions() map[string]string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type StepActionResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Done             bool                   `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
+	Status           string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Message          string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	ChildExecutionId string                 `protobuf:"bytes,4,opt,name=child_execution_id,json=childExecutionId,proto3" json:"child_execution_id,omitempty"`
+	Outputs          map[string]string      `protobuf:"bytes,5,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// After a sync step: the execution's pins, by name.
+	Repositories  map[string]*PinnedRepository `protobuf:"bytes,6,rep,name=repositories,proto3" json:"repositories,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepActionResponse) Reset() {
+	*x = StepActionResponse{}
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepActionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepActionResponse) ProtoMessage() {}
+
+func (x *StepActionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepActionResponse.ProtoReflect.Descriptor instead.
+func (*StepActionResponse) Descriptor() ([]byte, []int) {
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StepActionResponse) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *StepActionResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *StepActionResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *StepActionResponse) GetChildExecutionId() string {
+	if x != nil {
+		return x.ChildExecutionId
+	}
+	return ""
+}
+
+func (x *StepActionResponse) GetOutputs() map[string]string {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
+func (x *StepActionResponse) GetRepositories() map[string]*PinnedRepository {
+	if x != nil {
+		return x.Repositories
+	}
+	return nil
+}
+
+type PinnedRepository struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Commit        string                 `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinnedRepository) Reset() {
+	*x = PinnedRepository{}
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinnedRepository) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinnedRepository) ProtoMessage() {}
+
+func (x *PinnedRepository) ProtoReflect() protoreflect.Message {
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinnedRepository.ProtoReflect.Descriptor instead.
+func (*PinnedRepository) Descriptor() ([]byte, []int) {
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PinnedRepository) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PinnedRepository) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
 type FetchSnapshotRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ExecutionId   string                 `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
@@ -38,7 +236,7 @@ type FetchSnapshotRequest struct {
 
 func (x *FetchSnapshotRequest) Reset() {
 	*x = FetchSnapshotRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[0]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50,7 +248,7 @@ func (x *FetchSnapshotRequest) String() string {
 func (*FetchSnapshotRequest) ProtoMessage() {}
 
 func (x *FetchSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[0]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -63,7 +261,7 @@ func (x *FetchSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*FetchSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{0}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *FetchSnapshotRequest) GetExecutionId() string {
@@ -97,7 +295,7 @@ type FetchSnapshotResponse struct {
 
 func (x *FetchSnapshotResponse) Reset() {
 	*x = FetchSnapshotResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[1]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -109,7 +307,7 @@ func (x *FetchSnapshotResponse) String() string {
 func (*FetchSnapshotResponse) ProtoMessage() {}
 
 func (x *FetchSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[1]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -122,7 +320,7 @@ func (x *FetchSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*FetchSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{1}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *FetchSnapshotResponse) GetData() []byte {
@@ -145,7 +343,7 @@ type EnrollRequest struct {
 
 func (x *EnrollRequest) Reset() {
 	*x = EnrollRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[2]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -157,7 +355,7 @@ func (x *EnrollRequest) String() string {
 func (*EnrollRequest) ProtoMessage() {}
 
 func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[2]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -170,7 +368,7 @@ func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollRequest.ProtoReflect.Descriptor instead.
 func (*EnrollRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{2}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EnrollRequest) GetJoinToken() string {
@@ -205,7 +403,7 @@ type EnrollResponse struct {
 
 func (x *EnrollResponse) Reset() {
 	*x = EnrollResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[3]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -217,7 +415,7 @@ func (x *EnrollResponse) String() string {
 func (*EnrollResponse) ProtoMessage() {}
 
 func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[3]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -230,7 +428,7 @@ func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollResponse.ProtoReflect.Descriptor instead.
 func (*EnrollResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{3}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EnrollResponse) GetWorkerId() string {
@@ -263,7 +461,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[4]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -275,7 +473,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[4]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -288,7 +486,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{4}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RenewCertificateRequest) GetCsrDer() []byte {
@@ -307,7 +505,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[5]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -319,7 +517,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[5]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -332,7 +530,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{5}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RenewCertificateResponse) GetCertificatePem() []byte {
@@ -357,7 +555,7 @@ type RegisterRequest struct {
 
 func (x *RegisterRequest) Reset() {
 	*x = RegisterRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[6]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -369,7 +567,7 @@ func (x *RegisterRequest) String() string {
 func (*RegisterRequest) ProtoMessage() {}
 
 func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[6]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -382,7 +580,7 @@ func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{6}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RegisterRequest) GetLabels() map[string]string {
@@ -434,7 +632,7 @@ type RegisterResponse struct {
 
 func (x *RegisterResponse) Reset() {
 	*x = RegisterResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[7]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +644,7 @@ func (x *RegisterResponse) String() string {
 func (*RegisterResponse) ProtoMessage() {}
 
 func (x *RegisterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[7]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +657,7 @@ func (x *RegisterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterResponse.ProtoReflect.Descriptor instead.
 func (*RegisterResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{7}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RegisterResponse) GetWorkerId() string {
@@ -503,7 +701,7 @@ type SessionRequest struct {
 
 func (x *SessionRequest) Reset() {
 	*x = SessionRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[8]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -515,7 +713,7 @@ func (x *SessionRequest) String() string {
 func (*SessionRequest) ProtoMessage() {}
 
 func (x *SessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[8]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -528,7 +726,7 @@ func (x *SessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionRequest.ProtoReflect.Descriptor instead.
 func (*SessionRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{8}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SessionRequest) GetMsg() isSessionRequest_Msg {
@@ -581,7 +779,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[9]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -593,7 +791,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[9]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -606,7 +804,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{9}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Heartbeat) GetRunning() []string {
@@ -627,7 +825,7 @@ type WorkRequest struct {
 
 func (x *WorkRequest) Reset() {
 	*x = WorkRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[10]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -639,7 +837,7 @@ func (x *WorkRequest) String() string {
 func (*WorkRequest) ProtoMessage() {}
 
 func (x *WorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[10]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -652,7 +850,7 @@ func (x *WorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkRequest.ProtoReflect.Descriptor instead.
 func (*WorkRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{10}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *WorkRequest) GetRequestId() string {
@@ -675,7 +873,7 @@ type SessionResponse struct {
 
 func (x *SessionResponse) Reset() {
 	*x = SessionResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[11]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -687,7 +885,7 @@ func (x *SessionResponse) String() string {
 func (*SessionResponse) ProtoMessage() {}
 
 func (x *SessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[11]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -700,7 +898,7 @@ func (x *SessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionResponse.ProtoReflect.Descriptor instead.
 func (*SessionResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{11}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SessionResponse) GetMsg() isSessionResponse_Msg {
@@ -757,7 +955,7 @@ type Lease struct {
 
 func (x *Lease) Reset() {
 	*x = Lease{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[12]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +967,7 @@ func (x *Lease) String() string {
 func (*Lease) ProtoMessage() {}
 
 func (x *Lease) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[12]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +980,7 @@ func (x *Lease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lease.ProtoReflect.Descriptor instead.
 func (*Lease) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{12}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Lease) GetRequestId() string {
@@ -815,7 +1013,7 @@ type Cancel struct {
 
 func (x *Cancel) Reset() {
 	*x = Cancel{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[13]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -827,7 +1025,7 @@ func (x *Cancel) String() string {
 func (*Cancel) ProtoMessage() {}
 
 func (x *Cancel) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[13]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -840,7 +1038,7 @@ func (x *Cancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cancel.ProtoReflect.Descriptor instead.
 func (*Cancel) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{13}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Cancel) GetExecutionId() string {
@@ -869,7 +1067,7 @@ type ReportRequest struct {
 
 func (x *ReportRequest) Reset() {
 	*x = ReportRequest{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[14]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -881,7 +1079,7 @@ func (x *ReportRequest) String() string {
 func (*ReportRequest) ProtoMessage() {}
 
 func (x *ReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[14]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -894,7 +1092,7 @@ func (x *ReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportRequest.ProtoReflect.Descriptor instead.
 func (*ReportRequest) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{14}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReportRequest) GetExecutionId() string {
@@ -1030,7 +1228,7 @@ type InventoryResult struct {
 
 func (x *InventoryResult) Reset() {
 	*x = InventoryResult{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[15]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1042,7 +1240,7 @@ func (x *InventoryResult) String() string {
 func (*InventoryResult) ProtoMessage() {}
 
 func (x *InventoryResult) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[15]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1055,7 +1253,7 @@ func (x *InventoryResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InventoryResult.ProtoReflect.Descriptor instead.
 func (*InventoryResult) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{15}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InventoryResult) GetJson() []byte {
@@ -1073,7 +1271,7 @@ type ReportResponse struct {
 
 func (x *ReportResponse) Reset() {
 	*x = ReportResponse{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[16]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1085,7 +1283,7 @@ func (x *ReportResponse) String() string {
 func (*ReportResponse) ProtoMessage() {}
 
 func (x *ReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[16]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1098,7 +1296,7 @@ func (x *ReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportResponse.ProtoReflect.Descriptor instead.
 func (*ReportResponse) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{16}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{19}
 }
 
 // Started confirms the lease; the server answers FAILED_PRECONDITION if the
@@ -1112,7 +1310,7 @@ type Started struct {
 
 func (x *Started) Reset() {
 	*x = Started{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[17]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1124,7 +1322,7 @@ func (x *Started) String() string {
 func (*Started) ProtoMessage() {}
 
 func (x *Started) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[17]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +1335,7 @@ func (x *Started) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Started.ProtoReflect.Descriptor instead.
 func (*Started) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{17}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Started) GetAtUnixNano() int64 {
@@ -1158,7 +1356,7 @@ type NodeStatus struct {
 
 func (x *NodeStatus) Reset() {
 	*x = NodeStatus{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1368,7 @@ func (x *NodeStatus) String() string {
 func (*NodeStatus) ProtoMessage() {}
 
 func (x *NodeStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1381,7 @@ func (x *NodeStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeStatus.ProtoReflect.Descriptor instead.
 func (*NodeStatus) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{18}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *NodeStatus) GetNode() string {
@@ -1225,7 +1423,7 @@ type StepResult struct {
 
 func (x *StepResult) Reset() {
 	*x = StepResult{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1237,7 +1435,7 @@ func (x *StepResult) String() string {
 func (*StepResult) ProtoMessage() {}
 
 func (x *StepResult) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1250,7 +1448,7 @@ func (x *StepResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepResult.ProtoReflect.Descriptor instead.
 func (*StepResult) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{19}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *StepResult) GetStepIndex() int32 {
@@ -1332,7 +1530,7 @@ type Output struct {
 
 func (x *Output) Reset() {
 	*x = Output{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1344,7 +1542,7 @@ func (x *Output) String() string {
 func (*Output) ProtoMessage() {}
 
 func (x *Output) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1357,7 +1555,7 @@ func (x *Output) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Output.ProtoReflect.Descriptor instead.
 func (*Output) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{20}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Output) GetChunks() []*Chunk {
@@ -1383,7 +1581,7 @@ type Chunk struct {
 
 func (x *Chunk) Reset() {
 	*x = Chunk{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[21]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1395,7 +1593,7 @@ func (x *Chunk) String() string {
 func (*Chunk) ProtoMessage() {}
 
 func (x *Chunk) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[21]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1408,7 +1606,7 @@ func (x *Chunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Chunk.ProtoReflect.Descriptor instead.
 func (*Chunk) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{21}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Chunk) GetSeq() int64 {
@@ -1464,7 +1662,7 @@ type HostKey struct {
 
 func (x *HostKey) Reset() {
 	*x = HostKey{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[22]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1674,7 @@ func (x *HostKey) String() string {
 func (*HostKey) ProtoMessage() {}
 
 func (x *HostKey) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[22]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1687,7 @@ func (x *HostKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostKey.ProtoReflect.Descriptor instead.
 func (*HostKey) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{22}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *HostKey) GetHost() string {
@@ -1523,7 +1721,7 @@ type Finished struct {
 
 func (x *Finished) Reset() {
 	*x = Finished{}
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[23]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1535,7 +1733,7 @@ func (x *Finished) String() string {
 func (*Finished) ProtoMessage() {}
 
 func (x *Finished) ProtoReflect() protoreflect.Message {
-	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[23]
+	mi := &file_commandcontrol_worker_v1_worker_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1548,7 +1746,7 @@ func (x *Finished) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Finished.ProtoReflect.Descriptor instead.
 func (*Finished) Descriptor() ([]byte, []int) {
-	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{23}
+	return file_commandcontrol_worker_v1_worker_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Finished) GetStatus() string {
@@ -1569,7 +1767,31 @@ var File_commandcontrol_worker_v1_worker_proto protoreflect.FileDescriptor
 
 const file_commandcontrol_worker_v1_worker_proto_rawDesc = "" +
 	"\n" +
-	"%commandcontrol/worker/v1/worker.proto\x12\x18commandcontrol.worker.v1\"v\n" +
+	"%commandcontrol/worker/v1/worker.proto\x12\x18commandcontrol.worker.v1\"\xe5\x01\n" +
+	"\x11StepActionRequest\x12!\n" +
+	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12\x1d\n" +
+	"\n" +
+	"step_index\x18\x02 \x01(\x05R\tstepIndex\x12R\n" +
+	"\aoptions\x18\x03 \x03(\v28.commandcontrol.worker.v1.StepActionRequest.OptionsEntryR\aoptions\x1a:\n" +
+	"\fOptionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xea\x03\n" +
+	"\x12StepActionResponse\x12\x12\n" +
+	"\x04done\x18\x01 \x01(\bR\x04done\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12,\n" +
+	"\x12child_execution_id\x18\x04 \x01(\tR\x10childExecutionId\x12S\n" +
+	"\aoutputs\x18\x05 \x03(\v29.commandcontrol.worker.v1.StepActionResponse.OutputsEntryR\aoutputs\x12b\n" +
+	"\frepositories\x18\x06 \x03(\v2>.commandcontrol.worker.v1.StepActionResponse.RepositoriesEntryR\frepositories\x1a:\n" +
+	"\fOutputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1ak\n" +
+	"\x11RepositoriesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12@\n" +
+	"\x05value\x18\x02 \x01(\v2*.commandcontrol.worker.v1.PinnedRepositoryR\x05value:\x028\x01\":\n" +
+	"\x10PinnedRepository\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06commit\x18\x02 \x01(\tR\x06commit\"v\n" +
 	"\x14FetchSnapshotRequest\x12!\n" +
 	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12#\n" +
 	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\x12\x16\n" +
@@ -1685,14 +1907,16 @@ const file_commandcontrol_worker_v1_worker_proto_rawDesc = "" +
 	"public_key\x18\x03 \x01(\tR\tpublicKey\"8\n" +
 	"\bFinished\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error2\xff\x04\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error2\xe8\x05\n" +
 	"\rWorkerService\x12[\n" +
 	"\x06Enroll\x12'.commandcontrol.worker.v1.EnrollRequest\x1a(.commandcontrol.worker.v1.EnrollResponse\x12y\n" +
 	"\x10RenewCertificate\x121.commandcontrol.worker.v1.RenewCertificateRequest\x1a2.commandcontrol.worker.v1.RenewCertificateResponse\x12a\n" +
 	"\bRegister\x12).commandcontrol.worker.v1.RegisterRequest\x1a*.commandcontrol.worker.v1.RegisterResponse\x12b\n" +
 	"\aSession\x12(.commandcontrol.worker.v1.SessionRequest\x1a).commandcontrol.worker.v1.SessionResponse(\x010\x01\x12[\n" +
 	"\x06Report\x12'.commandcontrol.worker.v1.ReportRequest\x1a(.commandcontrol.worker.v1.ReportResponse\x12r\n" +
-	"\rFetchSnapshot\x12..commandcontrol.worker.v1.FetchSnapshotRequest\x1a/.commandcontrol.worker.v1.FetchSnapshotResponse0\x01BOZMgithub.com/samkirsch10/command-control/internal/workerproto/workerv1;workerv1b\x06proto3"
+	"\rFetchSnapshot\x12..commandcontrol.worker.v1.FetchSnapshotRequest\x1a/.commandcontrol.worker.v1.FetchSnapshotResponse0\x01\x12g\n" +
+	"\n" +
+	"StepAction\x12+.commandcontrol.worker.v1.StepActionRequest\x1a,.commandcontrol.worker.v1.StepActionResponseBOZMgithub.com/samkirsch10/command-control/internal/workerproto/workerv1;workerv1b\x06proto3"
 
 var (
 	file_commandcontrol_worker_v1_worker_proto_rawDescOnce sync.Once
@@ -1706,69 +1930,81 @@ func file_commandcontrol_worker_v1_worker_proto_rawDescGZIP() []byte {
 	return file_commandcontrol_worker_v1_worker_proto_rawDescData
 }
 
-var file_commandcontrol_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_commandcontrol_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_commandcontrol_worker_v1_worker_proto_goTypes = []any{
-	(*FetchSnapshotRequest)(nil),     // 0: commandcontrol.worker.v1.FetchSnapshotRequest
-	(*FetchSnapshotResponse)(nil),    // 1: commandcontrol.worker.v1.FetchSnapshotResponse
-	(*EnrollRequest)(nil),            // 2: commandcontrol.worker.v1.EnrollRequest
-	(*EnrollResponse)(nil),           // 3: commandcontrol.worker.v1.EnrollResponse
-	(*RenewCertificateRequest)(nil),  // 4: commandcontrol.worker.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil), // 5: commandcontrol.worker.v1.RenewCertificateResponse
-	(*RegisterRequest)(nil),          // 6: commandcontrol.worker.v1.RegisterRequest
-	(*RegisterResponse)(nil),         // 7: commandcontrol.worker.v1.RegisterResponse
-	(*SessionRequest)(nil),           // 8: commandcontrol.worker.v1.SessionRequest
-	(*Heartbeat)(nil),                // 9: commandcontrol.worker.v1.Heartbeat
-	(*WorkRequest)(nil),              // 10: commandcontrol.worker.v1.WorkRequest
-	(*SessionResponse)(nil),          // 11: commandcontrol.worker.v1.SessionResponse
-	(*Lease)(nil),                    // 12: commandcontrol.worker.v1.Lease
-	(*Cancel)(nil),                   // 13: commandcontrol.worker.v1.Cancel
-	(*ReportRequest)(nil),            // 14: commandcontrol.worker.v1.ReportRequest
-	(*InventoryResult)(nil),          // 15: commandcontrol.worker.v1.InventoryResult
-	(*ReportResponse)(nil),           // 16: commandcontrol.worker.v1.ReportResponse
-	(*Started)(nil),                  // 17: commandcontrol.worker.v1.Started
-	(*NodeStatus)(nil),               // 18: commandcontrol.worker.v1.NodeStatus
-	(*StepResult)(nil),               // 19: commandcontrol.worker.v1.StepResult
-	(*Output)(nil),                   // 20: commandcontrol.worker.v1.Output
-	(*Chunk)(nil),                    // 21: commandcontrol.worker.v1.Chunk
-	(*HostKey)(nil),                  // 22: commandcontrol.worker.v1.HostKey
-	(*Finished)(nil),                 // 23: commandcontrol.worker.v1.Finished
-	nil,                              // 24: commandcontrol.worker.v1.RegisterRequest.LabelsEntry
-	nil,                              // 25: commandcontrol.worker.v1.RegisterResponse.LabelsEntry
-	nil,                              // 26: commandcontrol.worker.v1.StepResult.OutputsEntry
+	(*StepActionRequest)(nil),        // 0: commandcontrol.worker.v1.StepActionRequest
+	(*StepActionResponse)(nil),       // 1: commandcontrol.worker.v1.StepActionResponse
+	(*PinnedRepository)(nil),         // 2: commandcontrol.worker.v1.PinnedRepository
+	(*FetchSnapshotRequest)(nil),     // 3: commandcontrol.worker.v1.FetchSnapshotRequest
+	(*FetchSnapshotResponse)(nil),    // 4: commandcontrol.worker.v1.FetchSnapshotResponse
+	(*EnrollRequest)(nil),            // 5: commandcontrol.worker.v1.EnrollRequest
+	(*EnrollResponse)(nil),           // 6: commandcontrol.worker.v1.EnrollResponse
+	(*RenewCertificateRequest)(nil),  // 7: commandcontrol.worker.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil), // 8: commandcontrol.worker.v1.RenewCertificateResponse
+	(*RegisterRequest)(nil),          // 9: commandcontrol.worker.v1.RegisterRequest
+	(*RegisterResponse)(nil),         // 10: commandcontrol.worker.v1.RegisterResponse
+	(*SessionRequest)(nil),           // 11: commandcontrol.worker.v1.SessionRequest
+	(*Heartbeat)(nil),                // 12: commandcontrol.worker.v1.Heartbeat
+	(*WorkRequest)(nil),              // 13: commandcontrol.worker.v1.WorkRequest
+	(*SessionResponse)(nil),          // 14: commandcontrol.worker.v1.SessionResponse
+	(*Lease)(nil),                    // 15: commandcontrol.worker.v1.Lease
+	(*Cancel)(nil),                   // 16: commandcontrol.worker.v1.Cancel
+	(*ReportRequest)(nil),            // 17: commandcontrol.worker.v1.ReportRequest
+	(*InventoryResult)(nil),          // 18: commandcontrol.worker.v1.InventoryResult
+	(*ReportResponse)(nil),           // 19: commandcontrol.worker.v1.ReportResponse
+	(*Started)(nil),                  // 20: commandcontrol.worker.v1.Started
+	(*NodeStatus)(nil),               // 21: commandcontrol.worker.v1.NodeStatus
+	(*StepResult)(nil),               // 22: commandcontrol.worker.v1.StepResult
+	(*Output)(nil),                   // 23: commandcontrol.worker.v1.Output
+	(*Chunk)(nil),                    // 24: commandcontrol.worker.v1.Chunk
+	(*HostKey)(nil),                  // 25: commandcontrol.worker.v1.HostKey
+	(*Finished)(nil),                 // 26: commandcontrol.worker.v1.Finished
+	nil,                              // 27: commandcontrol.worker.v1.StepActionRequest.OptionsEntry
+	nil,                              // 28: commandcontrol.worker.v1.StepActionResponse.OutputsEntry
+	nil,                              // 29: commandcontrol.worker.v1.StepActionResponse.RepositoriesEntry
+	nil,                              // 30: commandcontrol.worker.v1.RegisterRequest.LabelsEntry
+	nil,                              // 31: commandcontrol.worker.v1.RegisterResponse.LabelsEntry
+	nil,                              // 32: commandcontrol.worker.v1.StepResult.OutputsEntry
 }
 var file_commandcontrol_worker_v1_worker_proto_depIdxs = []int32{
-	24, // 0: commandcontrol.worker.v1.RegisterRequest.labels:type_name -> commandcontrol.worker.v1.RegisterRequest.LabelsEntry
-	25, // 1: commandcontrol.worker.v1.RegisterResponse.labels:type_name -> commandcontrol.worker.v1.RegisterResponse.LabelsEntry
-	9,  // 2: commandcontrol.worker.v1.SessionRequest.heartbeat:type_name -> commandcontrol.worker.v1.Heartbeat
-	10, // 3: commandcontrol.worker.v1.SessionRequest.work_request:type_name -> commandcontrol.worker.v1.WorkRequest
-	12, // 4: commandcontrol.worker.v1.SessionResponse.lease:type_name -> commandcontrol.worker.v1.Lease
-	13, // 5: commandcontrol.worker.v1.SessionResponse.cancel:type_name -> commandcontrol.worker.v1.Cancel
-	17, // 6: commandcontrol.worker.v1.ReportRequest.started:type_name -> commandcontrol.worker.v1.Started
-	18, // 7: commandcontrol.worker.v1.ReportRequest.node_status:type_name -> commandcontrol.worker.v1.NodeStatus
-	19, // 8: commandcontrol.worker.v1.ReportRequest.step_result:type_name -> commandcontrol.worker.v1.StepResult
-	20, // 9: commandcontrol.worker.v1.ReportRequest.output:type_name -> commandcontrol.worker.v1.Output
-	22, // 10: commandcontrol.worker.v1.ReportRequest.host_key:type_name -> commandcontrol.worker.v1.HostKey
-	23, // 11: commandcontrol.worker.v1.ReportRequest.finished:type_name -> commandcontrol.worker.v1.Finished
-	15, // 12: commandcontrol.worker.v1.ReportRequest.inventory_result:type_name -> commandcontrol.worker.v1.InventoryResult
-	26, // 13: commandcontrol.worker.v1.StepResult.outputs:type_name -> commandcontrol.worker.v1.StepResult.OutputsEntry
-	21, // 14: commandcontrol.worker.v1.Output.chunks:type_name -> commandcontrol.worker.v1.Chunk
-	2,  // 15: commandcontrol.worker.v1.WorkerService.Enroll:input_type -> commandcontrol.worker.v1.EnrollRequest
-	4,  // 16: commandcontrol.worker.v1.WorkerService.RenewCertificate:input_type -> commandcontrol.worker.v1.RenewCertificateRequest
-	6,  // 17: commandcontrol.worker.v1.WorkerService.Register:input_type -> commandcontrol.worker.v1.RegisterRequest
-	8,  // 18: commandcontrol.worker.v1.WorkerService.Session:input_type -> commandcontrol.worker.v1.SessionRequest
-	14, // 19: commandcontrol.worker.v1.WorkerService.Report:input_type -> commandcontrol.worker.v1.ReportRequest
-	0,  // 20: commandcontrol.worker.v1.WorkerService.FetchSnapshot:input_type -> commandcontrol.worker.v1.FetchSnapshotRequest
-	3,  // 21: commandcontrol.worker.v1.WorkerService.Enroll:output_type -> commandcontrol.worker.v1.EnrollResponse
-	5,  // 22: commandcontrol.worker.v1.WorkerService.RenewCertificate:output_type -> commandcontrol.worker.v1.RenewCertificateResponse
-	7,  // 23: commandcontrol.worker.v1.WorkerService.Register:output_type -> commandcontrol.worker.v1.RegisterResponse
-	11, // 24: commandcontrol.worker.v1.WorkerService.Session:output_type -> commandcontrol.worker.v1.SessionResponse
-	16, // 25: commandcontrol.worker.v1.WorkerService.Report:output_type -> commandcontrol.worker.v1.ReportResponse
-	1,  // 26: commandcontrol.worker.v1.WorkerService.FetchSnapshot:output_type -> commandcontrol.worker.v1.FetchSnapshotResponse
-	21, // [21:27] is the sub-list for method output_type
-	15, // [15:21] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	27, // 0: commandcontrol.worker.v1.StepActionRequest.options:type_name -> commandcontrol.worker.v1.StepActionRequest.OptionsEntry
+	28, // 1: commandcontrol.worker.v1.StepActionResponse.outputs:type_name -> commandcontrol.worker.v1.StepActionResponse.OutputsEntry
+	29, // 2: commandcontrol.worker.v1.StepActionResponse.repositories:type_name -> commandcontrol.worker.v1.StepActionResponse.RepositoriesEntry
+	30, // 3: commandcontrol.worker.v1.RegisterRequest.labels:type_name -> commandcontrol.worker.v1.RegisterRequest.LabelsEntry
+	31, // 4: commandcontrol.worker.v1.RegisterResponse.labels:type_name -> commandcontrol.worker.v1.RegisterResponse.LabelsEntry
+	12, // 5: commandcontrol.worker.v1.SessionRequest.heartbeat:type_name -> commandcontrol.worker.v1.Heartbeat
+	13, // 6: commandcontrol.worker.v1.SessionRequest.work_request:type_name -> commandcontrol.worker.v1.WorkRequest
+	15, // 7: commandcontrol.worker.v1.SessionResponse.lease:type_name -> commandcontrol.worker.v1.Lease
+	16, // 8: commandcontrol.worker.v1.SessionResponse.cancel:type_name -> commandcontrol.worker.v1.Cancel
+	20, // 9: commandcontrol.worker.v1.ReportRequest.started:type_name -> commandcontrol.worker.v1.Started
+	21, // 10: commandcontrol.worker.v1.ReportRequest.node_status:type_name -> commandcontrol.worker.v1.NodeStatus
+	22, // 11: commandcontrol.worker.v1.ReportRequest.step_result:type_name -> commandcontrol.worker.v1.StepResult
+	23, // 12: commandcontrol.worker.v1.ReportRequest.output:type_name -> commandcontrol.worker.v1.Output
+	25, // 13: commandcontrol.worker.v1.ReportRequest.host_key:type_name -> commandcontrol.worker.v1.HostKey
+	26, // 14: commandcontrol.worker.v1.ReportRequest.finished:type_name -> commandcontrol.worker.v1.Finished
+	18, // 15: commandcontrol.worker.v1.ReportRequest.inventory_result:type_name -> commandcontrol.worker.v1.InventoryResult
+	32, // 16: commandcontrol.worker.v1.StepResult.outputs:type_name -> commandcontrol.worker.v1.StepResult.OutputsEntry
+	24, // 17: commandcontrol.worker.v1.Output.chunks:type_name -> commandcontrol.worker.v1.Chunk
+	2,  // 18: commandcontrol.worker.v1.StepActionResponse.RepositoriesEntry.value:type_name -> commandcontrol.worker.v1.PinnedRepository
+	5,  // 19: commandcontrol.worker.v1.WorkerService.Enroll:input_type -> commandcontrol.worker.v1.EnrollRequest
+	7,  // 20: commandcontrol.worker.v1.WorkerService.RenewCertificate:input_type -> commandcontrol.worker.v1.RenewCertificateRequest
+	9,  // 21: commandcontrol.worker.v1.WorkerService.Register:input_type -> commandcontrol.worker.v1.RegisterRequest
+	11, // 22: commandcontrol.worker.v1.WorkerService.Session:input_type -> commandcontrol.worker.v1.SessionRequest
+	17, // 23: commandcontrol.worker.v1.WorkerService.Report:input_type -> commandcontrol.worker.v1.ReportRequest
+	3,  // 24: commandcontrol.worker.v1.WorkerService.FetchSnapshot:input_type -> commandcontrol.worker.v1.FetchSnapshotRequest
+	0,  // 25: commandcontrol.worker.v1.WorkerService.StepAction:input_type -> commandcontrol.worker.v1.StepActionRequest
+	6,  // 26: commandcontrol.worker.v1.WorkerService.Enroll:output_type -> commandcontrol.worker.v1.EnrollResponse
+	8,  // 27: commandcontrol.worker.v1.WorkerService.RenewCertificate:output_type -> commandcontrol.worker.v1.RenewCertificateResponse
+	10, // 28: commandcontrol.worker.v1.WorkerService.Register:output_type -> commandcontrol.worker.v1.RegisterResponse
+	14, // 29: commandcontrol.worker.v1.WorkerService.Session:output_type -> commandcontrol.worker.v1.SessionResponse
+	19, // 30: commandcontrol.worker.v1.WorkerService.Report:output_type -> commandcontrol.worker.v1.ReportResponse
+	4,  // 31: commandcontrol.worker.v1.WorkerService.FetchSnapshot:output_type -> commandcontrol.worker.v1.FetchSnapshotResponse
+	1,  // 32: commandcontrol.worker.v1.WorkerService.StepAction:output_type -> commandcontrol.worker.v1.StepActionResponse
+	26, // [26:33] is the sub-list for method output_type
+	19, // [19:26] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_commandcontrol_worker_v1_worker_proto_init() }
@@ -1776,15 +2012,15 @@ func file_commandcontrol_worker_v1_worker_proto_init() {
 	if File_commandcontrol_worker_v1_worker_proto != nil {
 		return
 	}
-	file_commandcontrol_worker_v1_worker_proto_msgTypes[8].OneofWrappers = []any{
+	file_commandcontrol_worker_v1_worker_proto_msgTypes[11].OneofWrappers = []any{
 		(*SessionRequest_Heartbeat)(nil),
 		(*SessionRequest_WorkRequest)(nil),
 	}
-	file_commandcontrol_worker_v1_worker_proto_msgTypes[11].OneofWrappers = []any{
+	file_commandcontrol_worker_v1_worker_proto_msgTypes[14].OneofWrappers = []any{
 		(*SessionResponse_Lease)(nil),
 		(*SessionResponse_Cancel)(nil),
 	}
-	file_commandcontrol_worker_v1_worker_proto_msgTypes[14].OneofWrappers = []any{
+	file_commandcontrol_worker_v1_worker_proto_msgTypes[17].OneofWrappers = []any{
 		(*ReportRequest_Started)(nil),
 		(*ReportRequest_NodeStatus)(nil),
 		(*ReportRequest_StepResult)(nil),
@@ -1793,14 +2029,14 @@ func file_commandcontrol_worker_v1_worker_proto_init() {
 		(*ReportRequest_Finished)(nil),
 		(*ReportRequest_InventoryResult)(nil),
 	}
-	file_commandcontrol_worker_v1_worker_proto_msgTypes[19].OneofWrappers = []any{}
+	file_commandcontrol_worker_v1_worker_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_commandcontrol_worker_v1_worker_proto_rawDesc), len(file_commandcontrol_worker_v1_worker_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

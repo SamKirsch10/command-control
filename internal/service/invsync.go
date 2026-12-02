@@ -21,6 +21,8 @@ const (
 	InventorySyncManual     = "manual"
 	InventorySyncRepository = "repository-sync"
 	InventorySyncInterval   = "interval"
+	// InventorySyncStep: a job's refresh step (D-111).
+	InventorySyncStep = "step"
 )
 
 // SystemJobPrefix names inventory sync executions ("inventory/<name>").
@@ -44,11 +46,18 @@ func (s *Service) RefreshInventory(ctx context.Context, project, name string) (s
 	if err != nil {
 		return store.Execution{}, err
 	}
-	return s.queueInventorySync(ctx, p, inv, InventorySyncManual, pr)
+	return s.queueInventorySync(ctx, p, inv, InventorySyncManual, pr, nil)
+}
+
+// stepParent links an execution to the step of another that started it.
+type stepParent struct {
+	executionID string
+	step        int
+	depth       int
 }
 
 // queueInventorySync queues an inventory sync, unless one is already waiting.
-func (s *Service) queueInventorySync(ctx context.Context, p store.Project, inv store.Inventory, trigger string, pr *auth.Principal) (store.Execution, error) {
+func (s *Service) queueInventorySync(ctx context.Context, p store.Project, inv store.Inventory, trigger string, pr *auth.Principal, parent *stepParent) (store.Execution, error) {
 	if inv.Kind != store.InventoryAnsibleFile && inv.Kind != store.InventoryAnsiblePlugin {
 		return store.Execution{}, conflict("not_ansible_inventory", "inventory "+inv.Name+" is static; only Ansible inventories sync")
 	}
@@ -87,6 +96,10 @@ func (s *Service) queueInventorySync(ctx context.Context, p store.Project, inv s
 	if pr != nil {
 		ne.TriggeredBy, ne.TriggeredByName = &pr.User.ID, pr.User.Username
 	}
+	if parent != nil {
+		step := parent.step
+		ne.ParentExecutionID, ne.ParentStep, ne.ChainDepth = &parent.executionID, &step, parent.depth
+	}
 	ex, err := s.store.CreateExecution(ctx, ne)
 	if err != nil {
 		return store.Execution{}, err
@@ -122,7 +135,7 @@ func (s *Service) queueInventorySyncsAfter(ctx context.Context, p store.Project,
 		definedHere := inv.Origin.RepositoryID != nil && *inv.Origin.RepositoryID == r.ID
 		readsRepo := src.Repository == r.Name || (src.Repository == "" && src.Path != "" && definedHere)
 		if (newCommit && readsRepo) || slices.Contains(changed, inv.Name) {
-			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncRepository, nil); err != nil {
+			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncRepository, nil, nil); err != nil {
 				s.logger.Warn("queueing an inventory sync", "inventory", inv.Name, "error", err)
 			}
 		}
@@ -164,7 +177,7 @@ func (s *Service) RefreshDueInventories(ctx context.Context, lastAttempt map[str
 			if err != nil {
 				continue
 			}
-			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncInterval, nil); err != nil && ctx.Err() == nil {
+			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncInterval, nil, nil); err != nil && ctx.Err() == nil {
 				s.logger.Warn("queueing an inventory sync", "project", p.Name, "inventory", inv.Name, "error", err)
 			}
 		}

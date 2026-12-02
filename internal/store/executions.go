@@ -118,10 +118,13 @@ type Execution struct {
 	ParentExecutionID *string
 	ChainDepth        int
 	TriggerID         string
-	QueuedAt          time.Time
-	DispatchedAt      *time.Time
-	StartedAt         *time.Time
-	FinishedAt        *time.Time
+	// ParentStep is the step of ParentExecutionID that started this one:
+	// a job or refresh step (D-111); nil for chains.
+	ParentStep   *int
+	QueuedAt     time.Time
+	DispatchedAt *time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
 }
 
 // NewExecution holds the fields for queuing an execution. The caller picks
@@ -146,6 +149,8 @@ type NewExecution struct {
 	ParentExecutionID *string
 	ChainDepth        int
 	TriggerID         string
+	// ParentStep: see Execution.
+	ParentStep *int
 }
 
 // ExecutionFilter selects executions, newest first.
@@ -227,6 +232,13 @@ type JobQueries interface {
 // conditional on the current status; the bool results report whether the
 // transition happened.
 type ExecutionQueries interface {
+	// GetStepChild returns the execution a parent's step started, or
+	// ErrNotFound.
+	GetStepChild(ctx context.Context, parentID string, step int) (Execution, error)
+	// ListActiveStepChildren lists the queued or running executions a
+	// parent's steps started.
+	ListActiveStepChildren(ctx context.Context, parentID string) ([]Execution, error)
+	SetExecutionRepositories(ctx context.Context, id string, repos map[string]PinnedRepository) error
 	CreateExecution(ctx context.Context, e NewExecution) (Execution, error)
 	GetExecution(ctx context.Context, id string) (Execution, error)
 	ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execution, error)

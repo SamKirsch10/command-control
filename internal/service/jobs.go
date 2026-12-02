@@ -145,6 +145,12 @@ func (s *Service) validateSpec(ctx context.Context, p store.Project, sp *jobs.Sp
 			repo, field = st.Ansible.Repository, fmt.Sprintf("spec.steps[%d].ansible.repository", i)
 		case st.Script != nil && st.Script.Path != "":
 			repo, field = st.Script.Repository, fmt.Sprintf("spec.steps[%d].script.repository", i)
+		case st.Sync != nil:
+			repo, field = st.Sync.Repository, fmt.Sprintf("spec.steps[%d].sync.repository", i)
+			if repo == "" && gitInventories == nil {
+				v.add(field, "required: this job isn't defined in a repository, so name the one to sync")
+				continue
+			}
 		default:
 			continue
 		}
@@ -404,6 +410,8 @@ type runBy struct {
 	triggerID string // schedule, webhook or chain rule
 	parentID  *string
 	depth     int
+	// parentStep is the step of parentID that started the run (D-111).
+	parentStep *int
 }
 
 func byUser(pr *auth.Principal) runBy {
@@ -428,6 +436,7 @@ func (s *Service) queue(ctx context.Context, p store.Project, by runBy, jobID *s
 		ID: id, ProjectID: p.ID, JobID: jobID, Kind: kind, JobName: jobName, JobVersion: version, Spec: spec,
 		Options: options, SecretOptions: sealed, Trigger: trigger, TriggeredBy: by.userID, TriggeredByName: by.name,
 		RetryOf: retryOf, Repositories: pins, TriggerID: by.triggerID, ParentExecutionID: by.parentID, ChainDepth: by.depth,
+		ParentStep: by.parentStep,
 	})
 	if err != nil {
 		return store.Execution{}, err

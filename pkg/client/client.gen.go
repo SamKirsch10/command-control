@@ -1435,7 +1435,7 @@ type JobSpec struct {
 // JobSpecConcurrency defines model for JobSpec.Concurrency.
 type JobSpecConcurrency string
 
-// JobStep Set exactly one of command, script and ansible.
+// JobStep Set exactly one of command, script, ansible, job, sync and refresh.
 type JobStep struct {
 	// Ansible Runs ansible-playbook once for the step's nodes (D-081).
 	Ansible *JobAnsible `json:"ansible,omitempty"`
@@ -1446,13 +1446,30 @@ type JobStep struct {
 	Command    *string `json:"command,omitempty"`
 
 	// Id Stable id for ${steps.<id>.outputs.<key>}; defaults from the name.
-	Id      *string         `json:"id,omitempty"`
+	Id *string `json:"id,omitempty"`
+
+	// Job Run another job of the project and wait for it; its job outputs become the step's outputs.
+	Job *struct {
+		Name    string     `json:"name"`
+		Options *StringMap `json:"options,omitempty"`
+	} `json:"job,omitempty"`
 	Name    *string         `json:"name,omitempty"`
 	OnError *JobStepOnError `json:"on_error,omitempty"`
-	Retry   *JobRetry       `json:"retry,omitempty"`
+
+	// Refresh Refresh an Ansible inventory and wait for it.
+	Refresh *struct {
+		Inventory string `json:"inventory"`
+	} `json:"refresh,omitempty"`
+	Retry *JobRetry `json:"retry,omitempty"`
 
 	// Script Set inline, or path (a file in a repository).
 	Script *JobScript `json:"script,omitempty"`
+
+	// Sync Sync a repository now; later steps use the synced commit (output `commit`).
+	Sync *struct {
+		// Repository Empty for the repository the job is defined in.
+		Repository *string `json:"repository,omitempty"`
+	} `json:"sync,omitempty"`
 
 	// Timeout A duration such as "30s", "5m" or "1h30m".
 	//

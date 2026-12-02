@@ -85,25 +85,35 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 	}()
 	var wg sync.WaitGroup
+	// loop runs executions until ctx ends. A lent loop also stops once it's
+	// released, after the execution it's running.
+	loop := func(ctx context.Context) {
+		defer wg.Done()
+		for {
+			a, rep, err := gateway.Next(ctx)
+			if err != nil {
+				if !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+					w.logger.Error("getting work", "error", err)
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				continue
+			}
+			w.logger.Info("running execution", "execution", a.Plan.ExecutionID, "job", a.Plan.JobName, "nodes", len(a.Plan.Nodes))
+			w.runner.Run(drainCtx, a, rep)
+		}
+	}
+	// An action step that waits lends its slot to one more loop (D-111).
+	w.runner.Lend = func() func() {
+		lctx, release := context.WithCancel(ctx)
+		wg.Add(1)
+		go loop(lctx)
+		return release
+	}
 	for range max(w.cfg.Capacity, 1) {
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for {
-				a, rep, err := gateway.Next(ctx)
-				if err != nil {
-					if !errors.Is(err, context.Canceled) && ctx.Err() == nil {
-						w.logger.Error("getting work", "error", err)
-					}
-					if ctx.Err() != nil {
-						return
-					}
-					continue
-				}
-				w.logger.Info("running execution", "execution", a.Plan.ExecutionID, "job", a.Plan.JobName, "nodes", len(a.Plan.Nodes))
-				w.runner.Run(drainCtx, a, rep)
-			}
-		}()
+		go loop(ctx)
 	}
 	<-ctx.Done()
 	wg.Wait()

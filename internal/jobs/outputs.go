@@ -61,22 +61,11 @@ func EvalOutputs(sp Spec, c OutputContext) (map[string]string, []string) {
 			parts := strings.Split(r.Path, ".")
 			switch {
 			case len(parts) == 3 && parts[1] == "outputs":
-				nodes := c.Steps[parts[0]]
-				switch len(nodes) {
-				case 0:
-					return fail("step " + parts[0] + " didn't run")
-				case 1:
-					for _, outs := range nodes {
-						if v, ok := outs[parts[2]]; ok {
-							return v, nil
-						}
-					}
-					return fail("step " + parts[0] + " set no output " + parts[2])
-				default:
-					names := slices.Sorted(maps.Keys(nodes))
-					return fail(fmt.Sprintf("step %s ran on %d nodes (%s); name one: steps.%s.nodes.<node>.outputs.%s",
-						parts[0], len(nodes), strings.Join(names, ", "), parts[0], parts[2]))
+				v, why := StepOutput(c.Steps[parts[0]], parts[0], parts[2])
+				if why != "" {
+					return fail(why)
 				}
+				return v, nil
 			case len(parts) == 5 && parts[1] == "nodes" && parts[3] == "outputs":
 				if outs, ok := c.Steps[parts[0]][parts[2]]; ok {
 					if v, ok := outs[parts[4]]; ok {
@@ -97,4 +86,35 @@ func EvalOutputs(sp Spec, c OutputContext) (map[string]string, []string) {
 		out[k] = v
 	}
 	return out, warnings
+}
+
+// StepOutput is ${steps.<id>.outputs.<key>} for a step's outputs by node.
+// A step that ran on several nodes must be named per node, unless every
+// node has the same value (job, sync and refresh steps report theirs on
+// each node, D-111). why explains a missing value.
+func StepOutput(nodes map[string]map[string]string, stepID, key string) (value, why string) {
+	switch len(nodes) {
+	case 0:
+		return "", "step " + stepID + " didn't run"
+	case 1:
+		for _, outs := range nodes {
+			if v, ok := outs[key]; ok {
+				return v, ""
+			}
+		}
+		return "", "step " + stepID + " set no output " + key
+	}
+	names := slices.Sorted(maps.Keys(nodes))
+	first, ok := nodes[names[0]][key]
+	same := ok
+	for _, n := range names[1:] {
+		if v, ok := nodes[n][key]; !ok || v != first {
+			same = false
+		}
+	}
+	if same {
+		return first, ""
+	}
+	return "", fmt.Sprintf("step %s ran on %d nodes (%s); name one: steps.%s.nodes.<node>.outputs.%s",
+		stepID, len(nodes), strings.Join(names, ", "), stepID, key)
 }

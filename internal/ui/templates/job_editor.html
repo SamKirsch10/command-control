@@ -149,6 +149,9 @@
             <option value="command" {{if eq $kind "command"}}selected{{end}}>Command</option>
             <option value="script" {{if eq $kind "script"}}selected{{end}}>Inline script</option>
             <option value="ansible" {{if eq $kind "ansible"}}selected{{end}}>Ansible playbook</option>
+            <option value="job" {{if eq $kind "job"}}selected{{end}}>Run another job</option>
+            <option value="sync" {{if eq $kind "sync"}}selected{{end}}>Sync a repository</option>
+            <option value="refresh" {{if eq $kind "refresh"}}selected{{end}}>Refresh an inventory</option>
           </select>
         </div>
       </div>
@@ -266,6 +269,43 @@
             </div>
           </div>
         </details>
+      </div>
+      {{/* Action steps run once for the whole job, on the server (D-111). */}}
+      <div data-kind="job">
+        <div class="grid-2">
+          <div>
+            <label for="step-{{$i}}-job">Job</label>
+            <select id="step-{{$i}}-job" name="step.{{$i}}.job">
+              <option value="">Choose…</option>
+              {{range $d.JobNames}}<option value="{{.}}" {{if and $s.Job (eq . $s.Job.Name)}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+            {{template "field-error" (fieldError $d.Errors (printf "%s.job.name" $p))}}
+          </div>
+          <div>
+            <label for="step-{{$i}}-job_options">Options <span class="muted">(name=value per line)</span></label>
+            <textarea id="step-{{$i}}-job_options" name="step.{{$i}}.job_options" rows="2" class="mono" spellcheck="false" placeholder="version=${option.version}">{{if $s.Job}}{{kvLines $s.Job.Options}}{{end}}</textarea>
+            {{template "field-error" (fieldError $d.Errors (printf "%s.job.options" $p))}}
+          </div>
+        </div>
+        <p class="muted small">Runs the job once and waits for it. The step fails unless it succeeds; its job outputs become this step's outputs, for <code>${steps.&lt;id&gt;.outputs.&lt;name&gt;}</code>.</p>
+      </div>
+      <div data-kind="sync">
+        <label for="step-{{$i}}-sync_repository">Repository</label>
+        <select id="step-{{$i}}-sync_repository" name="step.{{$i}}.sync_repository">
+          <option value="" {{if and $s.Sync (eq $s.Sync.Repository "")}}selected{{end}}>the job's own repository (jobs defined in Git)</option>
+          {{range $d.Repositories}}<option value="{{.}}" {{if and $s.Sync (eq . $s.Sync.Repository)}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "field-error" (fieldError $d.Errors (printf "%s.sync.repository" $p))}}
+        <p class="muted small">Syncs now and waits. Later steps use the synced commit; the step's <code>commit</code> output is it.</p>
+      </div>
+      <div data-kind="refresh">
+        <label for="step-{{$i}}-refresh_inventory">Inventory</label>
+        <select id="step-{{$i}}-refresh_inventory" name="step.{{$i}}.refresh_inventory">
+          <option value="">Choose…</option>
+          {{range $d.Inventories}}<option value="{{.}}" {{if and $s.Refresh (eq . $s.Refresh.Inventory)}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "field-error" (fieldError $d.Errors (printf "%s.refresh.inventory" $p))}}
+        <p class="muted small">Re-reads an Ansible inventory (its file or plugin) and waits.</p>
       </div>
       <details {{if or $s.Timeout (ne $s.OnError "fail") $s.Become $s.BecomeUser}}open{{end}}>
         <summary>Error handling, timeout and privileges</summary>

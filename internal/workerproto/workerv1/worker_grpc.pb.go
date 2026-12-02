@@ -31,6 +31,7 @@ const (
 	WorkerService_Session_FullMethodName          = "/commandcontrol.worker.v1.WorkerService/Session"
 	WorkerService_Report_FullMethodName           = "/commandcontrol.worker.v1.WorkerService/Report"
 	WorkerService_FetchSnapshot_FullMethodName    = "/commandcontrol.worker.v1.WorkerService/FetchSnapshot"
+	WorkerService_StepAction_FullMethodName       = "/commandcontrol.worker.v1.WorkerService/StepAction"
 )
 
 // WorkerServiceClient is the client API for WorkerService service.
@@ -55,6 +56,10 @@ type WorkerServiceClient interface {
 	// FetchSnapshot streams a gzipped tar of a repository commit that one of
 	// the worker's executions pinned (GIT-3).
 	FetchSnapshot(ctx context.Context, in *FetchSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSnapshotResponse], error)
+	// StepAction carries out a job, sync or refresh step of one of the
+	// worker's executions (D-111). It answers within about 20 seconds; ask
+	// again until done. Asking again never starts a second run.
+	StepAction(ctx context.Context, in *StepActionRequest, opts ...grpc.CallOption) (*StepActionResponse, error)
 }
 
 type workerServiceClient struct {
@@ -137,6 +142,16 @@ func (c *workerServiceClient) FetchSnapshot(ctx context.Context, in *FetchSnapsh
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type WorkerService_FetchSnapshotClient = grpc.ServerStreamingClient[FetchSnapshotResponse]
 
+func (c *workerServiceClient) StepAction(ctx context.Context, in *StepActionRequest, opts ...grpc.CallOption) (*StepActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StepActionResponse)
+	err := c.cc.Invoke(ctx, WorkerService_StepAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WorkerServiceServer is the server API for WorkerService service.
 // All implementations must embed UnimplementedWorkerServiceServer
 // for forward compatibility.
@@ -159,6 +174,10 @@ type WorkerServiceServer interface {
 	// FetchSnapshot streams a gzipped tar of a repository commit that one of
 	// the worker's executions pinned (GIT-3).
 	FetchSnapshot(*FetchSnapshotRequest, grpc.ServerStreamingServer[FetchSnapshotResponse]) error
+	// StepAction carries out a job, sync or refresh step of one of the
+	// worker's executions (D-111). It answers within about 20 seconds; ask
+	// again until done. Asking again never starts a second run.
+	StepAction(context.Context, *StepActionRequest) (*StepActionResponse, error)
 	mustEmbedUnimplementedWorkerServiceServer()
 }
 
@@ -186,6 +205,9 @@ func (UnimplementedWorkerServiceServer) Report(context.Context, *ReportRequest) 
 }
 func (UnimplementedWorkerServiceServer) FetchSnapshot(*FetchSnapshotRequest, grpc.ServerStreamingServer[FetchSnapshotResponse]) error {
 	return status.Error(codes.Unimplemented, "method FetchSnapshot not implemented")
+}
+func (UnimplementedWorkerServiceServer) StepAction(context.Context, *StepActionRequest) (*StepActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StepAction not implemented")
 }
 func (UnimplementedWorkerServiceServer) mustEmbedUnimplementedWorkerServiceServer() {}
 func (UnimplementedWorkerServiceServer) testEmbeddedByValue()                       {}
@@ -298,6 +320,24 @@ func _WorkerService_FetchSnapshot_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type WorkerService_FetchSnapshotServer = grpc.ServerStreamingServer[FetchSnapshotResponse]
 
+func _WorkerService_StepAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StepActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServiceServer).StepAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkerService_StepAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServiceServer).StepAction(ctx, req.(*StepActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // WorkerService_ServiceDesc is the grpc.ServiceDesc for WorkerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -320,6 +360,10 @@ var WorkerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Report",
 			Handler:    _WorkerService_Report_Handler,
+		},
+		{
+			MethodName: "StepAction",
+			Handler:    _WorkerService_StepAction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

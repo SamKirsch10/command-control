@@ -65,7 +65,7 @@ such as `${option.version}`, and the CLI's `-p`.
 `secret` \| `node-list`, default `string`), `description`, `required`, `default`, `choices`
 (enum types), `pattern` (regular expression for `string` and `secret`).
 
-**Step:** exactly one of `command`, `script` or `ansible`, plus:
+**Step:** exactly one of `command`, `script`, `ansible`, `job`, `sync` or `refresh`, plus:
 
 | Field | Notes |
 |-------|-------|
@@ -81,6 +81,9 @@ such as `${option.version}`, and the CLI's `-p`.
 | `command` | A string. |
 | `script` | `inline` or `path` (+ `repository`), `interpreter` (default `/bin/sh`), `args` (list). |
 | `ansible` | `playbook` (+ `repository`), `runtime` (`auto` \| `host` \| `container`), `image`, `pull` (`missing` \| `always` \| `never`), `extra_vars` (map), `tags`, `skip_tags`, `check`, `diff`, `verbosity` (0–4), `vault_credentials` (list), `registry_credential`. |
+| `job` | `name` (a job in the project), `options` (map of values or templates; no `${node.…}`). Outputs: the job's outputs. |
+| `sync` | `repository` (leave out for the job's own repository). Output: `commit`. |
+| `refresh` | `inventory` (an Ansible inventory). |
 
 `repository` may be left out in a job defined in that repository.
 

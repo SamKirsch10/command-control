@@ -72,6 +72,44 @@ type Assignment struct {
 	Cancel <-chan struct{}
 	// Snapshots fetches the execution's repository content.
 	Snapshots Snapshots
+	// Actions carries out job, sync and refresh steps (D-111).
+	Actions Actions
+}
+
+// ActionRequest asks the server to carry out an execution's job, sync or
+// refresh step. The server takes what to do from the execution's stored
+// spec; the worker supplies only the job step's expanded options.
+type ActionRequest struct {
+	ExecutionID string
+	StepIndex   int
+	// Options are a job step's option values, templates expanded.
+	Options map[string]string
+}
+
+// ActionResult is where a step's action stands. Asking again for the same
+// execution and step returns the same action (a job step doesn't start a
+// second run), so a worker can ask until Done.
+type ActionResult struct {
+	Done bool
+	// Status is the step's result once Done: succeeded or failed.
+	Status string
+	// Message explains a failure, or says what happened.
+	Message string
+	// ChildExecutionID is the run a job or refresh step started.
+	ChildExecutionID string
+	// Outputs are a job step's job outputs, or a sync step's commit.
+	Outputs map[string]string
+	// Repositories replace the execution's pins after a sync step, by name.
+	Repositories map[string]Repository
+}
+
+// ActionWait is how long the server holds a StepAction call before
+// answering "not done yet".
+const ActionWait = 20 * time.Second
+
+// Actions carries out action steps on the server.
+type Actions interface {
+	StepAction(ctx context.Context, req ActionRequest) (ActionResult, error)
 }
 
 // Snapshots fetches a gzipped tar of a repository commit for an execution

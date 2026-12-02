@@ -139,6 +139,12 @@ func newJobCmd() *cobra.Command {
 					what = "script " + firstSet(deref(st.Script.Path), "(inline)")
 				case st.Ansible != nil:
 					what = "ansible " + st.Ansible.Playbook
+				case st.Job != nil:
+					what = "run job " + st.Job.Name
+				case st.Sync != nil:
+					what = "sync " + firstSet(deref(st.Sync.Repository), "the job's repository")
+				case st.Refresh != nil:
+					what = "refresh inventory " + st.Refresh.Inventory
 				}
 				fmt.Fprintf(tw, "Step %d:\t%s\t%s\n", i+1, firstSet(deref(st.Name), deref(st.Id)), what)
 			}

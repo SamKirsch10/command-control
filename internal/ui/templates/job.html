@@ -29,7 +29,10 @@
     <li><strong>{{.Label}}</strong> <span class="muted small mono">{{.ID}}</span>
       {{if .Ansible}}{{with .Ansible}}<p class="small">Ansible playbook <code>{{.Playbook}}</code> · runtime {{.Runtime}}{{with .Image}} · image <code>{{.}}</code>{{end}}{{if .Check}} · check mode{{end}}{{with .Tags}} · tags {{join . ", "}}{{end}}</p>
       {{with .ExtraVars}}<pre>{{kvLines .}}</pre>{{end}}{{end}}
-      {{else if .Script}}<pre>{{.Script.Inline}}</pre>{{else}}<pre>{{.Command}}</pre>{{end}}
+      {{else if .Job}}<p class="small">Runs job <a href="/projects/{{$d.Project}}/jobs/{{.Job.Name}}">{{.Job.Name}}</a> and waits for it</p>{{with .Job.Options}}<pre>{{kvLines .}}</pre>{{end}}
+      {{else if .Sync}}<p class="small">Syncs {{if .Sync.Repository}}repository <a href="/projects/{{$d.Project}}/repositories/{{.Sync.Repository}}">{{.Sync.Repository}}</a>{{else}}the job's repository{{end}}; later steps use the synced commit</p>
+      {{else if .Refresh}}<p class="small">Refreshes inventory <a href="/projects/{{$d.Project}}/inventories/{{.Refresh.Inventory}}">{{.Refresh.Inventory}}</a> and waits for it</p>
+      {{else if .Script}}{{if .Script.Path}}<p class="small">Script <code>{{.Script.Path}}</code>{{with .Script.Repository}} from {{.}}{{end}}</p>{{else}}<pre>{{.Script.Inline}}</pre>{{end}}{{else}}<pre>{{.Command}}</pre>{{end}}
     </li>
     {{end}}
   </ol>

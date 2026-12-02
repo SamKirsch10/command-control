@@ -60,6 +60,9 @@ spec:
 | `command` | On each node, over SSH | A shell command (run with `sh -c`, whatever the login shell). |
 | `script` | On each node, over SSH | `inline` text, or `path` to a file in a [repository](git-repositories.md); uploaded, run with `interpreter` (default `/bin/sh`) and `args`, then removed. |
 | `ansible` | Once, on the worker | `ansible-playbook` against the target nodes. See [Ansible](ansible.md). |
+| `job` | Once, by the server | Runs another job of the project and waits for it. See [Steps that run, sync or refresh](#steps-that-run-sync-or-refresh). |
+| `sync` | Once, by the server | Syncs a [repository](git-repositories.md) now; later steps use the new commit. |
+| `refresh` | Once, by the server | Refreshes an Ansible [inventory](inventories.md) and waits for it. |
 
 ![The job editor's form, with a YAML tab next to it](../images/job-editor.webp#gh-light-mode-only)
 ![The job editor's form, with a YAML tab next to it](../images/job-editor-dark.webp#gh-dark-mode-only)
@@ -70,6 +73,39 @@ refer to them; it defaults to a slug of the name.
 Commands see these environment variables: `COMMAND_CONTROL_EXECUTION_ID`,
 `COMMAND_CONTROL_JOB`, `COMMAND_CONTROL_PROJECT`, `COMMAND_CONTROL_NODE`, and
 `COMMAND_CONTROL_OPTION_<NAME>` for each option (upper-cased, other characters as `_`).
+
+## Steps that run, sync or refresh
+
+Three step types ask the server to do something, once for the whole job, and wait for it:
+
+```yaml
+steps:
+  - id: pull
+    sync: {repository: infra}          # fetch the newest commit now
+  - id: deploy
+    job:
+      name: Deploy web app             # another job in the project
+      options: {version: "${option.version}", commit: "${steps.pull.outputs.commit}"}
+  - id: inventory
+    refresh: {inventory: AWS (EU)}     # re-run the inventory plugin
+  - command: curl -fsS https://${node.hostname}/healthz   # on each node, as usual
+```
+
+- **`sync`** syncs the repository and moves the rest of the run to the commit it got, so a
+  script or playbook from that repository in a later step is the new version. Its output
+  `commit` is the commit. Leave `repository` out in a job defined in that repository.
+- **`job`** runs the job and waits. The step fails unless that run succeeds, and the job's
+  [outputs](job-chaining.md#job-outputs) become the step's outputs. The run shows "step" as
+  its trigger and links back to this one, and canceling this run cancels it.
+- **`refresh`** re-reads an `ansible-file` inventory or re-runs an `ansible-plugin` one, so
+  later runs (and a `job` step after it) see the new nodes. The current run's own nodes
+  don't change.
+
+These steps count for every node still in the run: if one fails (and `on_error` isn't
+`continue`), the run stops as it would for a failed command. They need the default
+`step-first` order and can't use `on_error: retry`; a step `timeout` bounds the wait. While
+a step waits, its worker can run other work, including the job it waits for. `job` steps
+and [chains](job-chaining.md) can nest runs at most 10 levels deep.
 
 ## Options
 

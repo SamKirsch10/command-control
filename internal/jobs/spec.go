@@ -111,6 +111,8 @@ const (
 	CapabilitySSH              = "ssh"
 	CapabilityAnsibleHost      = "ansible-host"
 	CapabilityAnsibleContainer = "ansible-container"
+	// CapabilityActions: the worker runs job, sync and refresh steps (D-111).
+	CapabilityActions = "actions"
 )
 
 // Requirements lists what a worker must support to run the spec: each
@@ -137,6 +139,8 @@ func (s Spec) Requirements() [][]string {
 	}
 	for _, st := range s.Steps {
 		switch {
+		case st.IsAction():
+			add(CapabilityActions)
 		case st.Ansible == nil:
 			add(CapabilitySSH)
 		case st.Ansible.Runtime == RuntimeHost:
@@ -199,6 +203,8 @@ func (s Spec) Repositories() []string {
 			add(st.Ansible.Repository)
 		case st.Script != nil && st.Script.Path != "":
 			add(st.Script.Repository)
+		case st.Sync != nil:
+			add(st.Sync.Repository)
 		}
 	}
 	if t := s.InventorySync; t != nil && t.Repository != "" {
@@ -254,6 +260,31 @@ type Step struct {
 	Become     *bool    `json:"become,omitempty" yaml:"become,omitempty"`
 	BecomeUser string   `json:"become_user,omitempty" yaml:"become_user,omitempty"`
 	Ansible    *Ansible `json:"ansible,omitempty" yaml:"ansible,omitempty"`
+	// Job, Sync and Refresh are action steps (D-111): the server carries
+	// them out once for the whole job, and the step waits for the result.
+	Job     *JobAction     `json:"job,omitempty" yaml:"job,omitempty"`
+	Sync    *SyncAction    `json:"sync,omitempty" yaml:"sync,omitempty"`
+	Refresh *RefreshAction `json:"refresh,omitempty" yaml:"refresh,omitempty"`
+}
+
+// JobAction runs another job in the project and waits for it; the step
+// fails unless it succeeds, and the job's outputs become the step's.
+type JobAction struct {
+	Name string `json:"name" yaml:"name"`
+	// Options are values or templates: ${option.x}, ${steps.<id>.outputs.<key>}.
+	Options map[string]string `json:"options,omitempty" yaml:"options,omitempty"`
+}
+
+// SyncAction syncs a repository now; later steps use the synced commit.
+type SyncAction struct {
+	// Repository is "" for the repository the job is defined in.
+	Repository string `json:"repository,omitempty" yaml:"repository,omitempty"`
+}
+
+// RefreshAction refreshes an Ansible inventory (re-reads its file or
+// re-runs its plugin) and waits for it.
+type RefreshAction struct {
+	Inventory string `json:"inventory" yaml:"inventory"`
 }
 
 // Ansible runtimes (D-005, D-028) and image pull policies (D-023).
@@ -315,16 +346,26 @@ type Retry struct {
 	Delay    Duration `json:"delay,omitempty" yaml:"delay,omitempty"`
 }
 
-// Kind reports "command", "script" or "ansible".
+// Kind reports "command", "script", "ansible", "job", "sync" or "refresh".
 func (s Step) Kind() string {
 	switch {
 	case s.Ansible != nil:
 		return "ansible"
 	case s.Script != nil:
 		return "script"
+	case s.Job != nil:
+		return "job"
+	case s.Sync != nil:
+		return "sync"
+	case s.Refresh != nil:
+		return "refresh"
 	}
 	return "command"
 }
+
+// IsAction reports whether the server carries the step out (job, sync and
+// refresh steps) rather than the worker running it on nodes.
+func (s Step) IsAction() bool { return s.Job != nil || s.Sync != nil || s.Refresh != nil }
 
 // Label is the step's name, or its ID.
 func (s Step) Label() string {
@@ -597,16 +638,18 @@ func Validate(sp Spec) []Problem {
 			p.add(path+".id", "duplicate step id %q", s.ID)
 		}
 		kinds := 0
-		for _, set := range []bool{s.Command != "", s.Script != nil, s.Ansible != nil} {
+		for _, set := range []bool{s.Command != "", s.Script != nil, s.Ansible != nil, s.Job != nil, s.Sync != nil, s.Refresh != nil} {
 			if set {
 				kinds++
 			}
 		}
 		switch {
 		case kinds == 0:
-			p.add(path, "set command, script or ansible")
+			p.add(path, "set command, script, ansible, job, sync or refresh")
 		case kinds > 1:
-			p.add(path, "set only one of command, script and ansible")
+			p.add(path, "set only one of command, script, ansible, job, sync and refresh")
+		case s.IsAction():
+			validateAction(&p, path, s, sp.Strategy.Order, names, seen)
 		case s.Ansible != nil:
 			validateAnsible(&p, path+".ansible", *s.Ansible, sp.Strategy.Order, names, seen)
 		case s.Script != nil && s.Script.Path != "" && s.Script.Inline != "":
@@ -886,3 +929,46 @@ func DecodeJSON(data []byte) (Spec, error) {
 	err := dec.Decode(&sp)
 	return sp, err
 }
+
+// validateAction checks a job, sync or refresh step (D-111).
+func validateAction(p *problems, path string, s Step, order string, options, priorSteps map[string]bool) {
+	if order == OrderNodeFirst {
+		p.add(path, "%s steps run once for the whole job, so they need strategy.order: step-first", s.Kind())
+	}
+	if s.OnError == OnErrorRetry {
+		p.add(path+".on_error", "retry isn't available for %s steps; use fail or continue", s.Kind())
+	}
+	if s.Become != nil || s.BecomeUser != "" {
+		p.add(path+".become", "%s steps don't run on nodes", s.Kind())
+	}
+	switch {
+	case s.Job != nil:
+		if !names.Valid(s.Job.Name) {
+			p.add(path+".job.name", "%s", names.Rule)
+		}
+		if len(s.Job.Options) > maxStepOptions {
+			p.add(path+".job.options", "at most %d options", maxStepOptions)
+		}
+		for k, v := range s.Job.Options {
+			field := path + ".job.options." + k
+			if !optionNameRe.MatchString(k) {
+				p.add(field, "is not an option name")
+			}
+			checkRefs(p, field, v, options, priorSteps)
+			for _, r := range subst.Refs(v) {
+				if r.Namespace == "node" {
+					p.add(field, "${node.%s}: job steps run once, not per node", r.Path)
+				}
+			}
+		}
+	case s.Sync != nil:
+		checkRepositoryName(p, path+".sync.repository", s.Sync.Repository)
+	case s.Refresh != nil:
+		if !names.Valid(s.Refresh.Inventory) {
+			p.add(path+".refresh.inventory", "%s", names.Rule)
+		}
+	}
+}
+
+// maxStepOptions bounds a job step's options.
+const maxStepOptions = 50

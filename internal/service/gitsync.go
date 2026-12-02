@@ -25,6 +25,8 @@ const (
 	SyncInterval = "interval"
 	SyncWebhook  = "webhook"
 	SyncCreated  = "created"
+	// SyncStep: a job's sync step (D-111).
+	SyncStep = "step"
 )
 
 // syncTimeout bounds one repository sync.

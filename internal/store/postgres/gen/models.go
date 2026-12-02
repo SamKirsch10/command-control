@@ -92,6 +92,7 @@ type Execution struct {
 	ParentExecutionID sql.NullString
 	ChainDepth        int32
 	TriggerID         string
+	ParentStep        sql.NullInt32
 }
 
 type ExecutionLogChunk struct {

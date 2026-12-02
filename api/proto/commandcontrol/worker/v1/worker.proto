@@ -28,6 +28,32 @@ service WorkerService {
   // FetchSnapshot streams a gzipped tar of a repository commit that one of
   // the worker's executions pinned (GIT-3).
   rpc FetchSnapshot(FetchSnapshotRequest) returns (stream FetchSnapshotResponse);
+  // StepAction carries out a job, sync or refresh step of one of the
+  // worker's executions (D-111). It answers within about 20 seconds; ask
+  // again until done. Asking again never starts a second run.
+  rpc StepAction(StepActionRequest) returns (StepActionResponse);
+}
+
+message StepActionRequest {
+  string execution_id = 1;
+  int32 step_index = 2;
+  // A job step's option values, templates expanded.
+  map<string, string> options = 3;
+}
+
+message StepActionResponse {
+  bool done = 1;
+  string status = 2;
+  string message = 3;
+  string child_execution_id = 4;
+  map<string, string> outputs = 5;
+  // After a sync step: the execution's pins, by name.
+  map<string, PinnedRepository> repositories = 6;
+}
+
+message PinnedRepository {
+  string id = 1;
+  string commit = 2;
 }
 
 message FetchSnapshotRequest {
