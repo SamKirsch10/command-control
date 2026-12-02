@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,7 +57,7 @@ func newApplyCmd() *cobra.Command {
 				return err
 			}
 			r, err := s.api.ApplyResourcesWithResponse(cmd.Context(), project, client.ApplyResourcesJSONRequestBody{Files: in, DryRun: &dryRun})
-			if err := check(r, r.Body, err); err != nil {
+			if err := check(r, bodyOf(r), err); err != nil {
 				return err
 			}
 			if s.output == "json" || s.output == "yaml" {
@@ -237,4 +238,51 @@ func diffLines(a, b []string) []diffOp {
 		out = append(out, diffOp{'+', b[j]})
 	}
 	return out
+}
+
+func newExportCmd() *cobra.Command {
+	var f clientFlags
+	cmd := &cobra.Command{
+		Use:   "export [kind/name ...]",
+		Short: "Write resources as YAML, ready to apply or commit to a repository",
+		Long: "Write the project's jobs, inventories, schedules, webhooks and chain rules as YAML documents in\n" +
+			"the format apply and repositories read: all of them, or the ones named as kind/name (job/Deploy,\n" +
+			"inventory/prod), or a kind alone (jobs). No secrets are written; webhooks whose secret was\n" +
+			"generated are flagged at the top, since Git can't hold one.\n\n" +
+			"To move resources into a repository, commit the output under .command-control/, then sync the\n" +
+			"repository with `repo sync --adopt` so it takes over the existing resources.",
+		Example: "  command-control export -p web > .command-control/web.yaml\n" +
+			"  command-control export \"job/Deploy web app\" job/Backup > .command-control/jobs.yaml",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := f.connect()
+			if err != nil {
+				return err
+			}
+			project, err := s.needProject()
+			if err != nil {
+				return err
+			}
+			params := &client.ExportResourcesParams{}
+			if len(args) > 0 {
+				params.Resource = &args
+			}
+			// The body is YAML to pass through, not to parse.
+			resp, err := s.api.ClientInterface.ExportResources(cmd.Context(), project, params)
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return err
+			}
+			if resp.StatusCode != http.StatusOK {
+				return apiError(resp.StatusCode, body)
+			}
+			_, err = cmd.OutOrStdout().Write(body)
+			return err
+		},
+	}
+	f.bind(cmd, false)
+	return cmd
 }

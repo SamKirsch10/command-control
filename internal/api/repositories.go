@@ -26,7 +26,7 @@ func toRepositorySync(s store.RepositorySync) apigen.RepositorySync {
 	return apigen.RepositorySync{
 		Id: s.ID, Trigger: s.Trigger, Status: apigen.RepositorySyncStatus(s.Status), Commit: s.Commit,
 		PreviousCommit: optional(s.PreviousCommit), Author: optional(s.Author), Message: optional(s.Message),
-		Created: nilIfEmpty(s.Summary.Created), Updated: nilIfEmpty(s.Summary.Updated), Deleted: nilIfEmpty(s.Summary.Deleted),
+		Created: nilIfEmpty(s.Summary.Created), Updated: nilIfEmpty(s.Summary.Updated), Deleted: nilIfEmpty(s.Summary.Deleted), Adopted: nilIfEmpty(s.Summary.Adopted),
 		Error: optional(s.Error), StartedAt: s.StartedAt, FinishedAt: s.FinishedAt,
 	}
 }
@@ -113,7 +113,11 @@ func (h *handlers) DeleteRepository(ctx context.Context, req apigen.DeleteReposi
 }
 
 func (h *handlers) SyncRepository(ctx context.Context, req apigen.SyncRepositoryRequestObject) (apigen.SyncRepositoryResponseObject, error) {
-	s, err := h.svc.SyncRepository(ctx, req.Project, req.Repository)
+	sync := h.svc.SyncRepository
+	if req.Params.Adopt != nil && *req.Params.Adopt {
+		sync = h.svc.AdoptRepository
+	}
+	s, err := sync(ctx, req.Project, req.Repository)
 	if err != nil {
 		return nil, err
 	}

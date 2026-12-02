@@ -15,6 +15,7 @@
     <h2>Jobs</h2>
     <div class="head-actions">
       {{if .Data.CanAdhoc}}<a class="button secondary" href="/projects/{{.Data.Project.Name}}/run-command">Run command</a>{{end}}
+      <a class="button secondary" href="/projects/{{.Data.Project.Name}}/export.yaml" title="Every job, inventory and trigger as YAML, to apply or commit to a repository">Export YAML</a>
       {{if .Data.CanEditJobs}}<a class="button" href="/projects/{{.Data.Project.Name}}/jobs/new">New job</a>{{end}}
     </div>
   </div>

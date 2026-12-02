@@ -66,14 +66,14 @@ func (p *logPrinter) print(c client.OutputChunk) {
 // printOutput prints an execution's stored output.
 func (s *session) printOutput(cmd *cobra.Command, project, id string) error {
 	d, err := s.api.GetExecutionWithResponse(cmd.Context(), project, id)
-	if err := check(d, d.Body, err); err != nil {
+	if err := check(d, bodyOf(d), err); err != nil {
 		return err
 	}
 	lp := newLogPrinter(cmd.OutOrStdout(), d.JSON200.Spec)
 	after, limit := int64(0), 5000
 	for {
 		r, err := s.api.GetExecutionOutputWithResponse(cmd.Context(), project, id, &client.GetExecutionOutputParams{After: &after, Limit: &limit})
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		for _, c := range r.JSON200.Items {
@@ -90,7 +90,7 @@ func (s *session) printOutput(cmd *cobra.Command, project, id string) error {
 // with exitNotSucceeded unless it succeeded.
 func (s *session) followToEnd(cmd *cobra.Command, project, id string) error {
 	d, err := s.api.GetExecutionWithResponse(cmd.Context(), project, id)
-	if err := check(d, d.Body, err); err != nil {
+	if err := check(d, bodyOf(d), err); err != nil {
 		return err
 	}
 	lp := newLogPrinter(cmd.OutOrStdout(), d.JSON200.Spec)

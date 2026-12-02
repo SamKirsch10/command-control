@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/oapi-codegen/runtime"
 )
 
@@ -1644,6 +1646,8 @@ type RepositoryList struct {
 
 // RepositorySync defines model for RepositorySync.
 type RepositorySync struct {
+	// Adopted Local resources the repository took over (adopt).
+	Adopted        *[]string            `json:"adopted,omitempty"`
 	Author         *string              `json:"author,omitempty"`
 	Commit         string               `json:"commit"`
 	Created        *[]string            `json:"created,omitempty"`
@@ -2152,10 +2156,21 @@ type GetExecutionOutputParams struct {
 	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ExportResourcesParams defines parameters for ExportResources.
+type ExportResourcesParams struct {
+	// Resource kind/name, such as job/Deploy web app, or a kind alone (jobs) for all of it. Repeat; leave out for everything.
+	Resource *[]string `form:"resource,omitempty" json:"resource,omitempty"`
+}
+
 // ListNodesParams defines parameters for ListNodes.
 type ListNodesParams struct {
 	// Filter Node filter (D-044), e.g. `tags:web && env=prod`. Empty matches all.
 	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+}
+
+// SyncRepositoryParams defines parameters for SyncRepository.
+type SyncRepositoryParams struct {
+	Adopt *bool `form:"adopt,omitempty" json:"adopt,omitempty"`
 }
 
 // ListRepositorySyncsParams defines parameters for ListRepositorySyncs.
@@ -2743,6 +2758,15 @@ type ClientInterface interface {
 	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
 	RetryExecution(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ExportResources Export resources as YAML
+	//
+	// Writes the project's jobs, inventories, schedules, webhooks and chain
+	// rules as YAML documents in the format apply and repositories read, or
+	// only the ones named. No secrets are written.
+	//
+	// Corresponds with GET /projects/{project}/export (the `ExportResources` operationId).
+	ExportResources(ctx context.Context, project ProjectName, params *ExportResourcesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListGroupRoleBindings List which groups have which role in the project
 	//
 	// Corresponds with GET /projects/{project}/group-role-bindings (the `ListGroupRoleBindings` operationId).
@@ -2993,9 +3017,11 @@ type ClientInterface interface {
 	// SyncRepository Sync a repository now (job:edit)
 	//
 	// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+	// With adopt (project-admin), resources the repository defines that exist locally, created in the UI or
+	// with apply, are taken over instead of failing the sync: they keep their IDs, history and triggers.
 	//
 	// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
-	SyncRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SyncRepository(ctx context.Context, project ProjectName, repository string, params *SyncRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepositorySyncs List a repository's recent syncs
 	//
@@ -4264,6 +4290,25 @@ func (c *Client) RetryExecution(ctx context.Context, project ProjectName, execut
 	return c.Client.Do(req)
 }
 
+// ExportResources Export resources as YAML
+//
+// Writes the project's jobs, inventories, schedules, webhooks and chain
+// rules as YAML documents in the format apply and repositories read, or
+// only the ones named. No secrets are written.
+//
+// Corresponds with GET /projects/{project}/export (the `ExportResources` operationId).
+func (c *Client) ExportResources(ctx context.Context, project ProjectName, params *ExportResourcesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportResourcesRequest(c.Server, project, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListGroupRoleBindings List which groups have which role in the project
 //
 // Corresponds with GET /projects/{project}/group-role-bindings (the `ListGroupRoleBindings` operationId).
@@ -4904,10 +4949,12 @@ func (c *Client) UpdateRepository(ctx context.Context, project ProjectName, repo
 // SyncRepository Sync a repository now (job:edit)
 //
 // Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+// With adopt (project-admin), resources the repository defines that exist locally, created in the UI or
+// with apply, are taken over instead of failing the sync: they keep their IDs, history and triggers.
 //
 // Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
-func (c *Client) SyncRepository(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSyncRepositoryRequest(c.Server, project, repository)
+func (c *Client) SyncRepository(ctx context.Context, project ProjectName, repository string, params *SyncRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSyncRepositoryRequest(c.Server, project, repository, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7585,6 +7632,67 @@ func NewRetryExecutionRequestWithBody(server string, project ProjectName, execut
 	return req, nil
 }
 
+// NewExportResourcesRequest constructs an http.Request for the ExportResources method
+func NewExportResourcesRequest(server string, project ProjectName, params *ExportResourcesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListGroupRoleBindingsRequest constructs an http.Request for the ListGroupRoleBindings method
 func NewListGroupRoleBindingsRequest(server string, project ProjectName) (*http.Request, error) {
 	var err error
@@ -8897,7 +9005,7 @@ func NewUpdateRepositoryRequestWithBody(server string, project ProjectName, repo
 }
 
 // NewSyncRepositoryRequest constructs an http.Request for the SyncRepository method
-func NewSyncRepositoryRequest(server string, project ProjectName, repository string) (*http.Request, error) {
+func NewSyncRepositoryRequest(server string, project ProjectName, repository string, params *SyncRepositoryParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -8927,6 +9035,33 @@ func NewSyncRepositoryRequest(server string, project ProjectName, repository str
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Adopt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "adopt", *params.Adopt, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
@@ -11076,6 +11211,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /projects/{project}/executions/{execution}/retry (the `RetryExecution` operationId).
 	RetryExecutionWithResponse(ctx context.Context, project ProjectName, execution ExecutionID, body RetryExecutionJSONRequestBody, reqEditors ...RequestEditorFn) (*RetryExecutionResponse, error)
 
+	// ExportResourcesWithResponse Export resources as YAML
+	//
+	// Writes the project's jobs, inventories, schedules, webhooks and chain
+	// rules as YAML documents in the format apply and repositories read, or
+	// only the ones named. No secrets are written.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{project}/export (the `ExportResources` operationId).
+	ExportResourcesWithResponse(ctx context.Context, project ProjectName, params *ExportResourcesParams, reqEditors ...RequestEditorFn) (*ExportResourcesResponse, error)
+
 	// ListGroupRoleBindingsWithResponse List which groups have which role in the project
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -11364,11 +11510,13 @@ type ClientWithResponsesInterface interface {
 	// SyncRepositoryWithResponse Sync a repository now (job:edit)
 	//
 	// Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+	// With adopt (project-admin), resources the repository defines that exist locally, created in the UI or
+	// with apply, are taken over instead of failing the sync: they keep their IDs, history and triggers.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
-	SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error)
+	SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, params *SyncRepositoryParams, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error)
 
 	// ListRepositorySyncsWithResponse List a repository's recent syncs
 	//
@@ -13622,6 +13770,54 @@ func (r RetryExecutionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RetryExecutionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ExportResourcesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// YAML200 the response for an HTTP 200 `application/yaml` response
+	YAML200 *string
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetYAML200 returns the response for an HTTP 200 `application/yaml` response
+func (r ExportResourcesResponse) GetYAML200() *string {
+	return r.YAML200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ExportResourcesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportResourcesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportResourcesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportResourcesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportResourcesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17625,6 +17821,23 @@ func (c *ClientWithResponses) RetryExecutionWithResponse(ctx context.Context, pr
 	return ParseRetryExecutionResponse(rsp)
 }
 
+// ExportResourcesWithResponse Export resources as YAML
+//
+// Writes the project's jobs, inventories, schedules, webhooks and chain
+// rules as YAML documents in the format apply and repositories read, or
+// only the ones named. No secrets are written.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{project}/export (the `ExportResources` operationId).
+func (c *ClientWithResponses) ExportResourcesWithResponse(ctx context.Context, project ProjectName, params *ExportResourcesParams, reqEditors ...RequestEditorFn) (*ExportResourcesResponse, error) {
+	rsp, err := c.ExportResources(ctx, project, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportResourcesResponse(rsp)
+}
+
 // ListGroupRoleBindingsWithResponse List which groups have which role in the project
 //
 // Returns a wrapper object for the known response body format(s).
@@ -18147,12 +18360,14 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 // SyncRepositoryWithResponse Sync a repository now (job:edit)
 //
 // Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+// With adopt (project-admin), resources the repository defines that exist locally, created in the UI or
+// with apply, are taken over instead of failing the sync: they keep their IDs, history and triggers.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /projects/{project}/repositories/{repository}/sync (the `SyncRepository` operationId).
-func (c *ClientWithResponses) SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error) {
-	rsp, err := c.SyncRepository(ctx, project, repository, reqEditors...)
+func (c *ClientWithResponses) SyncRepositoryWithResponse(ctx context.Context, project ProjectName, repository string, params *SyncRepositoryParams, reqEditors ...RequestEditorFn) (*SyncRepositoryResponse, error) {
+	rsp, err := c.SyncRepository(ctx, project, repository, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -20157,6 +20372,39 @@ func ParseRetryExecutionResponse(rsp *http.Response) (*RetryExecutionResponse, e
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseExportResourcesResponse parses an HTTP response from a ExportResourcesWithResponse call
+func ParseExportResourcesResponse(rsp *http.Response) (*ExportResourcesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportResourcesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "yaml") && rsp.StatusCode == 200:
+		var dest string
+		if err := yaml.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.YAML200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

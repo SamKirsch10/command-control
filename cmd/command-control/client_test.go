@@ -174,6 +174,15 @@ spec:
 		t.Fatalf("re-apply in lowercase: %v\n%s", err, out)
 	}
 
+	// Export writes what apply reads.
+	if out, err = run(t, "export", "job/hello", "inventory/lab"); err != nil || !strings.Contains(out, "kind: Job") ||
+		!strings.Contains(out, "name: hello") || !strings.Contains(out, "kind: Inventory") || strings.Contains(out, "name: boom") {
+		t.Fatalf("export: %v\n%s", err, out)
+	}
+	if out, err = runWithStdin(t, out, "apply", "-f", "-"); err != nil || strings.Count(out, "unchanged") != 2 {
+		t.Fatalf("applying the export: %v\n%s", err, out)
+	}
+
 	// Run and follow: the output streams with node prefixes; failures exit 2.
 	out, err = run(t, "job", "run", "hello", "--opt", "who=cli", "--follow")
 	if err != nil || !strings.Contains(out, "web-01 | hello cli") {

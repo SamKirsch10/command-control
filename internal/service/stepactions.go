@@ -69,7 +69,7 @@ func (s *Service) SyncStep(ctx context.Context, ex store.Execution, st jobs.Step
 	if err != nil {
 		return nil, store.RepositorySync{}, err
 	}
-	rec, err := s.syncRepository(ctx, p, r, SyncStep)
+	rec, err := s.syncRepository(ctx, p, r, SyncStep, false)
 	if err != nil {
 		return nil, rec, err
 	}

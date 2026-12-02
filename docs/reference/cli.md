@@ -57,9 +57,10 @@ command-control job run -p web deploy --opt version=1.4.2 --follow
 | `inventory list` | A project's inventories. |
 | `node list -i <inventory> [--filter expr]` | Nodes, filtered with a [node filter](../guides/node-filters.md). |
 | `repo list` | Repositories and their last sync. |
-| `repo sync <repository>` | Sync now and show what changed (exits 1 if the sync failed). |
+| `repo sync <repository> [--adopt]` | Sync now and show what changed (exits 1 if the sync failed). `--adopt` takes over local resources the repository defines ([details](../guides/git-repositories.md#moving-existing-jobs-into-a-repository)). |
 | `schedule list`, `webhook list`, `chain-rule list` | Triggers. |
 | `apply -f <file\|dir> [--dry-run] [--diff]` | Create or update resources from YAML; see below. |
+| `export [kind/name ...]` | Write resources as YAML for `apply` or a repository: all, kinds (`jobs`) or named ones (`job/Deploy`). |
 | `audit list [--actor a] [--action a] [--resource r] [-p project]` | The [audit log](../operations/audit-log.md), for admins. |
 
 Listings print a table; add `-o json` or `-o yaml` for the API's data.

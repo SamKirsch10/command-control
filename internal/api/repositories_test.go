@@ -57,7 +57,7 @@ func TestRepositoriesAPI(t *testing.T) {
 	if created.JSON201.Repository.SyncInterval != "0s" {
 		t.Errorf("sync_interval = %q, want 0s (off)", created.JSON201.Repository.SyncInterval)
 	}
-	sync, _ := admin.SyncRepositoryWithResponse(ctx, "web", "infra")
+	sync, _ := admin.SyncRepositoryWithResponse(ctx, "web", "infra", nil)
 	if sync.StatusCode() != http.StatusOK || sync.JSON200.Status != "succeeded" || len(*sync.JSON200.Created) != 2 {
 		t.Fatalf("sync: %d %s", sync.StatusCode(), sync.Body)
 	}

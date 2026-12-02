@@ -109,7 +109,7 @@ func (s *Service) scheduleWebhookSync(repositoryID string) {
 		if err != nil {
 			return
 		}
-		if _, err := s.syncRepository(ctx, p, r, SyncWebhook); err != nil {
+		if _, err := s.syncRepository(ctx, p, r, SyncWebhook, false); err != nil {
 			s.logger.Warn("webhook sync", "repository", r.Name, "error", err)
 		}
 	})

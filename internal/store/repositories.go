@@ -68,6 +68,8 @@ type SyncSummary struct {
 	Created []string `json:"created,omitempty"`
 	Updated []string `json:"updated,omitempty"`
 	Deleted []string `json:"deleted,omitempty"`
+	// Adopted are local resources the repository took over (D-112).
+	Adopted []string `json:"adopted,omitempty"`
 }
 
 // RepositoryQueries manages repositories and their sync history.

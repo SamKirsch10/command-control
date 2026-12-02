@@ -42,7 +42,7 @@ func newProjectCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "project", Short: "List projects and choose the default one"}
 	list := clientCmd("list", "List the projects you can see", cobra.NoArgs, func(cmd *cobra.Command, s *session, _ []string) error {
 		r, err := s.api.ListProjectsWithResponse(cmd.Context(), &client.ListProjectsParams{})
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -58,7 +58,7 @@ func newProjectCmd() *cobra.Command {
 	})
 	use := clientCmd("use <project>", "Set the default project for client commands", cobra.ExactArgs(1), func(cmd *cobra.Command, s *session, args []string) error {
 		r, err := s.api.GetProjectWithResponse(cmd.Context(), args[0])
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		c, path, err := readCLIConfig()
@@ -86,7 +86,7 @@ func newJobCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListJobsWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -114,7 +114,7 @@ func newJobCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.GetJobWithResponse(cmd.Context(), p, args[0])
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		j := r.JSON200
@@ -177,7 +177,7 @@ func newJobRunCmd() *cobra.Command {
 			values[k] = v
 		}
 		r, err := s.api.RunJobWithResponse(cmd.Context(), p, args[0], client.RunJobJSONRequestBody{Options: &values})
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.started(cmd, p, *r.JSON201, follow)
@@ -226,7 +226,7 @@ func newExecCmd() *cobra.Command {
 			params.Status = &st
 		}
 		r, err := s.api.ListExecutionsWithResponse(cmd.Context(), p, params)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -247,7 +247,7 @@ func newExecCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.GetExecutionWithResponse(cmd.Context(), p, args[0])
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		d := r.JSON200
@@ -304,7 +304,7 @@ func newExecCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.CancelExecutionWithResponse(cmd.Context(), p, args[0])
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		printf(cmd, "Cancel requested for %s\n", args[0])
@@ -318,7 +318,7 @@ func newExecCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.RetryExecutionWithResponse(cmd.Context(), p, args[0], client.RetryExecutionJSONRequestBody{FailedOnly: &failedOnly})
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.started(cmd, p, *r.JSON201, retryFollow)
@@ -365,7 +365,7 @@ func newAdhocCmd() *cobra.Command {
 				body.Timeout = &timeout
 			}
 			r, err := s.api.RunAdhocWithResponse(cmd.Context(), p, body)
-			if err := check(r, r.Body, err); err != nil {
+			if err := check(r, bodyOf(r), err); err != nil {
 				return err
 			}
 			return s.started(cmd, p, *r.JSON201, !detach)
@@ -392,7 +392,7 @@ func newInventoryCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListInventoriesWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -426,7 +426,7 @@ func newNodeCmd() *cobra.Command {
 			params.Filter = &filter
 		}
 		r, err := s.api.ListNodesWithResponse(cmd.Context(), p, inventory, params)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -452,7 +452,7 @@ func newRepoCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListRepositoriesWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -463,13 +463,14 @@ func newRepoCmd() *cobra.Command {
 			}
 		})
 	})
+	var adopt bool
 	sync := clientCmd("sync <repository>", "Sync a repository now and show what changed", cobra.ExactArgs(1), func(cmd *cobra.Command, s *session, args []string) error {
 		p, err := s.needProject()
 		if err != nil {
 			return err
 		}
-		r, err := s.api.SyncRepositoryWithResponse(cmd.Context(), p, args[0])
-		if err := check(r, r.Body, err); err != nil {
+		r, err := s.api.SyncRepositoryWithResponse(cmd.Context(), p, args[0], &client.SyncRepositoryParams{Adopt: &adopt})
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		res := r.JSON200
@@ -477,7 +478,11 @@ func newRepoCmd() *cobra.Command {
 			return s.render(cmd.OutOrStdout(), res, nil)
 		}
 		if res.Status != client.RepositorySyncStatusSucceeded {
-			return &exitError{code: 1, msg: fmt.Sprintf("sync of %s at %.10s failed; nothing changed:\n%s", args[0], res.Commit, deref(res.Error))}
+			msg := fmt.Sprintf("sync of %s at %.10s failed; nothing changed:\n%s", args[0], res.Commit, deref(res.Error))
+			if !adopt && strings.Contains(deref(res.Error), "already exists locally") {
+				msg += "\nTo let the repository take over those local resources (keeping their history), sync with --adopt."
+			}
+			return &exitError{code: 1, msg: msg}
 		}
 		printf(cmd, "Synced %s at %.10s", args[0], res.Commit)
 		if m := deref(res.Message); m != "" {
@@ -488,7 +493,7 @@ func newRepoCmd() *cobra.Command {
 		for _, c := range []struct {
 			mark  string
 			items *[]string
-		}{{"+", res.Created}, {"~", res.Updated}, {"-", res.Deleted}} {
+		}{{"+", res.Created}, {"~", res.Updated}, {"-", res.Deleted}, {"⇐", res.Adopted}} {
 			for _, it := range deref(c.items) {
 				printf(cmd, "  %s %s\n", c.mark, it)
 				changes++
@@ -499,6 +504,7 @@ func newRepoCmd() *cobra.Command {
 		}
 		return nil
 	})
+	sync.Flags().BoolVar(&adopt, "adopt", false, "take over local resources (made in the UI or with apply) that the repository defines; they keep their history (project-admin)")
 	cmd.AddCommand(list, sync)
 	return cmd
 }
@@ -513,7 +519,7 @@ func newScheduleCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListSchedulesWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -538,7 +544,7 @@ func newWebhookCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListWebhooksWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -559,7 +565,7 @@ func newChainRuleCmd() *cobra.Command {
 			return err
 		}
 		r, err := s.api.ListChainRulesWithResponse(cmd.Context(), p)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
@@ -595,7 +601,7 @@ func newAuditCmd() *cobra.Command {
 			}
 		}
 		r, err := s.api.ListAuditEventsWithResponse(cmd.Context(), params)
-		if err := check(r, r.Body, err); err != nil {
+		if err := check(r, bodyOf(r), err); err != nil {
 			return err
 		}
 		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {

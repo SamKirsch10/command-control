@@ -42,7 +42,23 @@ func (s *Service) SyncRepository(ctx context.Context, project, name string) (sto
 	if err != nil {
 		return store.RepositorySync{}, err
 	}
-	return s.syncRepository(ctx, p, r, SyncManual)
+	return s.syncRepository(ctx, p, r, SyncManual, false)
+}
+
+// AdoptRepository syncs a repository and lets it take over local
+// resources with the names it defines (D-112): they keep their IDs,
+// history and triggers, and are read-only from then on. Resources from
+// another repository are never taken over.
+func (s *Service) AdoptRepository(ctx context.Context, project, name string) (store.RepositorySync, error) {
+	p, _, err := s.authorizeProject(ctx, project, auth.PermRepositoryManage)
+	if err != nil {
+		return store.RepositorySync{}, err
+	}
+	r, err := s.repositoryByName(ctx, p.ID, name)
+	if err != nil {
+		return store.RepositorySync{}, err
+	}
+	return s.syncRepository(ctx, p, r, SyncManual, true)
 }
 
 // SyncDueRepositories syncs every repository whose interval has passed since
@@ -65,7 +81,7 @@ func (s *Service) SyncDueRepositories(ctx context.Context, lastAttempt map[strin
 		if err != nil {
 			continue
 		}
-		if _, err := s.syncRepository(ctx, p, r, SyncInterval); err != nil && ctx.Err() == nil {
+		if _, err := s.syncRepository(ctx, p, r, SyncInterval, false); err != nil && ctx.Err() == nil {
 			s.logger.Warn("repository sync failed", "project", p.Name, "repository", r.Name, "error", err)
 		}
 	}
@@ -74,7 +90,7 @@ func (s *Service) SyncDueRepositories(ctx context.Context, lastAttempt map[strin
 // syncRepository fetches a repository and applies its resources, all or
 // nothing (GIT-5, GIT-6). A failed sync is recorded, not returned as an
 // error; the error return is for problems recording it.
-func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.Repository, trigger string) (store.RepositorySync, error) {
+func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.Repository, trigger string, adopt bool) (store.RepositorySync, error) {
 	if s.mirrors == nil {
 		return store.RepositorySync{}, conflict("git_unavailable", "Git sync is not available on this server")
 	}
@@ -97,7 +113,7 @@ func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.R
 		}
 		if err != nil || len(rec.Summary.Created)+len(rec.Summary.Updated)+len(rec.Summary.Deleted) > 0 || trigger == SyncManual {
 			details := map[string]any{"trigger": trigger, "commit": rec.Commit, "status": rec.Status}
-			for k, v := range map[string][]string{"created": rec.Summary.Created, "updated": rec.Summary.Updated, "deleted": rec.Summary.Deleted} {
+			for k, v := range map[string][]string{"created": rec.Summary.Created, "updated": rec.Summary.Updated, "deleted": rec.Summary.Deleted, "adopted": rec.Summary.Adopted} {
 				if len(v) > 0 {
 					details[k] = v
 				}
@@ -125,7 +141,7 @@ func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.R
 	if err != nil {
 		return finish(err)
 	}
-	summary, changedInventories, err := s.reconcile(ctx, p, r, c.SHA, files)
+	summary, changedInventories, err := s.reconcile(ctx, p, r, c.SHA, files, adopt)
 	rec.Summary = summary
 	if err != nil {
 		return finish(err)
@@ -154,7 +170,7 @@ const maxProblems = 25
 // reconcile validates every resource, then creates, updates and deletes
 // what the repository defines in one transaction. It returns the inventories
 // it created or changed.
-func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Repository, sha string, files []gitsync.File) (store.SyncSummary, []string, error) {
+func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Repository, sha string, files []gitsync.File, adopt bool) (store.SyncSummary, []string, error) {
 	var parsed []resources.Resource
 	var probs []string
 	addProb := func(pr resources.Problem) {
@@ -199,6 +215,11 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		return store.SyncSummary{}, nil, err
 	}
 	ours := func(o store.Origin) bool { return o.RepositoryID != nil && *o.RepositoryID == r.ID }
+	// claims is what the repository may update: its own resources and, when
+	// adopting, local ones with the names it defines (D-112). Deleting what
+	// it no longer defines still goes by ours.
+	claims := func(o store.Origin) bool { return ours(o) || (adopt && !o.FromGit()) }
+	var adopted []string
 	owner := func(o store.Origin) string {
 		if !o.FromGit() {
 			return "locally (detached or created in the UI or API)"
@@ -242,7 +263,10 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		switch res.Kind {
 		case resources.KindJob:
 			if j, ok := existingJob[strings.ToLower(res.Name)]; ok {
-				if !ours(j.Origin) {
+				if claims(j.Origin) && !ours(j.Origin) {
+					adopted = append(adopted, res.Key())
+				}
+				if !claims(j.Origin) {
 					at.Message = fmt.Sprintf("job %s already exists %s", res.Name, owner(j.Origin))
 					addProb(at)
 					continue
@@ -256,7 +280,10 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 			pl.spec, _ = json.Marshal(res.Job)
 		case resources.KindInventory:
 			if inv, ok := existingInv[strings.ToLower(res.Name)]; ok {
-				if !ours(inv.Origin) {
+				if claims(inv.Origin) && !ours(inv.Origin) {
+					adopted = append(adopted, res.Key())
+				}
+				if !claims(inv.Origin) {
 					at.Message = fmt.Sprintf("inventory %s already exists %s", res.Name, owner(inv.Origin))
 					addProb(at)
 					continue
@@ -277,7 +304,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		}
 		plan = append(plan, pl)
 	}
-	trig, err := s.planGitTriggers(ctx, p, parsed, ours, owner, addProb)
+	trig, err := s.planGitTriggers(ctx, p, parsed, ours, claims, owner, addProb)
 	if err != nil {
 		return store.SyncSummary{}, nil, err
 	}
@@ -348,6 +375,11 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 		}
 		return nil
 	})
+	if err == nil {
+		// Adopted resources were updated, but say so plainly.
+		sum.Adopted = append(adopted, trig.adopted...)
+		sum.Updated = slices.DeleteFunc(sum.Updated, func(k string) bool { return slices.Contains(sum.Adopted, k) })
+	}
 	return sum, changedInv, err
 }
 

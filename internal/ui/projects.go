@@ -5,9 +5,11 @@ import (
 	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"gopkg.in/yaml.v3"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1067,3 +1069,29 @@ func doneMessage(title string) string {
 	}
 	return ""
 }
+
+// exportYAML downloads resources as YAML documents (D-112): everything, or
+// the ?resource=kind/name ones.
+func (u *UI) exportYAML(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	pname := r.PathValue("project")
+	out, err := u.svc.Export(r.Context(), pname, r.URL.Query()["resource"])
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	file := pname
+	if refs := r.URL.Query()["resource"]; len(refs) == 1 {
+		if _, name, ok := strings.Cut(refs[0], "/"); ok {
+			file = nonSlug.ReplaceAllString(strings.ToLower(name), "-")
+		}
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.Trim(file, "-")+`.yaml"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, out)
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

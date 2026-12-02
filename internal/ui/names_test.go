@@ -55,3 +55,27 @@ func TestReadableNamesInPages(t *testing.T) {
 		t.Fatalf("bad name: %d", resp.StatusCode)
 	}
 }
+
+// Export YAML downloads the project's resources, or one job (D-112).
+func TestExportDownload(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.setupTargets(pa)
+	sp := jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "echo hi"}}}
+	if _, err := e.ui.svc.CreateJob(withUser(t, e.st, "pa"), "web", service.JobInput{Name: "Deploy web (prod)", Spec: sp}); err != nil {
+		t.Fatal(err)
+	}
+	resp, body := e.do(pa, "GET", "/projects/web/export.yaml", nil)
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/yaml") ||
+		resp.Header.Get("Content-Disposition") != `attachment; filename="web.yaml"` || !strings.Contains(body, "kind: Inventory") {
+		t.Fatalf("export: %d %v\n%s", resp.StatusCode, resp.Header, body)
+	}
+	resp, body = e.do(pa, "GET", "/projects/web/export.yaml?resource="+url.QueryEscape("job/Deploy web (prod)"), nil)
+	if resp.Header.Get("Content-Disposition") != `attachment; filename="deploy-web-prod.yaml"` || !strings.Contains(body, "name: Deploy web (prod)") ||
+		strings.Contains(body, "kind: Inventory") {
+		t.Fatalf("job export: %v\n%s", resp.Header, body)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/jobs/"+url.PathEscape("Deploy web (prod)"), nil); !strings.Contains(body, "Export YAML") {
+		t.Fatal("the job page has no export link")
+	}
+}

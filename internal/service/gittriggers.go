@@ -22,12 +22,14 @@ type gitTriggers struct {
 	schedules map[string]store.Schedule
 	webhooks  map[string]store.Webhook
 	chains    map[string]store.ChainRule
+	// adopted are local triggers the sync takes over (D-112).
+	adopted []string
 }
 
 // planGitTriggers checks the triggers a repository defines. Jobs the
 // repository defines may be their targets, as may jobs from elsewhere in
 // the project.
-func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed []resources.Resource, ours func(store.Origin) bool,
+func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed []resources.Resource, ours, claims func(store.Origin) bool,
 	owner func(store.Origin) string, addProb func(resources.Problem)) (gitTriggers, error) {
 	t := gitTriggers{credIDs: map[string]*string{}, schedules: map[string]store.Schedule{}, webhooks: map[string]store.Webhook{}, chains: map[string]store.ChainRule{}}
 	defined := map[string]jobs.Spec{}
@@ -84,7 +86,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 	var edges []chainEdge
 	for _, x := range crs {
 		existingChain[strings.ToLower(x.Name)] = x
-		if !ours(x.Origin) {
+		if !claims(x.Origin) {
 			edges = append(edges, chainEdge{names[x.FromJobID], names[x.ToJobID]})
 		}
 	}
@@ -116,7 +118,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			var cur store.Schedule
 			cur, exists = existingSch[strings.ToLower(res.Name)]
 			o = cur.Origin
-			if exists && ours(o) {
+			if exists && claims(o) {
 				t.schedules[res.Name] = cur
 			}
 			s.checkSchedule(&v, *res.Schedule, lookup)
@@ -124,7 +126,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			var cur store.Webhook
 			cur, exists = existingHook[strings.ToLower(res.Name)]
 			o = cur.Origin
-			if exists && ours(o) {
+			if exists && claims(o) {
 				t.webhooks[res.Name] = cur
 			}
 			s.checkWebhook(&v, *res.Webhook, lookup)
@@ -137,7 +139,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			var cur store.ChainRule
 			cur, exists = existingChain[strings.ToLower(res.Name)]
 			o = cur.Origin
-			if exists && ours(o) {
+			if exists && claims(o) {
 				t.chains[res.Name] = cur
 			}
 			s.checkChainRule(&v, *res.ChainRule, lookup, edges)
@@ -145,7 +147,10 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 		default:
 			continue
 		}
-		if exists && !ours(o) {
+		if exists && claims(o) && !ours(o) {
+			t.adopted = append(t.adopted, res.Key())
+		}
+		if exists && !claims(o) {
 			at.Message = fmt.Sprintf("%s %s already exists %s", kindNoun(res.Kind), res.Name, owner(o))
 			addProb(at)
 			continue

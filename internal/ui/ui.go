@@ -137,6 +137,7 @@ func (u *UI) Handler() http.Handler {
 	const cred = proj + "/credentials/{credential}"
 	delInv, delNode, delCred := u.deletions()
 	mux.HandleFunc("GET "+proj, u.projectPage("jobs"))
+	mux.HandleFunc("GET "+proj+"/export.yaml", u.exportYAML)
 	for _, sec := range []string{"inventories", "repositories", "credentials", "host-keys", "members"} {
 		mux.HandleFunc("GET "+proj+"/"+sec, u.projectPage(sec))
 	}
@@ -338,10 +339,11 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"has":     slices.Contains[[]string],
-	"lower":   strings.ToLower,
-	"join":    strings.Join,
-	"kvLines": formatKeyValues,
+	"has":      slices.Contains[[]string],
+	"lower":    strings.ToLower,
+	"join":     strings.Join,
+	"kvLines":  formatKeyValues,
+	"contains": strings.Contains,
 	// withBlank appends an empty entry, for "add another" pickers.
 	"duration":  jobs.FormatDuration,
 	"withBlank": func(s []string) []string { return append(slices.Clone(s), "") },

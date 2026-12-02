@@ -16,9 +16,21 @@
 {{with $d.SyncResult}}
 <p class="{{if eq .Status "succeeded"}}notice{{else}}alert{{end}}" role="status">
   {{if eq .Status "succeeded"}}Synced {{sha .Commit}}{{with .Message}}: {{.}}{{end}}.
-  {{if or .Summary.Created .Summary.Updated .Summary.Deleted}}{{len .Summary.Created}} created, {{len .Summary.Updated}} updated, {{len .Summary.Deleted}} deleted.{{else}}Nothing changed.{{end}}
+  {{if or .Summary.Created .Summary.Updated .Summary.Deleted .Summary.Adopted}}{{len .Summary.Created}} created, {{len .Summary.Updated}} updated, {{len .Summary.Deleted}} deleted{{with .Summary.Adopted}}, {{len .}} adopted{{end}}.{{else}}Nothing changed.{{end}}
   {{else}}The sync failed; nothing was changed. See below.{{end}}
 </p>
+{{end}}
+
+{{if and $d.CanManage (eq $d.Repo.LastSyncStatus "failed") (contains $d.Repo.LastSyncError "already exists locally")}}
+<div class="card wide" id="adopt">
+  <p><strong>The repository defines resources that already exist here</strong>, made in the UI or with <code>apply</code>.
+    Adopting lets the repository take them over: they keep their history, schedules and webhooks, and from then on
+    the repository manages them (they're read-only here). Resources from another repository are never adopted.</p>
+  <form method="post" action="/projects/{{$d.Project}}/repositories/{{$d.Repo.Name}}/sync">
+    <input type="hidden" name="adopt" value="1">
+    <button type="submit" class="primary inline">Adopt them and sync</button>
+  </form>
+</div>
 {{end}}
 
 {{with $d.Secret}}
@@ -59,6 +71,7 @@
           {{range .Summary.Created}}<span class="tag">+ {{.}}</span> {{end}}
           {{range .Summary.Updated}}<span class="tag">~ {{.}}</span> {{end}}
           {{range .Summary.Deleted}}<span class="tag">- {{.}}</span> {{end}}
+          {{range .Summary.Adopted}}<span class="tag" title="taken over from local">⇐ {{.}}</span> {{end}}
           {{with .Error}}<pre class="log-error">{{.}}</pre>{{end}}
         </td>
       </tr>

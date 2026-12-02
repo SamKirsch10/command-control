@@ -84,12 +84,37 @@ Rules:
   come from. **Detach** makes one local and editable; then delete its file from the
   repository, or the next sync fails.
 - Names must be unique, ignoring case: a sync fails if a resource already exists locally or
-  comes from another repository. Changing only the case of a name renames the resource and
+  comes from another repository. Local ones can be adopted; see
+  [Moving existing jobs into a repository](#moving-existing-jobs-into-a-repository). Changing only the case of a name renames the resource and
   keeps its history. See [Names](../reference/resources.md#names).
 - `metadata.project` may be left out; if set, it must be this project.
 - Webhooks defined in Git must take their secret from a credential (`auth.credential`),
   because the repository can't hold secrets. Their URL is generated on the first sync and
   kept.
+
+## Moving existing jobs into a repository
+
+Jobs, inventories and triggers made in the UI or with `apply` can move into a repository
+without losing their run history:
+
+1. **Export them** as YAML: **Export YAML** on the project's Jobs page (everything) or on a
+   job's page (that job), or with the CLI:
+
+   ```sh
+   command-control export -p web "job/Deploy web app" job/Backup schedules > .command-control/web.yaml
+   ```
+
+   Name resources as `kind/name`, or a kind alone (`jobs`, `schedules`) for all of it; leave
+   them out for everything. Credentials are referred to by name, and no secrets are written. A
+   webhook whose secret was generated needs `auth.credential` before it can live in Git (a
+   comment at the top of the file says which); its secret then changes to the credential's.
+2. **Commit** the file under `.command-control/`.
+3. **Sync with adopt.** A plain sync fails, because the resources already exist locally. On
+   the repository's page, **Adopt them and sync** (project admins) lets the repository take
+   them over; with the CLI, `command-control repo sync infra --adopt`. They keep their IDs,
+   history, schedules and webhooks, and from then on the repository manages them (they're
+   read-only in the UI). Resources from another repository are never adopted, and local
+   resources the repository doesn't define are left alone.
 
 ## Pinned commits
 

@@ -74,6 +74,7 @@ Errors share one shape, with the HTTP status giving the class:
 | Webhooks | `/projects/{p}/webhooks[/{name}]`, `…/deliveries`, `…/secret`, `…/detach` |
 | Chain rules | `/projects/{p}/chain-rules[/{name}]`, `…/detach` |
 | Apply | `/projects/{p}/apply` (`{files: [{path, content}], dry_run}`); see [apply](cli.md#apply) |
+| Export | `GET /projects/{p}/export?resource=job/Deploy&resource=schedules` returns YAML (`application/yaml`); leave `resource` out for everything |
 | Workers (admin) | `/workers[/{name}]`, `/workers/{name}/revoke`, `/worker-tokens[/{id}]` |
 
 Outside the token-authenticated API, authenticated by their own secrets:

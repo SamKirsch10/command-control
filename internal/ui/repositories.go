@@ -60,7 +60,11 @@ func (u *UI) syncRepository(w http.ResponseWriter, r *http.Request) {
 	if requireUser(w, r) == nil || !parseForm(w, r) {
 		return
 	}
-	res, err := u.svc.SyncRepository(r.Context(), r.PathValue("project"), r.PathValue("repository"))
+	sync := u.svc.SyncRepository
+	if r.PostForm.Get("adopt") == "1" {
+		sync = u.svc.AdoptRepository
+	}
+	res, err := sync(r.Context(), r.PathValue("project"), r.PathValue("repository"))
 	if err != nil {
 		u.fail(w, r, err)
 		return

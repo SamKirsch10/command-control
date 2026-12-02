@@ -1646,6 +1646,8 @@ type RepositoryList struct {
 
 // RepositorySync defines model for RepositorySync.
 type RepositorySync struct {
+	// Adopted Local resources the repository took over (adopt).
+	Adopted        *[]string            `json:"adopted,omitempty"`
 	Author         *string              `json:"author,omitempty"`
 	Commit         string               `json:"commit"`
 	Created        *[]string            `json:"created,omitempty"`
@@ -2154,10 +2156,21 @@ type GetExecutionOutputParams struct {
 	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ExportResourcesParams defines parameters for ExportResources.
+type ExportResourcesParams struct {
+	// Resource kind/name, such as job/Deploy web app, or a kind alone (jobs) for all of it. Repeat; leave out for everything.
+	Resource *[]string `form:"resource,omitempty" json:"resource,omitempty"`
+}
+
 // ListNodesParams defines parameters for ListNodes.
 type ListNodesParams struct {
 	// Filter Node filter (D-044), e.g. `tags:web && env=prod`. Empty matches all.
 	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+}
+
+// SyncRepositoryParams defines parameters for SyncRepository.
+type SyncRepositoryParams struct {
+	Adopt *bool `form:"adopt,omitempty" json:"adopt,omitempty"`
 }
 
 // ListRepositorySyncsParams defines parameters for ListRepositorySyncs.
@@ -2420,6 +2433,9 @@ type ServerInterface interface {
 	// RetryExecution Run a finished ad-hoc command again (editor)
 	// (POST /projects/{project}/executions/{execution}/retry)
 	RetryExecution(w http.ResponseWriter, r *http.Request, project ProjectName, execution ExecutionID)
+	// ExportResources Export resources as YAML
+	// (GET /projects/{project}/export)
+	ExportResources(w http.ResponseWriter, r *http.Request, project ProjectName, params ExportResourcesParams)
 	// ListGroupRoleBindings List which groups have which role in the project
 	// (GET /projects/{project}/group-role-bindings)
 	ListGroupRoleBindings(w http.ResponseWriter, r *http.Request, project ProjectName)
@@ -2509,7 +2525,7 @@ type ServerInterface interface {
 	UpdateRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
 	// SyncRepository Sync a repository now (job:edit)
 	// (POST /projects/{project}/repositories/{repository}/sync)
-	SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string)
+	SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string, params SyncRepositoryParams)
 	// ListRepositorySyncs List a repository's recent syncs
 	// (GET /projects/{project}/repositories/{repository}/syncs)
 	ListRepositorySyncs(w http.ResponseWriter, r *http.Request, project ProjectName, repository string, params ListRepositorySyncsParams)
@@ -3863,6 +3879,48 @@ func (siw *ServerInterfaceWrapper) RetryExecution(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ExportResources operation middleware
+func (siw *ServerInterfaceWrapper) ExportResources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportResourcesParams
+
+	// ------------- Optional query parameter "resource" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resource", r.URL.Query(), &params.Resource, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportResources(w, r, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroupRoleBindings operation middleware
 func (siw *ServerInterfaceWrapper) ListGroupRoleBindings(w http.ResponseWriter, r *http.Request) {
 
@@ -4873,8 +4931,24 @@ func (siw *ServerInterfaceWrapper) SyncRepository(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SyncRepositoryParams
+
+	// ------------- Optional query parameter "adopt" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "adopt", r.URL.Query(), &params.Adopt, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "adopt"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "adopt", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SyncRepository(w, r, project, repository)
+		siw.Handler.SyncRepository(w, r, project, repository, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6214,6 +6288,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.GetChainRule)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}", wrapper.UpdateChainRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/chain-rules/{rule}/detach", wrapper.DetachChainRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project}/export", wrapper.ExportResources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/apply", wrapper.ApplyResources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/jobs/{job}/run", wrapper.RunJob)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{project}/adhoc", wrapper.RunAdhoc)
@@ -7794,6 +7869,52 @@ func (response RetryExecutiondefaultJSONResponse) VisitRetryExecutionResponse(w 
 	return err
 }
 
+type ExportResourcesRequestObject struct {
+	Project ProjectName `json:"project"`
+	Params  ExportResourcesParams
+}
+
+type ExportResourcesResponseObject interface {
+	VisitExportResourcesResponse(w http.ResponseWriter) error
+}
+
+type ExportResources200ApplicationyamlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ExportResources200ApplicationyamlResponse) VisitExportResourcesResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportResourcesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ExportResourcesdefaultJSONResponse) VisitExportResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGroupRoleBindingsRequestObject struct {
 	Project ProjectName `json:"project"`
 }
@@ -8927,6 +9048,7 @@ func (response UpdateRepositorydefaultJSONResponse) VisitUpdateRepositoryRespons
 type SyncRepositoryRequestObject struct {
 	Project    ProjectName `json:"project"`
 	Repository string      `json:"repository"`
+	Params     SyncRepositoryParams
 }
 
 type SyncRepositoryResponseObject interface {
@@ -10606,6 +10728,9 @@ type StrictServerInterface interface {
 	// RetryExecution Run a finished ad-hoc command again (editor)
 	// (POST /projects/{project}/executions/{execution}/retry)
 	RetryExecution(ctx context.Context, request RetryExecutionRequestObject) (RetryExecutionResponseObject, error)
+	// ExportResources Export resources as YAML
+	// (GET /projects/{project}/export)
+	ExportResources(ctx context.Context, request ExportResourcesRequestObject) (ExportResourcesResponseObject, error)
 	// ListGroupRoleBindings List which groups have which role in the project
 	// (GET /projects/{project}/group-role-bindings)
 	ListGroupRoleBindings(ctx context.Context, request ListGroupRoleBindingsRequestObject) (ListGroupRoleBindingsResponseObject, error)
@@ -11997,6 +12122,33 @@ func (sh *strictHandler) RetryExecution(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ExportResources operation middleware
+func (sh *strictHandler) ExportResources(w http.ResponseWriter, r *http.Request, project ProjectName, params ExportResourcesParams) {
+	var request ExportResourcesRequestObject
+
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportResources(ctx, request.(ExportResourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportResources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportResourcesResponseObject); ok {
+		if err := validResponse.VisitExportResourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListGroupRoleBindings operation middleware
 func (sh *strictHandler) ListGroupRoleBindings(w http.ResponseWriter, r *http.Request, project ProjectName) {
 	var request ListGroupRoleBindingsRequestObject
@@ -12850,11 +13002,12 @@ func (sh *strictHandler) UpdateRepository(w http.ResponseWriter, r *http.Request
 }
 
 // SyncRepository operation middleware
-func (sh *strictHandler) SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string) {
+func (sh *strictHandler) SyncRepository(w http.ResponseWriter, r *http.Request, project ProjectName, repository string, params SyncRepositoryParams) {
 	var request SyncRepositoryRequestObject
 
 	request.Project = project
 	request.Repository = repository
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.SyncRepository(ctx, request.(SyncRepositoryRequestObject))

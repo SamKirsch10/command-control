@@ -1074,7 +1074,12 @@ paths:
       operationId: syncRepository
       tags: [repositories]
       summary: Sync a repository now (job:edit)
-      description: Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+      description: |
+        Fetches the ref and applies its resources, all or nothing. A failed sync is a 200 with status failed.
+        With adopt (project-admin), resources the repository defines that exist locally, created in the UI or
+        with apply, are taken over instead of failing the sync: they keep their IDs, history and triggers.
+      parameters:
+        - { name: adopt, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
           description: The sync
@@ -1478,6 +1483,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChainRule" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /projects/{project}/export:
+    parameters:
+      - $ref: "#/components/parameters/ProjectName"
+    get:
+      operationId: exportResources
+      tags: [projects]
+      summary: Export resources as YAML
+      description: |
+        Writes the project's jobs, inventories, schedules, webhooks and chain
+        rules as YAML documents in the format apply and repositories read, or
+        only the ones named. No secrets are written.
+      parameters:
+        - name: resource
+          in: query
+          description: 'kind/name, such as job/Deploy web app, or a kind alone (jobs) for all of it. Repeat; leave out for everything.'
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: The YAML documents
+          content:
+            application/yaml:
+              schema: { type: string }
         default: { $ref: "#/components/responses/Error" }
 
   /projects/{project}/apply:
@@ -2642,6 +2673,7 @@ components:
         created: { type: array, items: { type: string } }
         updated: { type: array, items: { type: string } }
         deleted: { type: array, items: { type: string } }
+        adopted: { type: array, items: { type: string }, description: Local resources the repository took over (adopt). }
         error: { type: string }
         started_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
