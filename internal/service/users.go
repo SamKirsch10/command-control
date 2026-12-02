@@ -343,3 +343,63 @@ func (s *Service) DeleteMyToken(ctx context.Context, id string) error {
 	}
 	return err
 }
+
+// UserView is a user with their groups and project roles.
+type UserView struct {
+	store.User
+	Groups []store.Group
+	Roles  []store.RoleBinding
+	// AdminVia names the admin groups that make the user a global admin.
+	AdminVia []string
+}
+
+// GetUserView returns a user with their groups and project roles (admin).
+func (s *Service) GetUserView(ctx context.Context, id string) (UserView, error) {
+	if _, err := requireAdmin(ctx); err != nil {
+		return UserView{}, err
+	}
+	u, err := s.store.GetUser(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return UserView{}, notFound("user")
+	}
+	if err != nil {
+		return UserView{}, err
+	}
+	v := UserView{User: u}
+	if v.Groups, err = s.store.ListUserGroups(ctx, id); err != nil {
+		return v, err
+	}
+	for _, g := range v.Groups {
+		if g.IsAdmin {
+			v.AdminVia = append(v.AdminVia, g.Name)
+		}
+	}
+	v.Roles, err = s.store.ListUserRoleBindings(ctx, id)
+	return v, err
+}
+
+// AdminGroupMembers maps each user ID that an admin group makes a global
+// admin to those groups' names (admin).
+func (s *Service) AdminGroupMembers(ctx context.Context) (map[string][]string, error) {
+	if _, err := requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	groups, err := s.store.ListGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, g := range groups {
+		if !g.IsAdmin {
+			continue
+		}
+		members, err := s.store.ListGroupMembers(ctx, g.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			out[m.ID] = append(out[m.ID], g.Name)
+		}
+	}
+	return out, nil
+}

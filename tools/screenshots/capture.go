@@ -58,6 +58,7 @@ func shots(runs demoRuns) []shot {
 		{name: "members", path: p + "/members", height: 960},
 		{name: "settings", path: "/admin/settings", height: 1100},
 		{name: "account", path: "/account", height: 900},
+		{name: "users", path: "/admin/users", height: 1000},
 		{name: "audit-log", path: "/admin/audit"},
 		{name: "workers", path: "/admin/workers", height: 760},
 	}

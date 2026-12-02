@@ -1,0 +1,62 @@
+{{define "title"}}{{.Data.User.Username}} · Users & groups · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$u := $d.User}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1>{{or $u.DisplayName $u.Username}}{{if $u.Disabled}} <span class="status status-failed">disabled</span>{{end}}</h1>
+    {{if $d.Self}}<p class="muted small">This is you. Change your own password and tokens on your <a href="/account">Account</a> page.</p>{{end}}
+  </div>
+</div>
+{{template "form-errors" $d.Errors}}
+
+<dl class="kv">
+  <dt>Username</dt><dd class="mono">{{$u.Username}}</dd>
+  <dt>Signs in with</dt><dd>{{if $d.SSO}}single sign-on{{else}}a password{{end}}</dd>
+  <dt>Global admin</dt><dd>{{if $u.IsAdmin}}yes{{if $u.AdminVia}}, and {{end}}{{end}}{{with $u.AdminVia}}through {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}{{end}}{{if and (not $u.IsAdmin) (not $u.AdminVia)}}no{{end}}</dd>
+  <dt>Groups</dt><dd>{{range $u.Groups}}<a class="tag" href="/admin/groups/{{.ID}}">{{.Name}}</a> {{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Projects</dt><dd>{{range $u.Roles}}<a class="mono" href="/projects/{{.ProjectName}}/members">{{.ProjectName}}</a> <span class="role">{{.Role}}</span> {{else}}<span class="muted">no direct roles</span>{{end}}</dd>
+  <dt>Created</dt><dd>{{ts $u.CreatedAt}}</dd>
+  <dt>Last sign-in</dt><dd>{{if $u.LastLoginAt}}{{ts $u.LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</dd>
+</dl>
+
+{{if not $d.Self}}
+<section class="section">
+  <h2>Access</h2>
+  <div class="head-actions">
+    <form method="post" action="/admin/users/{{$u.ID}}/admin"><input type="hidden" name="admin" value="{{if $u.IsAdmin}}0{{else}}1{{end}}">
+      <button type="submit" class="secondary">{{if $u.IsAdmin}}Remove global admin{{else}}Make global admin{{end}}</button></form>
+    <form method="post" action="/admin/users/{{$u.ID}}/disabled"><input type="hidden" name="disabled" value="{{if $u.Disabled}}0{{else}}1{{end}}">
+      <button type="submit" class="{{if $u.Disabled}}secondary{{else}}danger{{end}}">{{if $u.Disabled}}Enable{{else}}Disable{{end}}</button></form>
+    <form method="post" action="/admin/users/{{$u.ID}}/sign-out"><button type="submit" class="secondary">Sign out everywhere</button></form>
+  </div>
+  {{if $u.AdminVia}}<p class="muted small">Removing the admin flag doesn't remove the admin role they have through {{range $i, $g := $u.AdminVia}}{{if $i}}, {{end}}{{$g}}{{end}}.</p>{{end}}
+  <p class="muted small">Disabling signs them out everywhere and stops their API tokens.</p>
+</section>
+{{end}}
+
+<section class="section">
+  <h2>Name</h2>
+  <form method="post" action="/admin/users/{{$u.ID}}/name" class="field-row">
+    <label for="display_name" class="sr-only">Name</label>
+    <input id="display_name" name="display_name" value="{{$u.DisplayName}}" placeholder="{{$u.Username}}" autocomplete="off">
+    <button type="submit" class="secondary">Save</button>
+  </form>
+  {{if $d.SSO}}<p class="muted small">Single sign-on updates the name at each sign-in.</p>{{end}}
+</section>
+
+{{if and (not $d.SSO) (not $d.Self)}}
+<section class="section">
+  <h2>Set a password</h2>
+  <form method="post" action="/admin/users/{{$u.ID}}/password" class="form">
+    <label for="password">New password <span class="muted">(12 or more characters)</span></label>
+    <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required data-1p-ignore data-lpignore="true" data-bwignore>
+    {{template "field-error" (fieldError $d.Errors "password")}}
+    <p class="muted small">Signs them out everywhere. Tell them the password another way; they can change it on their Account page.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Set password</button></div>
+  </form>
+</section>
+{{end}}
+
+{{if not $d.Self}}<p><a class="danger-link" href="/admin/users/{{$u.ID}}/delete">Delete this user</a></p>{{end}}
+{{end}}

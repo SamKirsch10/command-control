@@ -866,9 +866,12 @@ func (u *UI) deletePage(d deletion) http.HandlerFunc {
 		if requireUser(w, r) == nil {
 			return
 		}
-		if _, err := u.requirePerm(r, d.perm); err != nil {
-			u.fail(w, r, err)
-			return
+		// Admin pages have no project; their confirm checks access.
+		if d.perm != "" {
+			if _, err := u.requirePerm(r, d.perm); err != nil {
+				u.fail(w, r, err)
+				return
+			}
 		}
 		data, err := d.confirm(r)
 		if err != nil {

@@ -82,8 +82,10 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json
 
 Each sign-in reads the groups claim (from the ID token, or from userinfo if it isn't there)
 and makes the user a member of exactly those groups. Groups are created the first time
-they're seen. Then give groups roles: project admins do it on the project's **Members** page
-(**Add a group**, kind *Single sign-on group*), or through the API:
+they're seen; **Users & groups** (Admin, in the menu at the top right) lists them. Then give
+groups roles: project admins do it on the project's **Members** page (**Add a group**, kind
+*Single sign-on group*). To make a group's members **global admins**, open the group on Users &
+groups and choose **Make it an admin group**. Or through the API:
 
 ```sh
 API=https://cc.example.com/api/v1; AUTH="Authorization: Bearer $TOKEN"

@@ -170,8 +170,8 @@ Runs started by a trigger name it, and chained runs link to the run that started
 
 - **Projects and roles:** everything lives in a project, and people get a role in it
   (`viewer`, `operator`, `editor`, `project-admin`) directly or through a group. Project
-  admins add people and groups on the project's **Members** page; global admins can do
-  everything. See [Users, projects and roles](docs/guides/users-and-projects.md).
+  admins add people and groups on the project's **Members** page. Global admins can do
+  everything, and manage accounts, groups and who else is a global admin on **Users & groups**. See [Users, projects and roles](docs/guides/users-and-projects.md).
 - **Single sign-on:** OIDC (Okta, Entra ID, Google, Keycloak, Authentik, …), set up by an
   admin on **Settings**, with groups synced from the provider. See
   [Single sign-on](docs/operations/single-sign-on.md).
@@ -180,7 +180,7 @@ Runs started by a trigger name it, and chained runs link to the run that started
 - **Retention:** keep runs for N days and/or the newest N per job (off by default), on
   **Settings**. See [Backups, retention and upgrades](docs/operations/backup-and-upgrades.md).
 
-Admin pages (Workers, Settings, Audit log) and your account and API tokens are in the menu at
+Admin pages (Users & groups, Workers, Settings, Audit log) and your account and API tokens are in the menu at
 the top right.
 
 ## Several servers

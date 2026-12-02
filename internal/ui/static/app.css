@@ -417,3 +417,10 @@ button.small { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
   margin: 0 0 1rem; padding: 0.6rem 0.9rem; border-radius: 6px;
   background: var(--ok-bg); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
 }
+
+/* A field and its button on one line (Users & groups). */
+.field-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; max-width: 640px; }
+.field-row input { flex: 1; min-width: 12rem; margin: 0; }
+/* A create form under a table. */
+.card-form { margin-top: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+.card-form h3 { margin: 0 0 0.25rem; font-size: 1rem; }

@@ -29,10 +29,25 @@ Notes:
 
 ## Managing users and projects
 
-Project admins add people and groups to their project on its **Members** page (see
-[below](#project-members)). Creating users, projects and groups has no screen yet: use the
-[REST API](../reference/api.md) with an admin's token, or the offline `admin user` commands
-on the server.
+Global admins manage accounts and groups on **Users & groups** (in the menu at the top right,
+under Admin):
+
+![The Users & groups page](../images/users.webp#gh-light-mode-only)
+![The Users & groups page](../images/users-dark.webp#gh-dark-mode-only)
+
+- **Users:** who signs in with a password or single sign-on, who is a global admin (their own
+  flag, or *through* an admin group), who is disabled, and when they last signed in. **Make
+  admin** and **Disable** are on each row; a user's page also sets a new password (password
+  accounts), signs them out everywhere, renames them and deletes them. **New user** creates a
+  password account.
+- **Groups:** local groups and the single sign-on groups sign-ins created, with their members.
+  A group's page adds and removes members (local groups; single sign-on groups' members come
+  from the provider), shows its project roles, and turns **Admin group** on or off.
+
+Project admins give people and groups roles on each project's **Members** page (see
+[below](#project-members)). Creating projects has no screen yet: use the
+[REST API](../reference/api.md) with an admin's token. Offline, on the server, the `admin user`
+commands manage accounts too.
 
 ```sh
 API=http://localhost:8080/api/v1

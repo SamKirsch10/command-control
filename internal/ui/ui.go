@@ -54,6 +54,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 		"credential_types", "credential_form", "confirm",
 		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
 		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings", "audit",
+		"users", "user", "group",
 	} {
 		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
@@ -104,6 +105,24 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+settingsURL+"/audit", u.saveAuditSettings)
 	mux.HandleFunc("POST "+settingsURL+"/retention", u.saveRetention)
 	mux.HandleFunc("GET "+auditURL, u.auditPage)
+	delUser, delGroup := u.userAndGroupDeletions()
+	mux.HandleFunc("GET "+usersURL, u.usersPage)
+	mux.HandleFunc("POST "+usersURL, u.createUser)
+	mux.HandleFunc("GET "+usersURL+"/{user}", u.userPage)
+	mux.HandleFunc("POST "+usersURL+"/{user}/admin", u.setUserAdmin)
+	mux.HandleFunc("POST "+usersURL+"/{user}/disabled", u.setUserDisabled)
+	mux.HandleFunc("POST "+usersURL+"/{user}/name", u.setUserName)
+	mux.HandleFunc("POST "+usersURL+"/{user}/password", u.setUserPasswordAction)
+	mux.HandleFunc("POST "+usersURL+"/{user}/sign-out", u.revokeUserSessions)
+	mux.HandleFunc("GET "+usersURL+"/{user}/delete", u.deletePage(delUser))
+	mux.HandleFunc("POST "+usersURL+"/{user}/delete", u.deleteAction(delUser))
+	mux.HandleFunc("POST "+groupsURL, u.createGroup)
+	mux.HandleFunc("GET "+groupsURL+"/{group}", u.groupPage)
+	mux.HandleFunc("POST "+groupsURL+"/{group}/admin", u.setGroupAdmin)
+	mux.HandleFunc("POST "+groupsURL+"/{group}/members", u.addGroupMember)
+	mux.HandleFunc("POST "+groupsURL+"/{group}/members/{username}/remove", u.removeGroupMember)
+	mux.HandleFunc("GET "+groupsURL+"/{group}/delete", u.deletePage(delGroup))
+	mux.HandleFunc("POST "+groupsURL+"/{group}/delete", u.deleteAction(delGroup))
 	mux.HandleFunc("GET "+workersURL, u.workersPage)
 	mux.HandleFunc("POST /admin/worker-tokens", u.createJoinToken)
 	mux.HandleFunc("POST /admin/worker-tokens/{token}/revoke", u.revokeJoinToken)

@@ -1,0 +1,92 @@
+{{define "title"}}Users & groups · command-control{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "crumbs" $d.Crumbs}}
+<div class="page-head">
+  <div>
+    <h1>Users &amp; groups</h1>
+    <p class="muted small">Global admins can do everything in every project and on the Admin pages. Project roles are given on each project's <strong>Members</strong> page.</p>
+  </div>
+</div>
+
+<section class="section" id="users">
+  <h2>Users</h2>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>User</th><th>Signs in with</th><th>Global admin</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Users}}
+      {{$via := index $d.AdminVia .ID}}
+      <tr>
+        <td><a href="/admin/users/{{.ID}}">{{or .DisplayName .Username}}</a>{{if .DisplayName}} <span class="muted small mono">{{.Username}}</span>{{end}}{{if eq .ID $d.Me}} <span class="tag">you</span>{{end}}</td>
+        <td>{{if .OIDCSubject}}<span class="tag">single sign-on</span>{{else}}password{{end}}</td>
+        <td>{{if .IsAdmin}}<span class="status status-succeeded">admin</span>{{end}}{{with $via}} <span class="muted small">through {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</span>{{end}}{{if and (not .IsAdmin) (not $via)}}<span class="muted">no</span>{{end}}</td>
+        <td>{{if .Disabled}}<span class="status status-failed">disabled</span>{{else}}active{{end}}</td>
+        <td class="small">{{if .LastLoginAt}}{{ts .LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="actions">{{if ne .ID $d.Me}}
+          <form method="post" action="/admin/users/{{.ID}}/admin"><input type="hidden" name="back" value="list">
+            <input type="hidden" name="admin" value="{{if .IsAdmin}}0{{else}}1{{end}}"><button type="submit" class="link-button">{{if .IsAdmin}}Remove admin{{else}}Make admin{{end}}</button></form>
+          · <form method="post" action="/admin/users/{{.ID}}/disabled"><input type="hidden" name="back" value="list">
+            <input type="hidden" name="disabled" value="{{if .Disabled}}0{{else}}1{{end}}"><button type="submit" class="link-button{{if not .Disabled}} danger-text{{end}}">{{if .Disabled}}Enable{{else}}Disable{{end}}</button></form>
+        {{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{with $d.Next}}<p><a href="/admin/users?after={{.}}">More users →</a></p>{{end}}
+  <p class="muted small">People who use single sign-on get an account at their first sign-in. To make an identity provider group global admins, open the group below and turn on <em>Admin group</em>.</p>
+
+  <form method="post" action="/admin/users" class="form card-form">
+    <h3>New user <span class="muted small">(signs in with a password)</span></h3>
+    {{if eq $d.Form "user"}}{{template "form-errors" $d.Errors}}{{end}}
+    <div class="grid-2">
+      <div><label for="nu-username">Username</label>
+        <input id="nu-username" name="username" value="{{$d.NewUser.Username}}" required autocomplete="off" spellcheck="false"></div>
+      <div><label for="nu-display">Name <span class="muted">(optional)</span></label>
+        <input id="nu-display" name="display_name" value="{{$d.NewUser.DisplayName}}" autocomplete="off"></div>
+    </div>
+    <label for="nu-password">Password <span class="muted">(12 or more characters; they can change it on their Account page)</span></label>
+    <input id="nu-password" name="password" type="password" autocomplete="new-password" minlength="12" required data-1p-ignore data-lpignore="true" data-bwignore>
+    <label class="check"><input type="checkbox" name="is_admin" value="1"> Global admin</label>
+    <div class="form-actions"><button type="submit" class="primary inline">Create user</button></div>
+  </form>
+</section>
+
+<section class="section" id="groups">
+  <h2>Groups</h2>
+  {{if $d.Groups}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Group</th><th>Kind</th><th>Members</th><th>Admin group</th><th>Description</th></tr></thead>
+    <tbody>
+    {{range $d.Groups}}
+      <tr>
+        <td><a href="/admin/groups/{{.ID}}">{{.Name}}</a></td>
+        <td>{{if eq .Source "oidc"}}<span class="tag">single sign-on</span>{{else}}local{{end}}</td>
+        <td>{{.MemberCount}}</td>
+        <td>{{if .IsAdmin}}<span class="status status-succeeded">admin group</span>{{else}}<span class="muted">no</span>{{end}}</td>
+        <td>{{.Description}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p class="empty muted">No groups yet. Single sign-on groups appear when someone in them signs in.</p>
+  {{end}}
+
+  <form method="post" action="/admin/groups" class="form card-form">
+    <h3>New local group</h3>
+    {{if eq $d.Form "group"}}{{template "form-errors" $d.Errors}}{{end}}
+    <div class="grid-2">
+      <div><label for="ng-name">Name</label>
+        <input id="ng-name" name="name" value="{{$d.NewGroup.Name}}" required autocomplete="off" spellcheck="false"></div>
+      <div><label for="ng-desc">Description <span class="muted">(optional)</span></label>
+        <input id="ng-desc" name="description" value="{{$d.NewGroup.Description}}" autocomplete="off"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="is_admin" value="1"> Admin group: its members are global admins</label>
+    <div class="form-actions"><button type="submit" class="secondary">Create group</button></div>
+  </form>
+</section>
+{{end}}
