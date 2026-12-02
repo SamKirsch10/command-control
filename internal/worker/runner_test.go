@@ -106,7 +106,7 @@ func plan(s *sshtest.Server, spec jobs.Spec, nodeNames ...string) workerapi.Plan
 	var nodes []workerapi.Node
 	for _, n := range nodeNames {
 		nodes = append(nodes, workerapi.Node{
-			Name: n, Hostname: s.Host, Port: s.Port, Username: "deploy", Tags: []string{"web"},
+			Name: n, Hostname: s.Host, Port: s.Port, OwnPort: true, Username: "deploy", Tags: []string{"web"},
 			Attributes: map[string]string{"env": "prod"}, HostKeyPolicy: store.HostKeyTOFU,
 			Credential: &workerapi.Credential{Name: "k", Type: store.CredentialSSHKey, Secrets: map[string]string{"private_key": s.ClientKey}},
 		})
