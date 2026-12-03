@@ -34,5 +34,6 @@ os_linux                       # an Ansible group name works as a bare word
 ```
 
 The inventory page and the Run command form preview the matching nodes as you type, and point
-at the column of a syntax error. For Ansible steps, the matched nodes are passed as
-`--limit`.
+at the column of a syntax error. A job's [`node-filter` option](jobs.md#options) takes a filter
+when the job runs, to narrow its targets. For Ansible steps, the generated inventory holds only
+the matched nodes, which has the effect of `--limit`.

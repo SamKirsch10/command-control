@@ -39,7 +39,8 @@ The worker generates the inventory from the target nodes:
 - node attributes become host variables, and tags become groups;
 - `ansible_host`, `ansible_port`, `ansible_user` and the connection secrets come from the
   node's effective connection settings and credential;
-- the matched nodes are passed as `--limit`.
+- only the matched nodes are in it, which has the effect of `--limit`. To choose a limit
+  when the job runs, give it a [`node-filter` option](jobs.md#options).
 
 `extra_vars` values may use `${option.*}`, `${steps.*}` and other templates; they're passed
 as a JSON file, never through a shell.

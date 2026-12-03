@@ -62,7 +62,7 @@ such as `${option.version}`, and the CLI's `-p`.
 | `outputs` | map of templates | | [Job outputs](../guides/job-chaining.md#job-outputs) for chained jobs. |
 
 **Option:** `name` (required), `type` (`string` \| `int` \| `bool` \| `enum` \| `multi-enum` \|
-`secret` \| `node-list`, default `string`), `description`, `required`, `default`, `choices`
+`secret` \| `node-list` \| `node-filter`, default `string`), `description`, `required`, `default`, `choices`
 (enum types), `pattern` (regular expression for `string` and `secret`).
 
 **Step:** exactly one of `command`, `script`, `ansible`, `job`, `sync` or `refresh`, plus:

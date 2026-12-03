@@ -50,7 +50,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-044 | Node filter syntax | Boolean DSL (`tags:web && env=prod`) | Decided |
 | D-045 | Resource YAML | K8s-style apiVersion/kind/metadata/spec envelope | Decided |
 | D-046 | v1 step types | `command`, `script`, `ansible` only | Decided |
-| D-047 | Option types | string, int, bool, enum, multi-enum, secret, node-list | Decided |
+| D-047 | Option types | string, int, bool, enum, multi-enum, secret, node-list, node-filter (D-115) | Decided |
 | D-048 | Privilege escalation | Become settings on the credential, `become` override per job or step | Decided |
 | D-049 | Credential types | ssh-key, ssh-password, ansible-vault, git, registry, generic | Decided |
 | D-050 | Schedule misfire | `skip` default, `run-once` with a grace window opt-in | Decided |
@@ -625,3 +625,8 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** The generated Ansible inventory sets a host's `ansible_port` only when the port is the node's own: set on the node, or `ansible_port` from an Ansible inventory (already the host's own variable there). The inventory's `default_port` applies only to command and script steps (SSH). Ansible steps otherwise get the port from Ansible's settings: `group_vars`, `ansible.cfg`, or the connection's default (22 for SSH, 5985/5986 for WinRM). The server tells the worker which ports are the node's own (`OwnPort` in the plan; older workers ignore it and keep writing every port). The node list and node page say an inherited port is for command and script steps, and show "winrm default" for nodes with a non-SSH `ansible_connection`.
 - **Why:** inventory host variables override `group_vars`, so writing the inheriting default as every host's `ansible_port` overrode WinRM's 5985/5986 for a Windows host in a mixed (Proxmox) inventory, and any port set in `group_vars`.
 - **Alternatives:** dropping a node's own port too (an Ansible inventory's explicit `ansible_port`, or a port set on a static node, would be silently lost); applying the default only for SSH connections (still overrides `group_vars`).
+
+## D-115: node-filter options
+- **Decision:** A `node-filter` option takes a node filter expression at run time, ANDed with `targets.filter` (and with any other `node-filter` options), so like `node-list` it narrows the targets and never widens them. Values are parsed when the run is requested, and a run they would leave without nodes is refused with a validation error on the option. It may have a default, and a job may have several. The run form shows the nodes the run would target as the filter is typed. Ansible steps see it as a smaller generated inventory, the same as any other narrowing of the targets, so it serves as a run-time `--limit`.
+- **Why:** narrowing a run by tag or attribute (`tags:web && region=us-*`) rather than ticking node names, which a `node-list` can't do and which doesn't scale to large inventories.
+- **Alternatives:** an `ansible.limit` step field passed as `--limit` (Ansible pattern syntax, but nodes it excludes would show as succeeded and still run later steps, a pattern matching nothing fails every node, and the run form can't preview it); templating `targets.filter` with `${option.*}` (the job's targets would no longer be knowable before a run, which `node-list` validation and previews rely on).

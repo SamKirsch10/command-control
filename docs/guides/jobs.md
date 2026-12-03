@@ -118,9 +118,24 @@ and [chains](job-chaining.md) can nest runs at most 10 levels deep.
 | `multi-enum` | Several of `choices`, comma-joined in templates. |
 | `secret` | Text that is encrypted, masked in output and shown as `****` in history. |
 | `node-list` | Some of the job's target nodes; narrows the targets (never widens them). One per job. |
+| `node-filter` | A [node filter](node-filters.md) ANDed with `targets.filter`; narrows the targets (never widens them). |
 
 Each option can be `required` and have a `default` and a `description` (shown on the run
 form). A job without options runs straight away from **Run**, without a form.
+
+A `node-filter` option lets whoever runs the job narrow it further, for example to one region or a
+canary group, without a separate job for each. The run form shows the matching nodes as you
+type, and a filter that matches none of the job's targets is refused before anything runs:
+
+```yaml
+options:
+  - name: limit
+    type: node-filter
+    description: Narrow the run, e.g. region=us-* or name:web-0*
+targets:
+  inventory: prod
+  filter: tags:web
+```
 
 ## Templating
 

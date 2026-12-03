@@ -2341,7 +2341,7 @@ components:
       required: [name]
       properties:
         name: { type: string }
-        type: { type: string, enum: [string, int, bool, enum, multi-enum, secret, node-list], default: string }
+        type: { type: string, enum: [string, int, bool, enum, multi-enum, secret, node-list, node-filter], default: string }
         description: { type: string }
         required: { type: boolean }
         default: { type: string }
@@ -2502,7 +2502,7 @@ components:
       properties:
         options:
           $ref: "#/components/schemas/StringMap"
-          description: Option values; multi-enum and node-list values are comma-separated.
+          description: Option values; multi-enum and node-list values are comma-separated, and a node-filter value is a node filter expression.
 
     AdhocRequest:
       type: object

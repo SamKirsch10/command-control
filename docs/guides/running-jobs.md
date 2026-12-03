@@ -20,8 +20,9 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   $API/projects/web/jobs/restart-service/run
 ```
 
-Option values are validated before anything is queued: types, `choices`, `pattern`, and
-`node-list` names against the job's targets. Multi-valued options take comma-separated values
+Option values are validated before anything is queued: types, `choices`, `pattern`,
+`node-list` names against the job's targets, and `node-filter` expressions (which must match
+at least one of the job's targets). Multi-valued options take comma-separated values
 in the API.
 
 Jobs also start from [schedules](schedules.md), [webhooks](webhooks.md) and

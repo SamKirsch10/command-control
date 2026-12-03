@@ -215,6 +215,20 @@ func TestNodeListOptionNarrowsTargets(t *testing.T) {
 	}
 }
 
+func TestNodeFilterOptionNarrowsTargets(t *testing.T) {
+	e := newEnv(t, 1)
+	ex := e.queue(jobs.Spec{
+		Options: []jobs.Option{{Name: "limit", Type: jobs.OptionNodeFilter}},
+		Targets: jobs.Targets{Inventory: "prod", Filter: "name:web-* || name:db-*"},
+		Steps:   []jobs.Step{{ID: "a", Command: "echo ran-${node.name}"}},
+	}, nil, map[string]string{"limit": "name:*-02 || name:db-*"}, nil)
+	e.wait(ex.ID)
+	out := e.output(ex.ID)
+	if !strings.Contains(out, "ran-web-02") || !strings.Contains(out, "ran-db-01") || strings.Contains(out, "ran-web-01") {
+		t.Fatalf("output:\n%s", out)
+	}
+}
+
 func TestCancel(t *testing.T) {
 	e := newEnv(t, 1)
 	ctx := context.Background()

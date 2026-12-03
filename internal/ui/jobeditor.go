@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/inventory/filter"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
@@ -508,6 +509,9 @@ type runData struct {
 	Job     service.JobView
 	Options []runOption
 	Errors  []service.FieldError
+	// NodeFilter: the job has node-filter options, so the form previews
+	// the nodes a run would target.
+	NodeFilter bool
 }
 
 func (u *UI) runForm(w http.ResponseWriter, r *http.Request, status int, values map[string][]string, errs []service.FieldError) {
@@ -528,7 +532,8 @@ func (u *UI) runForm(w http.ResponseWriter, r *http.Request, status int, values 
 		if o.Type == jobs.OptionSecret {
 			ro.Values = nil // secret values are never put back into the form
 		} else if v := values[o.Name]; len(v) > 0 {
-			ro.Value = v[0]
+			// A re-run's values are split at commas; single values may contain them.
+			ro.Value = strings.Join(v, ",")
 		} else {
 			ro.Value = o.Default
 			if o.Default != "" {
@@ -546,8 +551,53 @@ func (u *UI) runForm(w http.ResponseWriter, r *http.Request, status int, values 
 			}
 		}
 		d.Options = append(d.Options, ro)
+		d.NodeFilter = d.NodeFilter || o.Type == jobs.OptionNodeFilter
 	}
 	u.render(w, r, status, "job_run", d)
+}
+
+// runPreview shows which nodes the run form's node-filter options leave
+// of the job's targets.
+func (u *UI) runPreview(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil {
+		return
+	}
+	pname, jname := r.PathValue("project"), r.PathValue("job")
+	j, err := u.svc.GetJob(r.Context(), pname, jname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	sp, inv := j.Spec, j.Spec.Targets.Inventory
+	var res nodeResults
+	options := map[string]string{}
+	for _, o := range sp.Options {
+		if o.Type != jobs.OptionNodeFilter {
+			continue
+		}
+		f := strings.TrimSpace(r.URL.Query().Get("opt." + o.Name))
+		if f == "" {
+			f = o.Default
+		}
+		if _, err := filter.Parse(f); err != nil && res.Error == "" {
+			res.Error = fmt.Sprintf("Invalid filter for %s: %v", o.Name, err)
+		}
+		options[o.Name] = f
+	}
+	if res.Error == "" {
+		targets, err := u.svc.ListNodes(r.Context(), pname, inv, sp.Targets.Filter)
+		if err != nil {
+			u.fail(w, r, err)
+			return
+		}
+		res.Total = len(targets)
+		res.Filter = sp.TargetFilter(options)
+		if res.Nodes, err = u.svc.ListNodes(r.Context(), pname, inv, res.Filter); err != nil {
+			u.fail(w, r, err)
+			return
+		}
+	}
+	u.renderPartial(w, r, "job_run", "run-nodes", res)
 }
 
 func (u *UI) runJobPage(w http.ResponseWriter, r *http.Request) {

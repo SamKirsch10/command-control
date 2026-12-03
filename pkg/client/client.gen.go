@@ -367,13 +367,14 @@ func (e JobAnsibleRuntime) Valid() bool {
 
 // Defines values for JobOptionType.
 const (
-	JobOptionTypeBool      JobOptionType = "bool"
-	JobOptionTypeEnum      JobOptionType = "enum"
-	JobOptionTypeInt       JobOptionType = "int"
-	JobOptionTypeMultiEnum JobOptionType = "multi-enum"
-	JobOptionTypeNodeList  JobOptionType = "node-list"
-	JobOptionTypeSecret    JobOptionType = "secret"
-	JobOptionTypeString    JobOptionType = "string"
+	JobOptionTypeBool       JobOptionType = "bool"
+	JobOptionTypeEnum       JobOptionType = "enum"
+	JobOptionTypeInt        JobOptionType = "int"
+	JobOptionTypeMultiEnum  JobOptionType = "multi-enum"
+	JobOptionTypeNodeFilter JobOptionType = "node-filter"
+	JobOptionTypeNodeList   JobOptionType = "node-list"
+	JobOptionTypeSecret     JobOptionType = "secret"
+	JobOptionTypeString     JobOptionType = "string"
 )
 
 // Valid indicates whether the value is a known member of the JobOptionType enum.
@@ -386,6 +387,8 @@ func (e JobOptionType) Valid() bool {
 	case JobOptionTypeInt:
 		return true
 	case JobOptionTypeMultiEnum:
+		return true
+	case JobOptionTypeNodeFilter:
 		return true
 	case JobOptionTypeNodeList:
 		return true

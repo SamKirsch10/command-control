@@ -496,6 +496,21 @@ func (s *Service) resolveOptions(ctx context.Context, p store.Project, sp jobs.S
 			options[o.Name] = val
 		}
 	}
+	// node-filter options narrow the targets; refuse a run they'd leave
+	// without nodes.
+	if t := sp.TargetFilter(options); len(v.errs) == 0 && t != strings.TrimSpace(sp.Targets.Filter) {
+		nodes, err := s.TargetNodes(ctx, p, jobs.Targets{Inventory: sp.Targets.Inventory, Filter: t})
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(nodes) == 0 {
+			for _, o := range sp.Options {
+				if o.Type == jobs.OptionNodeFilter && options[o.Name] != "" {
+					v.add("options."+o.Name, "matches none of the job's target nodes")
+				}
+			}
+		}
+	}
 	return options, secretValues, v.err()
 }
 

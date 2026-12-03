@@ -32,10 +32,12 @@ const (
 	OptionMultiEnum = "multi-enum"
 	OptionSecret    = "secret"
 	OptionNodeList  = "node-list"
+	// OptionNodeFilter is a node filter ANDed with targets.filter at run time.
+	OptionNodeFilter = "node-filter"
 )
 
 // OptionTypes lists the option types in display order.
-var OptionTypes = []string{OptionString, OptionInt, OptionBool, OptionEnum, OptionMultiEnum, OptionSecret, OptionNodeList}
+var OptionTypes = []string{OptionString, OptionInt, OptionBool, OptionEnum, OptionMultiEnum, OptionSecret, OptionNodeList, OptionNodeFilter}
 
 // Strategy values (D-042, D-043) and policies.
 const (
@@ -239,6 +241,36 @@ type Option struct {
 type Targets struct {
 	Inventory string `json:"inventory" yaml:"inventory"`
 	Filter    string `json:"filter,omitempty" yaml:"filter,omitempty"`
+}
+
+// TargetFilter is the filter a run with these option values targets:
+// targets.filter narrowed by every node-filter option that has a value.
+func (sp Spec) TargetFilter(options map[string]string) string {
+	parts := []string{sp.Targets.Filter}
+	for _, o := range sp.Options {
+		if o.Type == OptionNodeFilter {
+			parts = append(parts, options[o.Name])
+		}
+	}
+	return AndFilters(parts...)
+}
+
+// AndFilters joins filters with &&; empty ones match everything and are
+// left out.
+func AndFilters(filters ...string) string {
+	var parts []string
+	for _, f := range filters {
+		if f = strings.TrimSpace(f); f != "" {
+			parts = append(parts, f)
+		}
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	for i, f := range parts {
+		parts[i] = "(" + f + ")"
+	}
+	return strings.Join(parts, " && ")
 }
 
 // Strategy controls how steps run across nodes.
@@ -854,6 +886,12 @@ func (o Option) Coerce(values []string) (string, error) {
 		return strings.Join(vals, ","), nil
 	case OptionNodeList:
 		return strings.Join(vals, ","), nil
+	case OptionNodeFilter:
+		f := strings.TrimSpace(single)
+		if _, err := filter.Parse(f); err != nil {
+			return "", fmt.Errorf("invalid filter: %v", err)
+		}
+		return f, nil
 	default: // string, secret
 		if o.Pattern != "" {
 			re, err := regexp.Compile(o.Pattern)

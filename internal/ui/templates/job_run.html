@@ -23,6 +23,10 @@
     {{$sel := .Values}}{{$name := .Name}}
     <div class="checks">{{range .Nodes}}<label class="check"><input type="checkbox" name="opt.{{$name}}" value="{{.}}" {{if has $sel .}}checked{{end}}> <span class="mono">{{.}}</span></label>{{else}}<p class="muted small">No target nodes match.</p>{{end}}</div>
     <p class="muted small">Leave all unchecked to run on every target node.</p>
+  {{else if eq .Type "node-filter"}}
+    <input id="{{$id}}" name="opt.{{.Name}}" value="{{.Value}}" class="mono node-filter" spellcheck="false" autocomplete="off" placeholder="empty: every target node"
+           hx-get="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run/preview" hx-trigger="input changed delay:250ms" hx-include=".node-filter" hx-target="#node-results" hx-swap="outerHTML">
+    <p class="muted small">A node filter, such as <code>tags:web &amp;&amp; env=prod</code>; it narrows the job's targets.</p>
   {{else if eq .Type "bool"}}
     {{$v := .Value}}
     <select id="{{$id}}" name="opt.{{.Name}}">
@@ -40,9 +44,29 @@
   {{else}}
   <p class="muted">This job has no options.</p>
   {{end}}
+  {{if $d.NodeFilter}}
+  <p class="muted small">Nodes this run targets:</p>
+  <div id="node-results" class="small muted" hx-get="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}/run/preview" hx-trigger="load" hx-include=".node-filter" hx-swap="outerHTML"></div>
+  {{end}}
   <div class="form-actions">
     <button type="submit" class="primary inline">Run job</button>
     <a href="/projects/{{$d.Project}}/jobs/{{$d.Job.Name}}">Cancel</a>
   </div>
 </form>
+{{end}}
+
+{{/* The nodes a run would target; swapped in by htmx as a node-filter option changes. */}}
+{{define "run-nodes"}}
+<div id="node-results">
+  {{if .Error}}
+  <p class="alert" role="alert">{{.Error}}</p>
+  {{else if .Nodes}}
+  <p class="muted small">{{len .Nodes}} of {{.Total}} target nodes:</p>
+  <p class="mono small">{{range $i, $n := .Nodes}}{{if $i}}, {{end}}{{$n.Name}}{{end}}</p>
+  {{else if .Total}}
+  <p class="muted">No target nodes match this filter.</p>
+  {{else}}
+  <p class="muted">The job's targets match no nodes.</p>
+  {{end}}
+</div>
 {{end}}

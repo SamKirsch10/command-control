@@ -179,6 +179,32 @@ func TestRunJob(t *testing.T) {
 	wantKind(t, err, KindNotFound)
 }
 
+func TestRunJobNodeFilter(t *testing.T) {
+	f := newFixture(t)
+	_, _, editor, operator, _ := f.projectWithRoles()
+	f.withExecution(t)
+	f.inventoryWithNodes(editor)
+	sp := testSpec()
+	sp.Options = []jobs.Option{{Name: "limit", Type: jobs.OptionNodeFilter, Default: "web-01"}}
+	sp.Steps[0].Command = "uptime"
+	if _, err := f.svc.CreateJob(editor, "web", JobInput{Name: "restart", Spec: sp}); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{"web-01 ||": "invalid filter", "name:db-*": "matches none"} {
+		_, err := f.svc.RunJob(operator, "web", "restart", RunInput{Options: map[string][]string{"limit": {in}}})
+		wantKind(t, err, KindValidation)
+		if d := AsError(err).Details; len(d) != 1 || d[0].Field != "options.limit" || !strings.Contains(d[0].Message, want) {
+			t.Fatalf("%q: details = %+v", in, d)
+		}
+	}
+	for in, want := range map[string]string{"": "web-01", "name:web-02": "name:web-02"} {
+		ex, err := f.svc.RunJob(operator, "web", "restart", RunInput{Options: map[string][]string{"limit": {in}}})
+		if err != nil || ex.Options["limit"] != want {
+			t.Fatalf("%q: options = %v, %v", in, ex.Options, err)
+		}
+	}
+}
+
 func TestRunAdhoc(t *testing.T) {
 	f := newFixture(t)
 	_, _, editor, operator, _ := f.projectWithRoles()

@@ -13,7 +13,7 @@ substitution: no expressions, loops or functions.
 
 | Reference | Value | Where |
 |-----------|-------|-------|
-| `${option.<name>}` | An option's value (`multi-enum` and `node-list`: comma-joined) | Steps, job outputs |
+| `${option.<name>}` | An option's value (`multi-enum` and `node-list`: comma-joined; `node-filter`: the expression) | Steps, job outputs |
 | `${job.name}`, `${job.project}` | The job and its project | Steps, job outputs |
 | `${execution.id}`, `${execution.trigger}`, `${execution.user}` | The run (`user` is the person, or the trigger's name) | Steps, job outputs |
 | `${node.name}`, `${node.hostname}`, `${node.port}`, `${node.username}` | The node being worked on | `command` and `script` steps, ad-hoc commands |

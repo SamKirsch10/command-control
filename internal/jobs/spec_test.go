@@ -238,11 +238,37 @@ func TestCoerce(t *testing.T) {
 		{Option{Type: OptionString, Pattern: `^v\d+$`}, []string{"v12"}, "v12", true},
 		{Option{Type: OptionString, Pattern: `^v\d+$`}, []string{"x"}, "", false},
 		{Option{Type: OptionNodeList}, []string{"web-01", "web-02"}, "web-01,web-02", true},
+		{Option{Type: OptionNodeFilter}, []string{" tags:web && region=\"us,east\" "}, `tags:web && region="us,east"`, true},
+		{Option{Type: OptionNodeFilter}, []string{"tags:web &&"}, "", false},
 	}
 	for i, c := range cases {
 		got, err := c.o.Coerce(c.in)
 		if (err == nil) != c.ok || got != c.want {
 			t.Errorf("case %d: Coerce(%q) = %q, %v", i, c.in, got, err)
+		}
+	}
+}
+
+func TestTargetFilter(t *testing.T) {
+	sp := Spec{
+		Options: []Option{{Name: "limit", Type: OptionNodeFilter}, {Name: "also", Type: OptionNodeFilter}, {Name: "s", Type: OptionString}},
+		Targets: Targets{Filter: "tags:web || tags:api"},
+	}
+	cases := []struct {
+		filter string
+		opts   map[string]string
+		want   string
+	}{
+		{"tags:web || tags:api", nil, "tags:web || tags:api"},
+		{"tags:web || tags:api", map[string]string{"limit": " ", "s": "x"}, "tags:web || tags:api"},
+		{"tags:web || tags:api", map[string]string{"limit": "env=prod"}, "(tags:web || tags:api) && (env=prod)"},
+		{"", map[string]string{"limit": "env=prod"}, "env=prod"},
+		{"", map[string]string{"limit": "env=prod", "also": "!web-01"}, "(env=prod) && (!web-01)"},
+	}
+	for i, c := range cases {
+		sp.Targets.Filter = c.filter
+		if got := sp.TargetFilter(c.opts); got != c.want {
+			t.Errorf("case %d: TargetFilter = %q, want %q", i, got, c.want)
 		}
 	}
 }

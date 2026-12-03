@@ -272,6 +272,45 @@ func TestRunWithoutOptionsSkipsForm(t *testing.T) {
 	}
 }
 
+func TestRunFormNodeFilter(t *testing.T) {
+	e := newEnv(t)
+	pa := e.signIn("pa", store.RoleProjectAdmin, false)
+	e.setupTargets(pa)
+	resp, body := e.do(pa, "POST", "/projects/web/jobs/new", url.Values{
+		"name": {"uptime"}, "inventory": {"prod"}, "filter": {"tags:web"}, "parallelism": {"2"}, "order": {"step-first"}, "node_failure": {"stop"}, "concurrency": {"allow"},
+		"options_count": {"1"}, "opt.0.name": {"limit"}, "opt.0.type": {"node-filter"},
+		"steps_count": {"1"}, "step.0.kind": {"command"}, "step.0.on_error": {"fail"}, "step.0.command": {"echo ran-${node.name}"},
+		"tab": {"form"}, "op": {"save"},
+	})
+	wantRedirect(t, resp, body, "/projects/web/jobs/uptime")
+
+	if _, body = e.do(pa, "GET", "/projects/web/jobs/uptime/run", nil); !strings.Contains(body, `class="mono node-filter"`) ||
+		!strings.Contains(body, `hx-get="/projects/web/jobs/uptime/run/preview" hx-trigger="load"`) {
+		t.Fatalf("run form:\n%s", body)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/jobs/uptime/run/preview?opt.limit=name:*-02", nil); !strings.Contains(body, "1 of 2 target nodes") ||
+		!strings.Contains(body, `<p class="mono small">web-02</p>`) || strings.Contains(body, "web-01") || strings.Contains(body, "<table") {
+		t.Fatalf("preview:\n%s", body)
+	}
+	if _, body = e.do(pa, "GET", "/projects/web/jobs/uptime/run/preview?opt.limit=name:", nil); !strings.Contains(body, "Invalid filter for limit") {
+		t.Fatalf("bad filter preview:\n%s", body)
+	}
+
+	resp, _ = e.do(pa, "POST", "/projects/web/jobs/uptime/run", url.Values{"opt.limit": {`name:web-02 || owner="a,b"`}})
+	m := executionLink.FindStringSubmatch(resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || m == nil {
+		t.Fatalf("run: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	e.waitFinished(pa, m[1])
+	if _, text := e.do(pa, "GET", "/projects/web/executions/"+m[1]+"/output.txt", nil); !strings.Contains(text, "ran-web-02") || strings.Contains(text, "ran-web-01") {
+		t.Fatalf("output.txt:\n%s", text)
+	}
+	// Run again keeps the filter whole, commas and all.
+	if _, body = e.do(pa, "GET", "/projects/web/jobs/uptime/run?from="+m[1], nil); !strings.Contains(body, `value="name:web-02 || owner=&#34;a,b&#34;"`) {
+		t.Fatalf("re-run form:\n%s", body)
+	}
+}
+
 func TestRawLine(t *testing.T) {
 	ts := time.Date(2026, 11, 29, 22, 37, 48, 0, time.UTC)
 	for _, c := range []struct {

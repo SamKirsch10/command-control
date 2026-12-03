@@ -250,11 +250,6 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	if err != nil {
 		return workerapi.Plan{}, err
 	}
-	expr, err := filter.Parse(spec.Targets.Filter)
-	if err != nil {
-		return workerapi.Plan{}, fmt.Errorf("target filter: %w", err)
-	}
-
 	options := map[string]string{}
 	for k, v := range ex.Options {
 		options[k] = v
@@ -274,7 +269,13 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 			masks = append(masks, v)
 		}
 	}
-	// A node-list option narrows the targets (D-047).
+	// node-filter options narrow the target filter, and a node-list option
+	// the nodes it matches (D-047).
+	targetFilter := spec.TargetFilter(options)
+	expr, err := filter.Parse(targetFilter)
+	if err != nil {
+		return workerapi.Plan{}, fmt.Errorf("target filter: %w", err)
+	}
 	var only map[string]bool
 	for _, o := range spec.Options {
 		if o.Type == jobs.OptionNodeList && options[o.Name] != "" {
@@ -337,7 +338,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 		nodes = append(nodes, node)
 	}
 	if len(nodes) == 0 {
-		return workerapi.Plan{}, fmt.Errorf("no nodes in inventory %s match the targets (filter %q)", inv.Name, spec.Targets.Filter)
+		return workerapi.Plan{}, fmt.Errorf("no nodes in inventory %s match the targets (filter %q)", inv.Name, targetFilter)
 	}
 
 	// Credentials Ansible steps name (vault passwords, registry logins).

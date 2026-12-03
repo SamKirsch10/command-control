@@ -60,7 +60,7 @@ steps:
 | Field | Notes |
 |-------|-------|
 | `name` | Identifier used in templates |
-| `type` | `string`, `int`, `bool`, `enum`, `multi-enum`, `secret`, `node-list` (D-047) |
+| `type` | `string`, `int`, `bool`, `enum`, `multi-enum`, `secret`, `node-list` (D-047), `node-filter` (D-115) |
 | `required`, `default` | |
 | `choices` | For `enum` and `multi-enum` |
 | `pattern` | Regex validation for strings |
@@ -74,6 +74,13 @@ steps:
 - At most one `node-list` option is allowed per job. An empty selection with `required: false` means "all matched nodes".
 - Non-UI triggers (API, CLI, schedule, webhook, chain) pass node names as a list or a comma-separated string. Unknown names are a validation error.
 - In templates, `${option.<name>}` gives the comma-joined node names.
+
+**`node-filter` options (D-115):**
+- The value is a node filter expression, ANDed with `targets.filter` (and with any other `node-filter` options): it narrows the targets and never widens them. A `node-list` then narrows what's left.
+- Empty means "all matched nodes". It may have a `default`, and a job may have several.
+- Invalid expressions, and values that leave the run without nodes, are validation errors on the option.
+- The run form previews the nodes the run would target as the filter is typed.
+- For Ansible steps this acts as a run-time `--limit`: the generated inventory only has the narrowed nodes.
 
 ## Targeting and strategy
 

@@ -199,6 +199,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+job+"/edit", u.saveJob)
 	mux.HandleFunc("GET "+job+"/run", u.runJobPage)
 	mux.HandleFunc("POST "+job+"/run", u.runJob)
+	mux.HandleFunc("GET "+job+"/run/preview", u.runPreview)
 	mux.HandleFunc("GET "+job+"/delete", u.deletePage(delJob))
 	mux.HandleFunc("POST "+job+"/delete", u.deleteAction(delJob))
 	delSchedule, delWebhook, delChain := u.triggerDeletions()
