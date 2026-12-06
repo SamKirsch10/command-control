@@ -10,18 +10,18 @@ Ansible playbooks across your servers over SSH, and follow their output live in 
 
 ## Features
 
-- [Jobs](docs/guides/jobs.md) of `command`, `script` and [Ansible](docs/guides/ansible.md)
-  steps, run over SSH against [inventories](docs/guides/inventories.md), with live output
-- [Remote workers](docs/guides/remote-workers.md) that connect out to the server, so other
+- [Jobs](https://samkirsch10.github.io/command-control/guides/jobs/) of `command`, `script` and [Ansible](https://samkirsch10.github.io/command-control/guides/ansible/)
+  steps, run over SSH against [inventories](https://samkirsch10.github.io/command-control/guides/inventories/), with live output
+- [Remote workers](https://samkirsch10.github.io/command-control/guides/remote-workers/) that connect out to the server, so other
   networks need no inbound access
-- Jobs and inventories defined in [Git repositories](docs/guides/git-repositories.md)
-- [Schedules](docs/guides/schedules.md), [webhooks](docs/guides/webhooks.md) and
-  [job chaining](docs/guides/job-chaining.md)
-- [Projects and roles](docs/guides/users-and-projects.md),
-  [single sign-on](docs/operations/single-sign-on.md) and an
-  [audit log](docs/operations/audit-log.md)
-- A [client CLI](docs/reference/cli.md) and [REST API](docs/reference/api.md)
-- [Several servers](docs/operations/deployment.md#several-servers) sharing Postgres
+- Jobs and inventories defined in [Git repositories](https://samkirsch10.github.io/command-control/guides/git-repositories/)
+- [Schedules](https://samkirsch10.github.io/command-control/guides/schedules/), [webhooks](https://samkirsch10.github.io/command-control/guides/webhooks/) and
+  [job chaining](https://samkirsch10.github.io/command-control/guides/job-chaining/)
+- [Projects and roles](https://samkirsch10.github.io/command-control/guides/users-and-projects/),
+  [single sign-on](https://samkirsch10.github.io/command-control/operations/single-sign-on/) and an
+  [audit log](https://samkirsch10.github.io/command-control/operations/audit-log/)
+- A [client CLI](https://samkirsch10.github.io/command-control/reference/cli/) and [REST API](https://samkirsch10.github.io/command-control/reference/api/)
+- [Several servers](https://samkirsch10.github.io/command-control/operations/deployment/#several-servers) sharing Postgres
 
 ## Quick start
 
