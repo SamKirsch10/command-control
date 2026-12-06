@@ -1,0 +1,39 @@
+version: 2
+
+builds:
+  - main: ./cmd/command-control
+    binary: command-control
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    # Same stamps as `make build`.
+    ldflags:
+      - -s -w
+      - -X github.com/samkirsch10/command-control/internal/buildinfo.Version={{.Tag}}
+      - -X github.com/samkirsch10/command-control/internal/buildinfo.Commit={{.FullCommit}}
+      - -X github.com/samkirsch10/command-control/internal/buildinfo.Date={{.Date}}
+
+archives:
+  - formats: ["tar.gz"]
+    name_template: "{{ .Binary }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Every distribution ships LICENSE and NOTICE (D-082).
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  prerelease: auto
+
+changelog:
+  use: github-native

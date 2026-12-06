@@ -1,0 +1,44 @@
+name: release
+
+# Builds the binaries and creates the GitHub release for v* tags. The EE image
+# for the same tag is published by ee.yml.
+on:
+  push:
+    tags: ["v*"]
+  # Manual fallback for (re-)releasing an already-pushed tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.2.3"
+        required: true
+        type: string
+
+# Only one release may be in flight at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # On a tag push inputs.tag is empty, so this falls back to the pushed tag.
+          ref: ${{ inputs.tag || github.ref }}
+          # goreleaser needs full history and tags for the change log.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

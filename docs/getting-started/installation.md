@@ -9,6 +9,16 @@ description: Build command-control and choose how to run it.
 command-control is a single, statically linked binary, `command-control`. The same binary is
 the server, the worker, a combined standalone process and the admin tools.
 
+## Download a release
+
+Each [release](https://github.com/samkirsch10/command-control/releases) has binaries for
+Linux and macOS (amd64 and arm64):
+
+```sh
+tar -xzf command-control_<version>_linux_amd64.tar.gz
+./command-control version
+```
+
 ## Build from source
 
 You need Go 1.27 or later. There's no cgo: SQLite is built in.
@@ -20,9 +30,8 @@ make build              # produces bin/command-control
 ./bin/command-control version
 ```
 
-Pre-built binaries and a server container image aren't published yet. The Ansible
-execution environment image is: `ghcr.io/samkirsch10/command-control-ee` (see
-[Ansible](../guides/ansible.md)).
+A server container image isn't published yet. The Ansible execution environment image is:
+`ghcr.io/samkirsch10/command-control-ee` (see [Ansible](../guides/ansible.md)).
 
 ## Choose a run mode
 
