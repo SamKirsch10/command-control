@@ -35,6 +35,20 @@
   </form>
 </section>
 
+<section class="section" id="timezone">
+  <h2>Time zone</h2>
+  <form method="post" action="/account/timezone" class="form">
+    <div>
+      <label for="timezone-input" class="sr-only">Time zone</label>
+      <input id="timezone-input" name="timezone" value="{{$d.User.Timezone}}" class="mono" placeholder="UTC" spellcheck="false" list="timezones" required>
+      <datalist id="timezones">{{range list "UTC" "Europe/London" "Europe/Berlin" "America/New_York" "America/Chicago" "America/Denver" "America/Los_Angeles" "Asia/Tokyo" "Australia/Sydney"}}<option value="{{.}}">{{end}}</datalist>
+    </div>
+    <p class="muted small">Times across the UI, such as when executions ran, are shown in this IANA time zone. Schedules show their own.
+      <button type="button" class="link-button" data-browser-timezone="timezone-input" hidden>Use this browser's (<span></span>)</button></p>
+    <div class="form-actions"><button type="submit" class="secondary">Save</button></div>
+  </form>
+</section>
+
 <section class="section">
   <h2>API tokens</h2>
   <p class="muted small">Tokens act as you, with your roles, for the API and the command line.</p>

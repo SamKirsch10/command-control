@@ -80,6 +80,7 @@ func capture(ctx context.Context, browser, base, out, only, theme string, runs d
 
 	// Sign in through the form.
 	err := chromedp.Do(bctx,
+		browserTimezone(demoTimezone),
 		chromedp.Navigate(base+"/login"),
 		chromedp.WaitVisible("#username"),
 		chromedp.SendKeys("#username", "admin"),
@@ -184,6 +185,14 @@ func colorScheme(theme string) chromedp.Action[chromedp.Void] {
 		_, err := cdp.Call(ctx, t, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
 			Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: theme}},
 		})
+		return chromedp.Void{}, err
+	}
+}
+
+// browserTimezone makes the browser report zone as its own time zone.
+func browserTimezone(zone string) chromedp.Action[chromedp.Void] {
+	return func(ctx context.Context, t *chromedp.Target) (chromedp.Void, error) {
+		_, err := cdp.Call(ctx, t, emulation.SetTimezoneOverride, emulation.SetTimezoneOverrideParams{TimezoneID: zone})
 		return chromedp.Void{}, err
 	}
 }

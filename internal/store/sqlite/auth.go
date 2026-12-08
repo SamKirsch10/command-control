@@ -79,6 +79,7 @@ func toUser(r gen.User) (store.User, error) {
 		IsAdmin: r.IsAdmin, Disabled: r.Disabled, SessionEpoch: r.SessionEpoch,
 		CreatedAt: p.parse(r.CreatedAt), UpdatedAt: p.parse(r.UpdatedAt), LastLoginAt: p.parseNull(r.LastLoginAt),
 		OIDCIssuer: r.OidcIssuer.String, OIDCSubject: r.OidcSubject.String, Theme: r.Theme,
+		Timezone: r.Timezone,
 	}
 	return u, p.err
 }
@@ -140,6 +141,11 @@ func (q queries) SetUserPassword(ctx context.Context, id, passwordHash string) (
 func (q queries) SetUserTheme(ctx context.Context, id, theme string) (store.User, error) {
 	r, err := q.q.SetUserTheme(ctx, gen.SetUserThemeParams{ID: id, Theme: theme, UpdatedAt: ts(store.Now())})
 	return q.user(r, err, "set theme for user "+id)
+}
+
+func (q queries) SetUserTimezone(ctx context.Context, id, timezone string) (store.User, error) {
+	r, err := q.q.SetUserTimezone(ctx, gen.SetUserTimezoneParams{ID: id, Timezone: timezone, UpdatedAt: ts(store.Now())})
+	return q.user(r, err, "set time zone for user "+id)
 }
 
 func (q queries) BumpSessionEpoch(ctx context.Context, id string) (store.User, error) {

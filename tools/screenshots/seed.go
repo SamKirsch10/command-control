@@ -153,6 +153,11 @@ func seed(ctx context.Context, base string, nodes []*sshtest.Server) (demoRuns, 
 	if err != nil {
 		return runs, err
 	}
+	// The admin's times show in a zone other than UTC (D-116).
+	me, err := api.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Timezone: ptr(demoTimezone)})
+	if err := check("time zone", me.StatusCode(), me.Body, err); err != nil {
+		return runs, err
+	}
 
 	for _, p := range []client.CreateProjectRequest{
 		{Name: project, Description: ptr("The online shop: web servers and database")},

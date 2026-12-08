@@ -263,6 +263,21 @@
     });
   }
 
+  // A button with data-browser-timezone="<input id>" offers the browser's
+  // time zone for that input: the Account page.
+  function initBrowserTimezone() {
+    var zone;
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return; }
+    if (!zone) return;
+    document.querySelectorAll("[data-browser-timezone]").forEach(function (btn) {
+      var input = document.getElementById(btn.dataset.browserTimezone);
+      if (!input || input.value === zone) return;
+      btn.querySelector("span").textContent = zone;
+      btn.hidden = false;
+      btn.addEventListener("click", function () { input.value = zone; input.focus(); });
+    });
+  }
+
   ready(function () {
     initYAMLEditors();
     initRowFilters();
@@ -270,5 +285,6 @@
     initLog();
     initMenus();
     initSelects();
+    initBrowserTimezone();
   });
 })();

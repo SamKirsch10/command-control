@@ -42,6 +42,8 @@ type User struct {
 	OIDCSubject string
 	// Theme is the UI's color scheme: ThemeSystem, ThemeLight or ThemeDark.
 	Theme string
+	// Timezone is the IANA time zone the UI shows times in (D-116).
+	Timezone string
 }
 
 // UI color schemes (D-107).
@@ -131,6 +133,7 @@ type UserQueries interface {
 	// SetUserPassword replaces the hash and bumps SessionEpoch.
 	SetUserPassword(ctx context.Context, id, passwordHash string) (User, error)
 	SetUserTheme(ctx context.Context, id, theme string) (User, error)
+	SetUserTimezone(ctx context.Context, id, timezone string) (User, error)
 	BumpSessionEpoch(ctx context.Context, id string) (User, error)
 	RecordUserLogin(ctx context.Context, id string, at time.Time) error
 	DeleteUser(ctx context.Context, id string) error

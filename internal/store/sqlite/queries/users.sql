@@ -48,3 +48,8 @@ SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled = FALSE;
 UPDATE users SET theme = sqlc.arg(theme), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: SetUserTimezone :one
+UPDATE users SET timezone = sqlc.arg(timezone), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
+RETURNING *;

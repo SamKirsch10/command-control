@@ -44,6 +44,7 @@ func toUser(u store.User) apigen.User {
 		th := apigen.Theme(u.Theme)
 		out.Theme = &th
 	}
+	out.Timezone = optional(u.Timezone)
 	return out
 }
 
@@ -87,6 +88,11 @@ func (h *handlers) UpdateMe(ctx context.Context, req apigen.UpdateMeRequestObjec
 			return nil, err
 		}
 	}
+	if req.Body.Timezone != nil {
+		if _, err := h.svc.SetMyTimezone(ctx, *req.Body.Timezone); err != nil {
+			return nil, err
+		}
+	}
 	u, bindings, err := h.svc.Me(ctx)
 	if err != nil {
 		return nil, err
@@ -94,6 +100,9 @@ func (h *handlers) UpdateMe(ctx context.Context, req apigen.UpdateMeRequestObjec
 	// The principal was loaded before the change.
 	if req.Body.Theme != nil {
 		u.Theme = string(*req.Body.Theme)
+	}
+	if req.Body.Timezone != nil {
+		u.Timezone = *req.Body.Timezone
 	}
 	out := apigen.Me{User: toUser(u), RoleBindings: toRoleBindings(bindings)}
 	if err := h.meExtras(ctx, &out); err != nil {

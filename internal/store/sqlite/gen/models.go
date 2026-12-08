@@ -306,6 +306,7 @@ type User struct {
 	OidcIssuer   sql.NullString
 	OidcSubject  sql.NullString
 	Theme        string
+	Timezone     string
 }
 
 type UserGroup struct {

@@ -34,7 +34,10 @@ import (
 
 const (
 	adminPassword = "demo-admin-password"
-	project       = "web-shop"
+	// demoTimezone is the admin's time zone and the browser's, so pages
+	// look the same whichever machine takes them.
+	demoTimezone = "America/New_York"
+	project      = "web-shop"
 )
 
 func main() {

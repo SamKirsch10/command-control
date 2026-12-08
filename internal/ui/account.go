@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -139,6 +140,23 @@ func (u *UI) signOutEverywhere(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, u.authn.ClearSessionCookie())
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (u *UI) saveTimezone(w http.ResponseWriter, r *http.Request) {
+	if requireUser(w, r) == nil || !parseForm(w, r) {
+		return
+	}
+	tz := strings.TrimSpace(r.PostForm.Get("timezone"))
+	if _, err := u.svc.SetMyTimezone(r.Context(), tz); err != nil {
+		if errs := formErrors(err); errs != nil {
+			u.renderAccount(w, r, http.StatusBadRequest, accountData{Error: fmt.Sprintf("%q isn't an IANA time zone, such as UTC or Europe/Berlin.", tz)})
+			return
+		}
+		u.fail(w, r, err)
+		return
+	}
+	u.flash(w, "Time zone set to %s.", tz)
+	http.Redirect(w, r, accountURL+"#timezone", http.StatusSeeOther)
 }
 
 // themeChoices are the Account page's color schemes.

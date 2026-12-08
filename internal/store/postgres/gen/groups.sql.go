@@ -140,7 +140,7 @@ func (q *Queries) GetGroupByName(ctx context.Context, arg GetGroupByNameParams) 
 }
 
 const getUserByOIDC = `-- name: GetUserByOIDC :one
-SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject, theme FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2
+SELECT id, username, display_name, password_hash, is_admin, disabled, session_epoch, created_at, updated_at, last_login_at, oidc_issuer, oidc_subject, theme, timezone FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
 type GetUserByOIDCParams struct {
@@ -165,6 +165,7 @@ func (q *Queries) GetUserByOIDC(ctx context.Context, arg GetUserByOIDCParams) (U
 		&i.OidcIssuer,
 		&i.OidcSubject,
 		&i.Theme,
+		&i.Timezone,
 	)
 	return i, err
 }
@@ -182,7 +183,7 @@ func (q *Queries) IsUserGroupAdmin(ctx context.Context, userID string) (bool, er
 }
 
 const listGroupMembers = `-- name: ListGroupMembers :many
-SELECT u.id, u.username, u.display_name, u.password_hash, u.is_admin, u.disabled, u.session_epoch, u.created_at, u.updated_at, u.last_login_at, u.oidc_issuer, u.oidc_subject, u.theme FROM users u JOIN user_group_members m ON m.user_id = u.id WHERE m.group_id = $1 ORDER BY u.username
+SELECT u.id, u.username, u.display_name, u.password_hash, u.is_admin, u.disabled, u.session_epoch, u.created_at, u.updated_at, u.last_login_at, u.oidc_issuer, u.oidc_subject, u.theme, u.timezone FROM users u JOIN user_group_members m ON m.user_id = u.id WHERE m.group_id = $1 ORDER BY u.username
 `
 
 func (q *Queries) ListGroupMembers(ctx context.Context, groupID string) ([]User, error) {
@@ -208,6 +209,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupID string) ([]User,
 			&i.OidcIssuer,
 			&i.OidcSubject,
 			&i.Theme,
+			&i.Timezone,
 		); err != nil {
 			return nil, err
 		}

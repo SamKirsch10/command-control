@@ -1825,6 +1825,9 @@ components:
         updated_at: { type: string, format: date-time }
         last_login_at: { type: string, format: date-time }
         theme: { $ref: "#/components/schemas/Theme" }
+        timezone:
+          type: string
+          description: The IANA time zone, such as `UTC` or `Europe/Berlin`, the web UI shows times in.
 
     Theme:
       type: string
@@ -1835,6 +1838,9 @@ components:
       type: object
       properties:
         theme: { $ref: "#/components/schemas/Theme" }
+        timezone:
+          type: string
+          description: An IANA time zone, such as `UTC` or `Europe/Berlin`.
 
     UserList:
       type: object

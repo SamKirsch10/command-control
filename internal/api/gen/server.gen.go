@@ -1872,6 +1872,9 @@ type UpdateJobRequest struct {
 type UpdateMeRequest struct {
 	// Theme The web UI's color scheme. `system` follows the browser's.
 	Theme *Theme `json:"theme,omitempty"`
+
+	// Timezone An IANA time zone, such as `UTC` or `Europe/Berlin`.
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // UpdateNodeRequest defines model for UpdateNodeRequest.
@@ -1957,7 +1960,10 @@ type User struct {
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 
 	// Theme The web UI's color scheme. `system` follows the browser's.
-	Theme     *Theme    `json:"theme,omitempty"`
+	Theme *Theme `json:"theme,omitempty"`
+
+	// Timezone The IANA time zone, such as `UTC` or `Europe/Berlin`, the web UI shows times in.
+	Timezone  *string   `json:"timezone,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Username  string    `json:"username"`
 }

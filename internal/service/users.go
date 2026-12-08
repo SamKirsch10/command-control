@@ -261,6 +261,19 @@ func (s *Service) SetMyTheme(ctx context.Context, theme string) (store.User, err
 	return s.store.SetUserTheme(ctx, p.User.ID, theme)
 }
 
+// SetMyTimezone sets the IANA time zone the UI shows the caller's times in
+// (D-116).
+func (s *Service) SetMyTimezone(ctx context.Context, timezone string) (store.User, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return store.User{}, err
+	}
+	if _, err := time.LoadLocation(timezone); err != nil || timezone == "" || timezone == "Local" {
+		return store.User{}, invalid("timezone", "must be an IANA time zone, such as UTC or Europe/Berlin")
+	}
+	return s.store.SetUserTimezone(ctx, p.User.ID, timezone)
+}
+
 // ChangePassword changes the caller's password after verifying the current
 // one. Every session of the user is revoked; callers using a session should
 // re-issue it with auth.Authenticator.RenewedSessionCookie.

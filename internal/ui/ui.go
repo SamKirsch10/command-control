@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
@@ -41,8 +42,64 @@ type UI struct {
 	authn        *auth.Authenticator
 	logger       *slog.Logger
 	publicURL    string
-	pages        map[string]*template.Template
 	assetVersion string
+
+	// zones holds a set of parsed pages for each time zone users have
+	// chosen, since ts formats in the zone (D-116). html/template can't
+	// change a function once a template has run.
+	zonesMu sync.Mutex
+	zones   map[string]pageSet
+}
+
+// pageSet is every page, parsed with ts formatting in loc.
+type pageSet map[string]*template.Template
+
+var pageNames = []string{
+	"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node", "node_form",
+	"credential_types", "credential_form", "confirm",
+	"job", "job_editor", "job_run", "execution", "executions", "adhoc",
+	"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings", "audit",
+	"users", "user", "group",
+}
+
+func parsePages(loc *time.Location) (pageSet, error) {
+	zoned := template.FuncMap{"ts": func(v any) string { return formatTS(v, loc) }}
+	pages := pageSet{}
+	for _, name := range pageNames {
+		t, err := template.New(name).Funcs(funcs).Funcs(zoned).ParseFS(templateFiles,
+			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, err
+		}
+		pages[name] = t
+	}
+	return pages, nil
+}
+
+// pagesFor returns the pages for the signed-in user's time zone, parsing
+// them on first use; UTC when no one is signed in or the zone won't load.
+func (u *UI) pagesFor(r *http.Request) pageSet {
+	zone := "UTC"
+	if p, _ := auth.FromContext(r.Context()); p != nil && p.User.Timezone != "" {
+		zone = p.User.Timezone
+	}
+	u.zonesMu.Lock()
+	defer u.zonesMu.Unlock()
+	if pages, ok := u.zones[zone]; ok {
+		return pages
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		u.logger.Warn("loading a user's time zone", "timezone", zone, "error", err)
+		return u.zones["UTC"]
+	}
+	pages, err := parsePages(loc)
+	if err != nil { // the same templates parsed for UTC in New
+		u.logger.Error("parsing pages", "timezone", zone, "error", err)
+		return u.zones["UTC"]
+	}
+	u.zones[zone] = pages
+	return pages
 }
 
 // New parses the templates. publicURL (http.public_url) is used in hints
@@ -51,20 +108,9 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	pages := map[string]*template.Template{}
-	for _, name := range []string{
-		"login", "home", "error", "workers", "repository", "repository_form", "project", "inventory", "inventory_form", "node", "node_form",
-		"credential_types", "credential_form", "confirm",
-		"job", "job_editor", "job_run", "execution", "executions", "adhoc",
-		"schedule", "schedule_form", "webhook", "webhook_form", "chain_form", "account", "settings", "audit",
-		"users", "user", "group",
-	} {
-		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
-			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
-		if err != nil {
-			return nil, err
-		}
-		pages[name] = t
+	pages, err := parsePages(time.UTC)
+	if err != nil {
+		return nil, err
 	}
 	version, err := hashFS(staticFiles)
 	if err != nil {
@@ -72,7 +118,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	}
 	return &UI{
 		svc: svc, authn: authn, logger: logger, publicURL: strings.TrimRight(publicURL, "/"),
-		pages: pages, assetVersion: version,
+		assetVersion: version, zones: map[string]pageSet{"UTC": pages},
 	}, nil
 }
 
@@ -99,6 +145,7 @@ func (u *UI) Handler() http.Handler {
 	mux.HandleFunc("POST "+accountURL+"/tokens/{token}/delete", u.deleteToken)
 	mux.HandleFunc("POST "+accountURL+"/password", u.changePassword)
 	mux.HandleFunc("POST "+accountURL+"/theme", u.saveTheme)
+	mux.HandleFunc("POST "+accountURL+"/timezone", u.saveTimezone)
 	mux.HandleFunc("POST "+accountURL+"/sign-out-everywhere", u.signOutEverywhere)
 	mux.HandleFunc("GET /auth/oidc/login", u.oidcLogin)
 	mux.HandleFunc("GET "+auth.OIDCCallbackPath, u.oidcCallback)
@@ -300,7 +347,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 		pg.Nav = navFor(r) // error pages may be for a project the user can't see
 	}
 	var buf bytes.Buffer
-	if err := u.pages[name].ExecuteTemplate(&buf, "layout", pg); err != nil {
+	if err := u.pagesFor(r)[name].ExecuteTemplate(&buf, "layout", pg); err != nil {
 		u.logger.Error("rendering page", "page", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -315,7 +362,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 // layout, for htmx swaps.
 func (u *UI) renderPartial(w http.ResponseWriter, r *http.Request, page, name string, data any) {
 	var buf bytes.Buffer
-	if err := u.pages[page].ExecuteTemplate(&buf, name, data); err != nil {
+	if err := u.pagesFor(r)[page].ExecuteTemplate(&buf, name, data); err != nil {
 		u.logger.Error("rendering partial", "page", page, "partial", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -435,20 +482,9 @@ var funcs = template.FuncMap{
 		}
 		return t.Format("Mon Jan 2 2006 15:04 MST")
 	},
-	// ts formats a time (or *time.Time) compactly in UTC.
-	"ts": func(v any) string {
-		var t time.Time
-		switch x := v.(type) {
-		case time.Time:
-			t = x
-		case *time.Time:
-			if x == nil {
-				return "-"
-			}
-			t = *x
-		}
-		return t.UTC().Format("Jan 2 15:04:05 UTC")
-	},
+	// ts formats a time compactly in the user's time zone; parsePages
+	// replaces this UTC one.
+	"ts": func(v any) string { return formatTS(v, time.UTC) },
 	// dur is the time between start and end (or now, while running).
 	"dur": func(start, end *time.Time) string {
 		if start == nil {
@@ -671,4 +707,20 @@ func prettyValue(v string) string {
 		return v
 	}
 	return out.String()
+}
+
+// formatTS formats a time (or *time.Time) compactly in loc, with the zone's
+// abbreviation.
+func formatTS(v any, loc *time.Location) string {
+	var t time.Time
+	switch x := v.(type) {
+	case time.Time:
+		t = x
+	case *time.Time:
+		if x == nil {
+			return "-"
+		}
+		t = *x
+	}
+	return t.In(loc).Format("Jan 2 15:04:05 MST")
 }

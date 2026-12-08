@@ -88,6 +88,15 @@ func testUsers(t *testing.T, s store.Store) {
 	if got, _ := s.GetUser(ctx, alice.ID); got.Theme != store.ThemeDark {
 		t.Fatalf("theme after reload = %q", got.Theme)
 	}
+	if alice.Timezone != "UTC" {
+		t.Fatalf("new user's time zone = %q", alice.Timezone)
+	}
+	if tz, err := s.SetUserTimezone(ctx, alice.ID, "America/New_York"); err != nil || tz.Timezone != "America/New_York" {
+		t.Fatalf("SetUserTimezone = %+v, %v", tz, err)
+	}
+	if got, _ := s.GetUser(ctx, alice.ID); got.Timezone != "America/New_York" {
+		t.Fatalf("time zone after reload = %q", got.Timezone)
+	}
 	pw, err := s.SetUserPassword(ctx, alice.ID, "h2")
 	if err != nil || pw.PasswordHash != "h2" || pw.SessionEpoch != 1 {
 		t.Fatalf("SetUserPassword = %+v, %v", pw, err)

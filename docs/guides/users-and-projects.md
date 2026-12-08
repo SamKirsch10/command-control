@@ -127,7 +127,8 @@ members and its project roles.
 
 Open the menu at the top right and choose **Account and API tokens**: your groups and roles,
 **Appearance** (System, Light or Dark; System follows your browser, and your choice follows you
-to every browser you sign in on), API tokens, your password (for password accounts), and
+to every browser you sign in on), **Time zone** (the IANA zone, such as `America/New_York`, that
+times such as when executions ran are shown in; UTC until you choose one), API tokens, your password (for password accounts), and
 **Sign out everywhere**.
 
 Scripts and other tools use API tokens: `Authorization: Bearer cmdctl_...`. A token acts as the

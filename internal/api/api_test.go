@@ -199,6 +199,20 @@ func TestMeAndTokens(t *testing.T) {
 	badTheme, _ := alice.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Theme: &odd})
 	wantStatus(t, badTheme.HTTPResponse, badTheme.Body, 400, "")
 
+	// The time zone preference (D-116).
+	if tz := me.JSON200.User.Timezone; tz == nil || *tz != "UTC" {
+		t.Fatalf("default time zone = %v", tz)
+	}
+	berlin := "Europe/Berlin"
+	upd, err = alice.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Timezone: &berlin})
+	if err != nil || upd.JSON200 == nil || *upd.JSON200.User.Timezone != berlin || *upd.JSON200.User.Theme != client.ThemeDark {
+		t.Fatalf("UpdateMe = %s, %v", upd.Body, err)
+	}
+	for _, bad := range []string{"Mars/Olympus", "Local", ""} {
+		badTZ, _ := alice.UpdateMeWithResponse(ctx, client.UpdateMeJSONRequestBody{Timezone: &bad})
+		wantStatus(t, badTZ.HTTPResponse, badTZ.Body, 400, "")
+	}
+
 	created, err := alice.CreateMyTokenWithResponse(ctx, client.CreateMyTokenJSONRequestBody{Name: "laptop"})
 	if err != nil || created.JSON201 == nil {
 		t.Fatalf("CreateMyToken = %s, %v", created.Body, err)

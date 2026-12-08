@@ -57,7 +57,7 @@ Errors share one shape, with the HTTP status giving the class:
 
 | Area | Paths |
 |------|-------|
-| You | `/me` (`PATCH` sets your preferences, such as `theme`), `/me/password`, `/me/revoke-sessions`, `/me/tokens[/{id}]` |
+| You | `/me` (`PATCH` sets your preferences, such as `theme` and `timezone`), `/me/password`, `/me/revoke-sessions`, `/me/tokens[/{id}]` |
 | Users (admin) | `/users[/{id}]`, `/users/{id}/password`, `/users/{id}/revoke-sessions` |
 | Projects | `/projects[/{project}]`, `/projects/{project}/role-bindings[/{username}]`, `/projects/{project}/group-role-bindings[/{group}]` |
 | Settings (admin) | `/settings/sso`, `/settings/sso/test`, `/settings/audit`, `/settings/retention` |
