@@ -4,6 +4,8 @@
 /site/public/
 /site/resources/
 /site/.hugo_build.lock
+# `go build ./tools/screenshots` from the repo root
+/screenshots
 
 # Local runtime data (standalone default data_dir)
 /data/
