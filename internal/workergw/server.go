@@ -37,8 +37,8 @@ import (
 // HeartbeatInterval is how often workers send heartbeats.
 const HeartbeatInterval = 10 * time.Second
 
-// MaxMessageSize bounds one message, such as an inventory result.
-const MaxMessageSize = 64 << 20
+// MaxMessageSize bounds one message, such as an execution plan or inventory result.
+const MaxMessageSize = workerapi.MaxMessageSize
 
 // Server serves the worker protocol.
 type Server struct {
@@ -91,6 +91,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 		grpc.MaxRecvMsgSize(MaxMessageSize), // inventory results can be large
+		grpc.MaxSendMsgSize(MaxMessageSize), // large execution plans can exceed gRPC's 4 MiB default
 	)
 	pb.RegisterWorkerServiceServer(g, s)
 	go func() {
