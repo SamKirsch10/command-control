@@ -107,6 +107,9 @@ func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.R
 		rec.Status = store.SyncSucceeded
 		if err != nil {
 			rec.Status, rec.Error = store.SyncFailed, err.Error()
+			if s.gitSyncFailures != nil {
+				s.gitSyncFailures.Inc()
+			}
 		}
 		if rerr := s.store.RecordRepositorySync(context.WithoutCancel(ctx), rec); rerr != nil {
 			return rec, rerr

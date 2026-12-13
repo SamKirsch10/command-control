@@ -650,6 +650,9 @@ func (r *reporter) NodeStatus(ctx context.Context, node, status, errMsg string) 
 }
 
 func (r *reporter) StepResult(ctx context.Context, s workerapi.StepResult) error {
+	if s.StartedAt != nil && s.FinishedAt != nil {
+		r.e.metrics.stepDuration.Observe(s.FinishedAt.Sub(*s.StartedAt).Seconds())
+	}
 	err := r.e.store.UpsertStepResult(ctx, store.StepResult{
 		ExecutionID: r.ex.ID, StepIndex: s.StepIndex, StepID: s.StepID, NodeName: s.Node, Status: s.Status,
 		ExitCode: s.ExitCode, Attempts: s.Attempts, Outputs: s.Outputs, Error: s.Error,
@@ -714,10 +717,12 @@ func (r *reporter) Finished(ctx context.Context, status, msg string) error {
 // --- metrics
 
 type metrics struct {
-	started    prometheus.Counter
-	finished   *prometheus.CounterVec
-	duration   prometheus.Histogram
-	queueDepth prometheus.Gauge
+	started          prometheus.Counter
+	finished         *prometheus.CounterVec
+	duration         prometheus.Histogram
+	stepDuration     prometheus.Histogram
+	queueDepth       prometheus.Gauge
+	workersConnected prometheus.Gauge
 }
 
 func newMetrics(reg prometheus.Registerer) *metrics {
@@ -732,12 +737,19 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			Namespace: obs.MetricsNamespace, Name: "execution_duration_seconds", Help: "Execution run time.",
 			Buckets: prometheus.ExponentialBuckets(0.5, 2, 14),
 		}),
+		stepDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Namespace: obs.MetricsNamespace, Name: "step_duration_seconds", Help: "Step run time on a node.",
+			Buckets: prometheus.ExponentialBuckets(0.1, 2, 14),
+		}),
 		queueDepth: prometheus.NewGauge(prometheus.GaugeOpts{
 			Namespace: obs.MetricsNamespace, Name: "queue_depth", Help: "Queued executions seen at the last claim.",
 		}),
+		workersConnected: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: obs.MetricsNamespace, Name: "workers_connected", Help: "Number of connected workers.",
+		}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.started, m.finished, m.duration, m.queueDepth)
+		reg.MustRegister(m.started, m.finished, m.duration, m.stepDuration, m.queueDepth, m.workersConnected)
 	}
 	return m
 }

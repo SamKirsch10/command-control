@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -133,11 +135,24 @@ func runWorker(cmd *cobra.Command, w *worker.Worker, cfg config.Worker, logger *
 	g.Go(func() error { return w.Run(ctx) })
 	if ln != nil {
 		health := obs.NewHealth(2 * time.Second)
+		health.AddCheck("server", func(context.Context) error {
+			if !w.Connected() {
+				return errors.New("not connected to server")
+			}
+			return nil
+		})
+		reg := obs.NewRegistry("worker")
+		w.UseMetrics(reg)
 		mux := http.NewServeMux()
-		mux.Handle("GET /metrics", obs.MetricsHandler(obs.NewRegistry("worker")))
+		mux.Handle("GET /metrics", obs.MetricsHandler(reg))
 		mux.Handle("GET /healthz", health.LiveHandler())
 		mux.Handle("GET /readyz", health.ReadyHandler())
 		logger.Info("worker observability listener started", "addr", ln.Addr().String())
+		g.Go(func() error {
+			<-ctx.Done()
+			health.SetShuttingDown()
+			return nil
+		})
 		g.Go(func() error { return obs.Serve(ctx, obs.NewHTTPServer(mux), ln, "", "") })
 	}
 	return g.Wait()

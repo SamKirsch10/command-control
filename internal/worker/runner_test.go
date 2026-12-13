@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
+	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/executor"
 	"github.com/samkirsch10/command-control/internal/executor/ssh"
 	"github.com/samkirsch10/command-control/internal/executor/ssh/sshtest"
@@ -510,5 +514,52 @@ func TestWorkerShutdownCancels(t *testing.T) {
 	r.Run(ctx, workerapi.Assignment{Plan: p}, rec)
 	if rec.status != store.ExecCanceled || !strings.Contains(rec.msg, "worker shut down") || rec.step(1, "n1").Status != store.ResultCanceled {
 		t.Fatalf("status %s (%s), step 1 %+v", rec.status, rec.msg, rec.step(1, "n1"))
+	}
+}
+
+type noopGateway struct{}
+
+func (noopGateway) Next(context.Context) (workerapi.Assignment, workerapi.Reporter, error) {
+	return workerapi.Assignment{}, nil, context.Canceled
+}
+
+func TestWorkerConnectedAndMetrics(t *testing.T) {
+	remoteWorker, err := New(config.Worker{Name: "w-remote", Capacity: 3, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remoteWorker.Connected() {
+		t.Fatal("remote worker should report disconnected before Run")
+	}
+
+	embeddedWorker, err := New(config.Worker{Name: "w-emb", Capacity: 4, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), noopGateway{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !embeddedWorker.Connected() {
+		t.Fatal("embedded worker should report connected")
+	}
+
+	reg := prometheus.NewRegistry()
+	embeddedWorker.UseMetrics(reg)
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, mf := range mfs {
+		if len(mf.GetMetric()) > 0 && mf.GetMetric()[0].GetGauge() != nil {
+			got[mf.GetName()] = mf.GetMetric()[0].GetGauge().GetValue()
+		}
+	}
+	if got["command_control_worker_connected"] != 1 || got["command_control_worker_capacity"] != 4 {
+		t.Fatalf("worker metrics = %v", got)
+	}
+	if err := testutil.GatherAndCompare(reg, strings.NewReader(`
+# HELP command_control_worker_running Number of executions currently running on this worker.
+# TYPE command_control_worker_running gauge
+command_control_worker_running 0
+`), "command_control_worker_running"); err != nil {
+		t.Fatal(err)
 	}
 }

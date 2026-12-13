@@ -1,0 +1,11 @@
+.git
+.github
+bin/
+data/
+site/
+tools/screenshots/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*

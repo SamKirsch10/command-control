@@ -15,6 +15,8 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/inventory"
@@ -640,4 +642,26 @@ func TestRepositoryRejectsPlaintextHTTP(t *testing.T) {
 	f.svc.UseGit(mirrors, GitOptions{})
 	_, _, err = f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "plain", URL: "http://example.com/repo.git"})
 	wantKind(t, err, KindValidation)
+}
+
+func TestGitSyncFailuresMetric(t *testing.T) {
+	f := newFixture(t)
+	reg := prometheus.NewRegistry()
+	f.svc.UseMetrics(reg)
+	_, pa, editor, _, _ := f.projectWithRoles()
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrors, GitOptions{AllowLocalURLs: true})
+	if _, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "broken", URL: filepath.Join(t.TempDir(), "does-not-exist")}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := f.svc.SyncRepository(editor, "web", "broken")
+	if err != nil || rec.Status != store.SyncFailed {
+		t.Fatalf("sync = %+v, %v", rec, err)
+	}
+	if v := testutil.ToFloat64(f.svc.gitSyncFailures); v != 1 {
+		t.Fatalf("git_sync_failures_total = %v, want 1", v)
+	}
 }

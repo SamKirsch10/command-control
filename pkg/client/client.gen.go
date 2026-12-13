@@ -652,6 +652,7 @@ func (e WebhookDeliveryStatus) Valid() bool {
 
 // Defines values for WorkerCapabilities.
 const (
+	WorkerCapabilitiesActions          WorkerCapabilities = "actions"
 	WorkerCapabilitiesAnsibleContainer WorkerCapabilities = "ansible-container"
 	WorkerCapabilitiesAnsibleHost      WorkerCapabilities = "ansible-host"
 	WorkerCapabilitiesSsh              WorkerCapabilities = "ssh"
@@ -660,6 +661,8 @@ const (
 // Valid indicates whether the value is a known member of the WorkerCapabilities enum.
 func (e WorkerCapabilities) Valid() bool {
 	switch e {
+	case WorkerCapabilitiesActions:
+		return true
 	case WorkerCapabilitiesAnsibleContainer:
 		return true
 	case WorkerCapabilitiesAnsibleHost:

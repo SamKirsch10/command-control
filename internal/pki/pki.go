@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/secrets"
@@ -179,12 +180,15 @@ func LoadOrCreate(ctx context.Context, st store.Store, k *secrets.Keyring, certF
 // ServerCertificate issues the gRPC server's certificate, valid for a year,
 // with the CA in its chain so enrolling workers can check the fingerprint.
 func (c *CA) ServerCertificate() (tls.Certificate, error) {
+	return c.serverCertificate(time.Now())
+}
+
+func (c *CA) serverCertificate(now time.Time) (tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
 	u, _ := url.Parse(ServerURI)
-	now := time.Now()
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: randomSerial(),
 		Subject:      pkix.Name{CommonName: "command-control server"},
@@ -197,7 +201,11 @@ func (c *CA) ServerCertificate() (tls.Certificate, error) {
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	return tls.Certificate{Certificate: [][]byte{der, c.Cert.Raw}, PrivateKey: key}, nil
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der, c.Cert.Raw}, PrivateKey: key, Leaf: leaf}, nil
 }
 
 // SignWorker issues a worker's client certificate from its CSR.
@@ -261,19 +269,50 @@ func WorkerID(cert *x509.Certificate) (string, bool) {
 	return "", false
 }
 
+const serverCertRenewBefore = 30 * 24 * time.Hour
+
 // ServerTLS is the gRPC server's TLS configuration: client certificates are
-// verified against the CA when presented (Enroll is called without one).
+// verified against the CA when presented (Enroll is called without one), and
+// the server certificate rotates dynamically before expiry.
 func (c *CA) ServerTLS() (*tls.Config, error) {
-	cert, err := c.ServerCertificate()
+	return c.serverTLS(time.Now, serverCertRenewBefore)
+}
+
+func (c *CA) serverTLS(now func() time.Time, renewBefore time.Duration) (*tls.Config, error) {
+	initial, err := c.serverCertificate(now())
 	if err != nil {
 		return nil, err
 	}
+	var mu sync.RWMutex
+	current := &initial
+	needsRenewal := func(cert *tls.Certificate, at time.Time) bool {
+		return cert == nil || cert.Leaf == nil || at.Add(renewBefore).After(cert.Leaf.NotAfter)
+	}
 	return &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		ClientAuth:   tls.VerifyClientCertIfGiven,
-		ClientCAs:    c.Pool(),
-		NextProtos:   []string{"h2"},
+		MinVersion: tls.VersionTLS13,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			at := now()
+			mu.RLock()
+			cert := current
+			mu.RUnlock()
+			if !needsRenewal(cert, at) {
+				return cert, nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !needsRenewal(current, at) {
+				return current, nil
+			}
+			next, err := c.serverCertificate(at)
+			if err != nil {
+				return nil, err
+			}
+			current = &next
+			return current, nil
+		},
+		ClientAuth: tls.VerifyClientCertIfGiven,
+		ClientCAs:  c.Pool(),
+		NextProtos: []string{"h2"},
 	}, nil
 }
 

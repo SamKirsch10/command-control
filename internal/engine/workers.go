@@ -26,6 +26,7 @@ func (e *Engine) Connect(info workerapi.WorkerInfo) (disconnect func()) {
 	e.workersMu.Lock()
 	lw := &liveWorker{info: info, connected: true, since: time.Now()}
 	e.workers[info.Name] = lw
+	e.updateConnectedWorkersLocked()
 	e.workersMu.Unlock()
 	e.Notify()
 	return func() {
@@ -33,8 +34,19 @@ func (e *Engine) Connect(info workerapi.WorkerInfo) (disconnect func()) {
 		defer e.workersMu.Unlock()
 		if e.workers[info.Name] == lw {
 			lw.connected, lw.since = false, time.Now()
+			e.updateConnectedWorkersLocked()
 		}
 	}
+}
+
+func (e *Engine) updateConnectedWorkersLocked() {
+	n := 0
+	for _, lw := range e.workers {
+		if lw.connected {
+			n++
+		}
+	}
+	e.metrics.workersConnected.Set(float64(n))
 }
 
 // Connected reports whether a worker is connected.
