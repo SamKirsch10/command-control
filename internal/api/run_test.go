@@ -3,12 +3,23 @@ package api_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/api"
+	"github.com/samkirsch10/command-control/internal/auth"
+	"github.com/samkirsch10/command-control/internal/engine"
 	"github.com/samkirsch10/command-control/internal/executor/ssh/sshtest"
+	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/secrets"
+	"github.com/samkirsch10/command-control/internal/service"
+	"github.com/samkirsch10/command-control/internal/store"
+	"github.com/samkirsch10/command-control/internal/store/sqlite"
 	"github.com/samkirsch10/command-control/pkg/client"
 )
 
@@ -169,4 +180,65 @@ func readAll(t *testing.T, resp *http.Response) string {
 		b.WriteString(sc.Text() + "\n")
 	}
 	return b.String()
+}
+
+func TestOutputStreamDroppedSubscriberFinishesCleanly(t *testing.T) {
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "cc.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := logstore.NewFS(filepath.Join(t.TempDir(), "logs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := logstore.NewHub()
+	ring := secrets.EphemeralKeyring()
+	svc := service.New(st, ring, nil)
+	eng := engine.New(st, ring, logs, hub, nil, nil)
+	svc.UseExecution(eng, logs, hub)
+
+	u, _ := service.CreateUserUnchecked(ctx, st, service.CreateUserInput{Username: "root", Password: "root-password-123", IsAdmin: true})
+	pctx := auth.WithPrincipal(ctx, &auth.Principal{User: u, Admin: true, Method: "session"})
+	proj, _ := st.CreateProject(ctx, store.NewProject{Name: "web"})
+	ex, _ := st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: proj.ID, Kind: store.KindJob, JobName: "t", Spec: []byte(`{}`), Trigger: "manual",
+	})
+	_, _ = st.MarkExecutionDispatched(ctx, ex.ID, "w", store.Now())
+	_, _ = st.MarkExecutionRunning(ctx, ex.ID, "w", store.Now())
+
+	stream, err := api.NewOutputStream(pctx, svc, "web", ex.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Overflow the subscriber channel (>256 events) so Hub drops it, then finish
+	// the execution before Serve processes the closed channel.
+	for i := int64(1); i <= 300; i++ {
+		c := []logstore.Chunk{{Seq: i, Time: time.Now(), Step: 0, Stream: logstore.Stdout, Data: fmt.Sprintf("line %d\n", i)}}
+		_ = logs.Append(ctx, ex.ID, c)
+		hub.Publish(ex.ID, logstore.Event{Chunks: c})
+	}
+	_, _ = st.FinishExecution(ctx, ex.ID, store.ExecSucceeded, "", store.Now())
+	hub.Publish(ex.ID, logstore.Event{Status: store.ExecSucceeded})
+
+	rec := httptest.NewRecorder()
+	done := make(chan error, 1)
+	go func() { done <- stream.Serve(rec) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Serve hung after dropped subscriber when execution finished")
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "line 300") || !strings.Contains(body, "event: status\ndata: succeeded") {
+		t.Fatalf("missing trailing output or final status:\n%s", body)
+	}
 }

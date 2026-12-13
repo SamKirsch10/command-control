@@ -2,9 +2,12 @@ package logstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -111,4 +114,67 @@ func TestHub(t *testing.T) {
 	unsubA() // safe after the hub closed it
 	unsubB()
 	unsubB()
+}
+
+func TestFSFinalizeConcurrentAppendAndFinalize(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := NewFS(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	id := "01RACE01"
+	if err := s.Append(ctx, id, chunks(1, 50)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var finErrs sync.Mutex
+	var errs []error
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.Finalize(ctx, id); err != nil {
+				finErrs.Lock()
+				errs = append(errs, err)
+				finErrs.Unlock()
+			}
+		}()
+	}
+	for g := range 4 {
+		wg.Add(1)
+		go func(base int64) {
+			defer wg.Done()
+			for i := range 20 {
+				err := s.Append(ctx, id, chunks(base+int64(i), base+int64(i)))
+				if err != nil && !errors.Is(err, ErrFinalized) {
+					finErrs.Lock()
+					errs = append(errs, err)
+					finErrs.Unlock()
+				}
+			}
+		}(100 + int64(g*100))
+	}
+	wg.Wait()
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if err := s.Append(ctx, id, chunks(9999, 9999)); !errors.Is(err, ErrFinalized) {
+		t.Fatalf("expected ErrFinalized after Finalize, got %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp-") {
+			t.Fatalf("leftover temp file: %s", e.Name())
+		}
+	}
+	got, _, err := s.Read(ctx, id, 0, 1000)
+	if err != nil || len(got) < 50 {
+		t.Fatalf("Read = %d chunks, %v", len(got), err)
+	}
 }

@@ -2,7 +2,9 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -371,6 +373,130 @@ func TestUploadScriptPermissions(t *testing.T) {
 	}
 	if got := uploadScript(true).Line; !strings.Contains(got, "chmod 0755") {
 		t.Fatalf("world-readable = %q", got)
+	}
+}
+
+type slowSeqReporter struct {
+	recorder
+}
+
+func (r *slowSeqReporter) Output(ctx context.Context, c []logstore.Chunk) error {
+	time.Sleep(time.Millisecond)
+	return r.recorder.Output(ctx, c)
+}
+
+func TestSinkFlushPreservesSeqOrder(t *testing.T) {
+	rep := &slowSeqReporter{recorder: *newRecorder()}
+	s := newSink(context.Background(), rep, newMasker(nil))
+	var wg sync.WaitGroup
+	for g := range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 250 {
+				s.emit(0, fmt.Sprintf("n%d", g), logstore.Stdout, fmt.Sprintf("line %d\n", i))
+			}
+		}()
+	}
+	wg.Wait()
+	s.close()
+
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	if len(rep.chunks) != 6*250 {
+		t.Fatalf("chunks = %d, want %d", len(rep.chunks), 6*250)
+	}
+	for i, c := range rep.chunks {
+		if c.Seq != int64(i+1) {
+			t.Fatalf("chunk[%d].Seq = %d, want %d (out-of-order delivery)", i, c.Seq, i+1)
+		}
+	}
+}
+
+func TestHeredocOutputBounded(t *testing.T) {
+	rec := newRecorder()
+	s := newSink(context.Background(), rec, newMasker(nil))
+	lw := newLineWriter(s, 0, "n1", logstore.Stdout)
+	_, _ = lw.Write([]byte("::set-output big<<EOF\n"))
+	chunk := strings.Repeat("x", 1024) + "\n"
+	for range 100 { // > maxOutputBytes (64 KiB)
+		_, _ = lw.Write([]byte(chunk))
+	}
+	lw.mu.Lock()
+	h := lw.heredoc
+	lw.mu.Unlock()
+	if h == nil || !h.overflow || len(h.lines) != 0 {
+		t.Fatalf("unterminated heredoc buffered unbounded data: %+v", h)
+	}
+	_, _ = lw.Write([]byte("EOF\n"))
+	lw.Close()
+	s.close()
+
+	if _, ok := lw.outputs["big"]; ok {
+		t.Fatal("oversized heredoc output was recorded")
+	}
+	if !strings.Contains(rec.output("n1"), "ignored output big: larger than") {
+		t.Fatalf("expected ignored output warning, got %q", rec.output("n1"))
+	}
+}
+
+type flakyExec struct {
+	mu       sync.Mutex
+	connects int
+	runs     int
+}
+
+func (f *flakyExec) Connect(context.Context, workerapi.Node, func(string)) (executor.Conn, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.connects++
+	if f.connects == 1 {
+		return nil, errors.New("transient dial error")
+	}
+	return &flakyConn{exec: f}, nil
+}
+
+type flakyConn struct{ exec *flakyExec }
+
+func (c *flakyConn) Run(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer) (int, error) {
+	c.exec.mu.Lock()
+	c.exec.runs++
+	n := c.exec.runs
+	c.exec.mu.Unlock()
+	if n == 2 {
+		// Simulate connection drop mid-job on step 2 attempt 1.
+		return -1, errors.New("open session: EOF")
+	}
+	_, _ = io.WriteString(stdout, "ok\n")
+	return 0, nil
+}
+
+func (c *flakyConn) Close() error { return nil }
+
+func TestRunnerReconnectsOnRetryAndConnectionDrop(t *testing.T) {
+	p := workerapi.Plan{
+		ExecutionID: "01RETRYCONN",
+		Project:     "web",
+		JobName:     "test",
+		Trigger:     "manual",
+		Spec: jobs.Spec{
+			Targets: jobs.Targets{Inventory: "x"},
+			Steps: []jobs.Step{
+				{ID: "first", Command: "true", OnError: jobs.OnErrorRetry, Retry: &jobs.Retry{Attempts: 1}},
+				{ID: "second", Command: "true", OnError: jobs.OnErrorRetry, Retry: &jobs.Retry{Attempts: 1}},
+			},
+		},
+		Nodes: []workerapi.Node{{Name: "n1", Hostname: "10.0.0.1", Port: 22}},
+	}
+	rec := newRecorder()
+	exec := &flakyExec{}
+	r := &Runner{Executor: exec, Logger: slog.New(slog.DiscardHandler)}
+	r.Run(context.Background(), workerapi.Assignment{Plan: p}, rec)
+	if rec.status != store.ExecSucceeded {
+		t.Fatalf("status = %s (%s)\n%s", rec.status, rec.msg, rec.output("n1"))
+	}
+	if exec.connects != 3 {
+		t.Fatalf("connects = %d, want 3 (initial failure + reconnect + reconnect after EOF)", exec.connects)
 	}
 }
 

@@ -92,19 +92,22 @@ func (q *Queries) InsertLogChunk(ctx context.Context, arg InsertLogChunkParams) 
 
 const listUnfinalizedLogs = `-- name: ListUnfinalizedLogs :many
 SELECT e.id FROM executions e
-WHERE e.status IN ('succeeded','failed','canceled','timed_out') AND e.finished_at IS NOT NULL AND e.finished_at < ?1
+WHERE ((e.status IN ('succeeded','failed','canceled','timed_out') AND e.finished_at < ?1)
+    OR (e.status = 'lost' AND e.finished_at < ?2))
+  AND e.finished_at IS NOT NULL
   AND EXISTS (SELECT 1 FROM execution_log_chunks c WHERE c.execution_id = e.id)
   AND NOT EXISTS (SELECT 1 FROM execution_log_state s WHERE s.execution_id = e.id)
-ORDER BY e.id LIMIT ?2
+ORDER BY e.id LIMIT ?3
 `
 
 type ListUnfinalizedLogsParams struct {
-	Before  sql.NullString
-	MaxRows int64
+	Before     sql.NullString
+	LostBefore sql.NullString
+	MaxRows    int64
 }
 
 func (q *Queries) ListUnfinalizedLogs(ctx context.Context, arg ListUnfinalizedLogsParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listUnfinalizedLogs, arg.Before, arg.MaxRows)
+	rows, err := q.db.QueryContext(ctx, listUnfinalizedLogs, arg.Before, arg.LostBefore, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

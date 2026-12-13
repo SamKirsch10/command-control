@@ -40,7 +40,8 @@ type Engine struct {
 	metrics *metrics
 
 	// claimMu serializes claims so concurrency limits see a consistent count.
-	claimMu sync.Mutex
+	claimMu      sync.Mutex
+	stepActionMu sync.Mutex
 
 	wakeMu sync.Mutex
 	wake   chan struct{}
@@ -444,6 +445,10 @@ func (e *Engine) failEarly(ctx context.Context, ex store.Execution, cause error)
 // output of a lost execution stays open: its worker may still deliver
 // buffered output when it reconnects (D-052).
 func (e *Engine) finish(ctx context.Context, id, status, msg string) bool {
+	if !store.ExecutionFinished(status) {
+		e.logger.Error("ignoring non-terminal execution status", "execution", id, "status", status)
+		return false
+	}
 	ok, err := e.store.FinishExecution(ctx, id, status, msg, store.Now())
 	if err != nil {
 		e.logger.Error("finishing execution", "execution", id, "error", err)
@@ -532,17 +537,25 @@ func (e *Engine) Cancel(ctx context.Context, id string) (bool, error) {
 func (e *Engine) CancelRequested(id string) { e.closeCancel(id) }
 
 // Recover marks executions a worker was running as lost, e.g. after the
-// embedded worker's process restarted (EXE-3).
+// embedded worker's process restarted (EXE-3). Unstarted dispatched runs are
+// queued again.
 func (e *Engine) Recover(ctx context.Context, worker string) error {
 	active, err := e.store.ListActiveExecutionsForWorker(ctx, worker)
 	if err != nil {
 		return err
 	}
 	for _, ex := range active {
+		if ex.Status == store.ExecDispatched {
+			e.RequeueDispatched(ctx, ex, "queued again: the worker stopped before starting this execution")
+			continue
+		}
 		e.MarkLost(ctx, ex, "lost: the worker stopped while this execution was running")
 	}
 	return nil
 }
+
+// UnregisterCancel drops any cached cancel channel for id.
+func (e *Engine) UnregisterCancel(id string) { e.unregisterCancel(id) }
 
 // CancelSignal returns a channel that is closed when the execution is
 // cancelled.
@@ -662,7 +675,14 @@ func (r *reporter) HostKeyLearned(ctx context.Context, host string, port int, ke
 		ProjectID: r.ex.ProjectID, Host: host, Port: port, PublicKey: key, Fingerprint: secrets.SSHFingerprint(key),
 	})
 	if errors.Is(err, store.ErrConflict) {
-		return nil // learned concurrently by another execution
+		known, gerr := r.e.store.GetHostKey(ctx, r.ex.ProjectID, host, port)
+		if gerr != nil {
+			return gerr
+		}
+		if known.PublicKey != key {
+			return fmt.Errorf("host key for %s:%d changed during TOFU", host, port)
+		}
+		return nil // learned concurrently with the same key
 	}
 	return err
 }

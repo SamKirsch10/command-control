@@ -119,18 +119,35 @@ func (a ansibleSettings) runtime(step *jobs.Ansible) (kind, bin, cli string, err
 
 // checkPlaybook verifies the playbook exists and is inside playbook_roots.
 func (a ansibleSettings) checkPlaybook(path string) error {
-	if len(a.PlaybookRoots) > 0 && !slices.ContainsFunc(a.PlaybookRoots, func(root string) bool {
-		rel, err := filepath.Rel(filepath.Clean(root), path)
-		return err == nil && !strings.HasPrefix(rel, "..")
-	}) {
-		return fmt.Errorf("playbook %s is outside this worker's ansible.playbook_roots", path)
-	}
 	fi, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("playbook %s: %w", path, errors.Unwrap(err))
+		if u := errors.Unwrap(err); u != nil {
+			err = u
+		}
+		return fmt.Errorf("playbook %s: %w", path, err)
 	}
 	if fi.IsDir() {
 		return fmt.Errorf("playbook %s is a directory", path)
+	}
+	if len(a.PlaybookRoots) > 0 {
+		realPath, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			if u := errors.Unwrap(err); u != nil {
+				err = u
+			}
+			return fmt.Errorf("playbook %s: %w", path, err)
+		}
+		allowed := slices.ContainsFunc(a.PlaybookRoots, func(root string) bool {
+			realRoot, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				return false
+			}
+			rel, err := filepath.Rel(realRoot, realPath)
+			return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+		})
+		if !allowed {
+			return fmt.Errorf("playbook %s is outside this worker's ansible.playbook_roots", path)
+		}
 	}
 	return nil
 }
@@ -177,6 +194,13 @@ func knownHostsPattern(host string, port int) string {
 	return "[" + host + "]:" + strconv.Itoa(port)
 }
 
+func ansibleSSHPort(n workerapi.Node) int {
+	if n.OwnPort && n.Port > 0 {
+		return n.Port
+	}
+	return 22
+}
+
 // runAnsible runs ansible-playbook once for nodes.
 func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []workerapi.Node, attempt int) (map[string]ansibleOutcome, error) {
 	st := x.plan.Spec.Steps[si]
@@ -195,9 +219,11 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		}
 		pbDir, pbFile = filepath.Split(a.Playbook)
 	} else {
-		if pbDir, err = x.repoDir(ctx, a.Repository); err != nil {
+		var releaseRepo func()
+		if pbDir, releaseRepo, err = x.repoDir(ctx, a.Repository); err != nil {
 			return nil, err
 		}
+		defer releaseRepo()
 		pbFile = a.Playbook
 		if fi, err := os.Stat(filepath.Join(pbDir, pbFile)); err != nil || fi.IsDir() {
 			return nil, fmt.Errorf("the repository has no playbook %s", pbFile)
@@ -224,7 +250,10 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	if err := os.MkdirAll(ws.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
-	defer os.RemoveAll(ws.dir)
+	defer func() {
+		_ = os.RemoveAll(ws.dir)
+		_ = os.Remove(filepath.Join(set.WorkDir, x.plan.ExecutionID))
+	}()
 	for _, d := range []string{"tmp", "home"} {
 		if err := os.MkdirAll(ws.host(d), 0o700); err != nil {
 			return nil, err
@@ -243,7 +272,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		current[i] = x.nodes[n.Name].node
 	}
 	x.mu.Unlock()
-	knownHosts, err := x.writeInventory(ws, st, current)
+	knownHosts, err := x.writeInventory(ws, si, st, current)
 	if err != nil {
 		return nil, err
 	}
@@ -380,12 +409,17 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 
 // writeInventory writes inventory.json, known_hosts and key files. It
 // returns the known_hosts lines written, to detect keys learned on first use.
-func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi.Node) (map[string]bool, error) {
+func (x *execution) writeInventory(ws workspace, si int, st jobs.Step, nodes []workerapi.Node) (map[string]bool, error) {
 	known := map[string]bool{}
 	var kh strings.Builder
 	hosts := map[string]any{}
 	groups := map[string]map[string]any{}
-	for i, n := range nodes {
+	type keyCacheKey struct {
+		priv string
+		pass string
+	}
+	keyFiles := map[keyCacheKey]string{}
+	for _, n := range nodes {
 		hv := map[string]any{}
 		for k, v := range n.Attributes {
 			hv[k] = v
@@ -409,6 +443,18 @@ func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi
 		sshArgs := []string{"-F", "/dev/null", "-o", "HashKnownHosts=no"}
 		switch n.HostKeyPolicy {
 		case store.HostKeyInsecure:
+			if x.out != nil {
+				warn := true
+				if ns := x.nodes[n.Name]; ns != nil {
+					ns.connMu.Lock()
+					warn = !ns.insecureWarned
+					ns.insecureWarned = true
+					ns.connMu.Unlock()
+				}
+				if warn {
+					x.out.system(si, n.Name, "warning: host key verification is disabled for %s", n.Name)
+				}
+			}
 			hv["ansible_host_key_checking"] = false
 			sshArgs = append(sshArgs, "-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no")
 		case store.HostKeyStrict:
@@ -416,8 +462,9 @@ func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi
 		default:
 			sshArgs = append(sshArgs, "-o", "UserKnownHostsFile="+ws.inner("known_hosts"), "-o", "StrictHostKeyChecking=accept-new")
 		}
+		sshPort := ansibleSSHPort(n)
 		for _, k := range n.HostKeys {
-			line := knownHostsPattern(n.Hostname, n.Port) + " " + strings.TrimSpace(k)
+			line := knownHostsPattern(n.Hostname, sshPort) + " " + strings.TrimSpace(k)
 			if !known[line] {
 				known[line] = true
 				kh.WriteString(line + "\n")
@@ -427,16 +474,21 @@ func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi
 		if c := n.Credential; c != nil {
 			switch c.Type {
 			case store.CredentialSSHKey:
-				keyPEM, err := plainKey(c)
-				if err != nil {
-					return nil, err
-				}
-				if c.Secrets["passphrase"] != "" {
-					x.out.masker.add(string(keyPEM))
-				}
-				rel := fmt.Sprintf("keys/%d", i)
-				if err := ws.write(rel, keyPEM); err != nil {
-					return nil, err
+				kk := keyCacheKey{priv: c.Secrets["private_key"], pass: c.Secrets["passphrase"]}
+				rel, cached := keyFiles[kk]
+				if !cached {
+					keyPEM, err := plainKey(c)
+					if err != nil {
+						return nil, err
+					}
+					if c.Secrets["passphrase"] != "" && x.out != nil && x.out.masker != nil {
+						x.out.masker.add(string(keyPEM))
+					}
+					rel = fmt.Sprintf("keys/%d", len(keyFiles))
+					if err := ws.write(rel, keyPEM); err != nil {
+						return nil, err
+					}
+					keyFiles[kk] = rel
 				}
 				hv["ansible_ssh_private_key_file"] = ws.inner(rel)
 				sshArgs = append(sshArgs, "-o", "IdentitiesOnly=yes")
@@ -608,10 +660,12 @@ func (x *execution) containerCommand(ws workspace, c containerRun) (*exec.Cmd, f
 	if !jobs.ValidImage(c.image) {
 		return nil, nil, fmt.Errorf("invalid execution environment image %q", c.image)
 	}
-	// On SELinux hosts, bind mounts need a private label (:Z).
+	// On SELinux hosts, writable workspaces get a private label (:Z) while
+	// read-only project mounts use a shared label (:ro,z) so concurrent
+	// containers can mount the same cached repository.
 	rw, ro := "", ":ro"
 	if _, err := os.Stat("/sys/fs/selinux"); err == nil {
-		rw, ro = ":Z", ":ro,Z"
+		rw, ro = ":Z", ":ro,z"
 	}
 	run := []string{"run", "--rm", "--name", c.name, "--pull", c.pull}
 	if n := x.r.Ansible.ContainerNetwork; n != "" {
@@ -688,19 +742,37 @@ func (x *execution) runProcess(ctx context.Context, cmd *exec.Cmd, kind, cli, bi
 	case <-ctx.Done():
 	}
 	const grace = 10 * time.Second
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	var stopDone chan struct{}
+	var stopCancel context.CancelFunc
 	if kind == jobs.RuntimeContainer {
-		stop, cancel := context.WithTimeout(context.Background(), grace+5*time.Second)
-		_ = exec.CommandContext(stop, bin, "stop", "-t", strconv.Itoa(int(grace.Seconds())), name).Run()
-		cancel()
-	} else {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		var stopCtx context.Context
+		stopCtx, stopCancel = context.WithTimeout(context.Background(), grace)
+		stopDone = make(chan struct{})
+		go func() {
+			defer close(stopDone)
+			_ = exec.CommandContext(stopCtx, bin, "stop", "-t", strconv.Itoa(int(grace.Seconds())), name).Run()
+		}()
 	}
 	select {
 	case err := <-done:
+		if stopCancel != nil {
+			stopCancel()
+			<-stopDone
+		}
 		code, _ := processExit(err)
 		return code, ctx.Err()
 	case <-time.After(grace):
+		if stopCancel != nil {
+			stopCancel()
+			<-stopDone
+		}
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if kind == jobs.RuntimeContainer {
+			rmCtx, rmCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = exec.CommandContext(rmCtx, bin, "rm", "-f", name).Run()
+			rmCancel()
+		}
 		<-done
 		return -1, ctx.Err()
 	}
@@ -798,7 +870,8 @@ func (x *execution) reportLearnedKeys(ws workspace, written map[string]bool, nod
 	byPattern := map[string]target{}
 	for _, n := range nodes {
 		if n.HostKeyPolicy == store.HostKeyTOFU || n.HostKeyPolicy == "" {
-			byPattern[knownHostsPattern(n.Hostname, n.Port)] = target{n.Hostname, n.Port}
+			port := ansibleSSHPort(n)
+			byPattern[knownHostsPattern(n.Hostname, port)] = target{n.Hostname, port}
 		}
 	}
 	sc := bufio.NewScanner(f)

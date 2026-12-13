@@ -18,11 +18,17 @@ import (
 
 // repoCache holds unpacked repository snapshots, one directory per
 // repository commit, shared by executions (GIT-3).
+type repoLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
 type repoCache struct {
 	dir string
 
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]*repoLock
+	inUse map[string]int
 }
 
 // keepSnapshots is how many unpacked commits the cache keeps.
@@ -31,45 +37,77 @@ const keepSnapshots = 20
 func (c *repoCache) lock(key string) func() {
 	c.mu.Lock()
 	if c.locks == nil {
-		c.locks = map[string]*sync.Mutex{}
+		c.locks = map[string]*repoLock{}
 	}
 	l := c.locks[key]
 	if l == nil {
-		l = &sync.Mutex{}
+		l = &repoLock{}
 		c.locks[key] = l
 	}
+	l.refs++
 	c.mu.Unlock()
-	l.Lock()
-	return l.Unlock
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		c.mu.Lock()
+		l.refs--
+		if l.refs == 0 && c.locks[key] == l {
+			delete(c.locks, key)
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (c *repoCache) acquire(key string) func() {
+	c.mu.Lock()
+	if c.inUse == nil {
+		c.inUse = map[string]int{}
+	}
+	c.inUse[key]++
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			if c.inUse[key] <= 1 {
+				delete(c.inUse, key)
+			} else {
+				c.inUse[key]--
+			}
+			c.mu.Unlock()
+		})
+	}
 }
 
 // repoDir returns the directory holding a repository the execution pinned
 // ("" is the repository the job is defined in), fetching it if needed.
-func (x *execution) repoDir(ctx context.Context, name string) (string, error) {
+// Callers must invoke the returned release function when done reading the
+// directory so cache pruning does not delete it while in use.
+func (x *execution) repoDir(ctx context.Context, name string) (string, func(), error) {
 	pin, ok := x.plan.Repositories[name]
 	if !ok {
 		if name == "" {
-			return "", errors.New("the job isn't defined in a repository; name the repository")
+			return "", nil, errors.New("the job isn't defined in a repository; name the repository")
 		}
-		return "", fmt.Errorf("repository %s isn't pinned for this execution", name)
+		return "", nil, fmt.Errorf("repository %s isn't pinned for this execution", name)
 	}
 	if x.snapshots == nil {
-		return "", errors.New("this worker can't fetch repositories")
+		return "", nil, errors.New("this worker can't fetch repositories")
 	}
 	c := &x.r.repos
 	if c.dir == "" {
-		return "", errors.New("no repository cache directory")
+		return "", nil, errors.New("no repository cache directory")
 	}
 	key := pin.ID + "-" + pin.Commit
 	defer c.lock(key)()
 	dir, err := filepath.Abs(filepath.Join(c.dir, key))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".command-control-complete")); err == nil {
 		now := time.Now()
 		_ = os.Chtimes(dir, now, now) // most recently used
-		return dir, nil
+		return dir, c.acquire(key), nil
 	}
 	shortSHA := pin.Commit
 	if len(shortSHA) > 10 {
@@ -78,29 +116,30 @@ func (x *execution) repoDir(ctx context.Context, name string) (string, error) {
 	x.out.system(-1, "", "fetching repository %s at %s", nameOr(name, "of the job"), shortSHA)
 	r, err := x.snapshots.Snapshot(ctx, x.plan.ExecutionID, pin.ID, pin.Commit)
 	if err != nil {
-		return "", fmt.Errorf("fetching repository %s: %w", nameOr(name, "of the job"), err)
+		return "", nil, fmt.Errorf("fetching repository %s: %w", nameOr(name, "of the job"), err)
 	}
 	defer r.Close()
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	tmp, err := os.MkdirTemp(c.dir, ".unpack-*")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer os.RemoveAll(tmp)
 	if err := unpack(r, tmp); err != nil {
-		return "", fmt.Errorf("unpacking repository %s: %w", nameOr(name, "of the job"), err)
+		return "", nil, fmt.Errorf("unpacking repository %s: %w", nameOr(name, "of the job"), err)
 	}
 	if err := os.WriteFile(filepath.Join(tmp, ".command-control-complete"), nil, 0o600); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	_ = os.RemoveAll(dir)
 	if err := os.Rename(tmp, dir); err != nil {
-		return "", err
+		return "", nil, err
 	}
+	release := c.acquire(key)
 	c.prune(key)
-	return dir, nil
+	return dir, release, nil
 }
 
 func nameOr(name, fallback string) string {
@@ -184,6 +223,31 @@ func (c *repoCache) prune(keep string) {
 	}
 	slices.SortFunc(snaps, func(a, b snap) int { return b.used.Compare(a.used) })
 	for _, s := range snaps[keepSnapshots-1:] {
-		_ = os.RemoveAll(filepath.Join(c.dir, s.name))
+		c.tryRemoveSnapshot(s.name)
 	}
+}
+
+func (c *repoCache) tryRemoveSnapshot(name string) {
+	c.mu.Lock()
+	if c.inUse[name] > 0 || c.locks[name] != nil {
+		c.mu.Unlock()
+		return
+	}
+	if c.locks == nil {
+		c.locks = map[string]*repoLock{}
+	}
+	l := &repoLock{refs: 1}
+	l.mu.Lock()
+	c.locks[name] = l
+	c.mu.Unlock()
+
+	_ = os.RemoveAll(filepath.Join(c.dir, name))
+
+	l.mu.Unlock()
+	c.mu.Lock()
+	l.refs--
+	if l.refs == 0 && c.locks[name] == l {
+		delete(c.locks, name)
+	}
+	c.mu.Unlock()
 }

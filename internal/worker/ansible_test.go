@@ -482,7 +482,7 @@ func TestInventoryPortsByConnection(t *testing.T) {
 		{Name: "win-https", Hostname: "10.0.0.3", Port: 5986, OwnPort: true, Attributes: map[string]string{"ansible_connection": "ansible.windows.winrm"}},
 		{Name: "fq-ssh", Hostname: "10.0.0.4", Port: 2222, Attributes: map[string]string{"ansible_connection": "ansible.builtin.ssh"}},
 	}
-	if _, err := (&execution{}).writeInventory(ws, jobs.Step{}, nodes); err != nil {
+	if _, err := (&execution{}).writeInventory(ws, 0, jobs.Step{}, nodes); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(ws.host("inventory.json"))
@@ -573,5 +573,62 @@ func TestContainerCommandSecurity(t *testing.T) {
 	cleanup()
 	if _, err := os.Stat(regDir); !os.IsNotExist(err) {
 		t.Fatalf("cleanup did not remove %q: %v", regDir, err)
+	}
+}
+
+func TestCheckPlaybookRejectsSymlinkOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	outsideDir := t.TempDir()
+	outsideFile := filepath.Join(outsideDir, "evil.yml")
+	if err := os.WriteFile(outsideFile, []byte("- hosts: all\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(root, "link.yml")
+	if err := os.Symlink(outsideFile, linkPath); err != nil {
+		t.Fatal(err)
+	}
+	inRoot := filepath.Join(root, "ok.yml")
+	if err := os.WriteFile(inRoot, []byte("- hosts: all\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	set := ansibleSettings{Ansible: config.Ansible{PlaybookRoots: []string{root}}}
+	if err := set.checkPlaybook(inRoot); err != nil {
+		t.Fatalf("in-root playbook rejected: %v", err)
+	}
+	err := set.checkPlaybook(linkPath)
+	if err == nil || !strings.Contains(err.Error(), "outside this worker's ansible.playbook_roots") {
+		t.Fatalf("symlink outside root = %v, want outside playbook_roots error", err)
+	}
+}
+
+func TestWriteInventoryOwnPortAndKeyCache(t *testing.T) {
+	s := sshtest.Start(t)
+	ws := workspace{dir: t.TempDir()}
+	cred := &workerapi.Credential{
+		Name:    "shared",
+		Type:    store.CredentialSSHKey,
+		Secrets: map[string]string{"private_key": s.ClientKey},
+	}
+	nodes := []workerapi.Node{
+		{Name: "n1", Hostname: "10.0.0.1", Port: 2222, OwnPort: false, HostKeyPolicy: store.HostKeyStrict, HostKeys: []string{"ssh-ed25519 AAAA1"}, Credential: cred},
+		{Name: "n2", Hostname: "10.0.0.2", Port: 2222, OwnPort: true, HostKeyPolicy: store.HostKeyStrict, HostKeys: []string{"ssh-ed25519 AAAA2"}, Credential: cred},
+	}
+	written, err := (&execution{}).writeInventory(ws, 0, jobs.Step{}, nodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !written["10.0.0.1 ssh-ed25519 AAAA1"] {
+		t.Fatalf("OwnPort=false should write port-22 known_hosts entry, got %v", written)
+	}
+	if !written["[10.0.0.2]:2222 ssh-ed25519 AAAA2"] {
+		t.Fatalf("OwnPort=true should write [host]:2222 known_hosts entry, got %v", written)
+	}
+	keyEntries, err := os.ReadDir(ws.host("keys"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keyEntries) != 1 {
+		t.Fatalf("wrote %d key files for shared credential, want 1", len(keyEntries))
 	}
 }

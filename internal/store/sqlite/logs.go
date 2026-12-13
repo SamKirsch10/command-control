@@ -67,7 +67,9 @@ func (q queries) DeleteLog(ctx context.Context, executionID string) error {
 	return mapErr(q.q.DeleteLogState(ctx, executionID), "delete output")
 }
 
-func (q queries) ListUnfinalizedLogs(ctx context.Context, before time.Time, limit int) ([]string, error) {
-	ids, err := q.q.ListUnfinalizedLogs(ctx, gen.ListUnfinalizedLogsParams{Before: nullTimeCol(&before), MaxRows: intCol(limit)})
+func (q queries) ListUnfinalizedLogs(ctx context.Context, before, lostBefore time.Time, limit int) ([]string, error) {
+	ids, err := q.q.ListUnfinalizedLogs(ctx, gen.ListUnfinalizedLogsParams{
+		Before: nullTimeCol(&before), LostBefore: nullTimeCol(&lostBefore), MaxRows: intCol(limit),
+	})
 	return ids, mapErr(err, "list unfinalized output")
 }

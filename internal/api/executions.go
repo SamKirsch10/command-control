@@ -11,6 +11,7 @@ import (
 	apigen "github.com/samkirsch10/command-control/internal/api/gen"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/logstore"
+	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -311,7 +312,7 @@ func (s *OutputStream) VisitStreamExecutionOutputResponse(w http.ResponseWriter)
 
 // Serve streams until the execution finishes or the client goes away.
 func (s *OutputStream) Serve(w http.ResponseWriter) error {
-	defer s.unsub()
+	defer func() { s.unsub() }()
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-cache")
@@ -365,65 +366,81 @@ func (s *OutputStream) Serve(w http.ResponseWriter) error {
 		return ex.Status, write("status", "", ex.Status)
 	}
 
+	// Response headers (200 text/event-stream) are already committed; return nil
+	// on subsequent write/disconnect errors rather than letting the JSON error
+	// handler write into the stream.
 	if err := backlog(); err != nil {
-		return err
+		return nil
 	}
 	if ex, err := s.svc.GetExecution(s.ctx, s.project, s.ex.ID); err != nil {
-		return err
+		return nil
 	} else if store.ExecutionFinished(ex.Status) {
 		// It finished after the backlog was read: send what came in between.
 		if err := backlog(); err != nil {
-			return err
+			return nil
 		}
-		_, err := status()
-		return err
+		_, _ = status()
+		return nil
 	} else if err := write("status", "", ex.Status); err != nil {
-		return err
+		return nil
 	}
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
+	shuttingDown := obs.ShuttingDown(s.ctx)
 	for {
 		select {
 		case <-s.ctx.Done():
 			return nil
+		case <-shuttingDown:
+			return nil
 		case <-tick.C:
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-				return err
+				return nil
 			}
 			if err := rc.Flush(); err != nil {
-				return err
+				return nil
 			}
 		case ev, ok := <-s.events:
 			if !ok {
 				// We fell behind and were dropped: resubscribe, then catch up from storage.
+				s.unsub()
 				ex, events, unsub, err := s.svc.WatchExecution(s.ctx, s.project, s.ex.ID)
 				if err != nil {
-					return err
+					return nil
 				}
 				s.ex, s.events, s.unsub = ex, events, unsub
 				if err := backlog(); err != nil {
-					return err
+					return nil
+				}
+				if cur, err := s.svc.GetExecution(s.ctx, s.project, s.ex.ID); err != nil {
+					return nil
+				} else if store.ExecutionFinished(cur.Status) {
+					if err := backlog(); err != nil {
+						return nil
+					}
+					_, _ = status()
+					return nil
 				}
 				continue
 			}
 			if err := sendChunks(ev.Chunks); err != nil {
-				return err
+				return nil
 			}
 			switch {
 			case ev.Status == "progress":
 				if err := write("progress", "", "{}"); err != nil {
-					return err
+					return nil
 				}
 			case ev.Status != "":
 				if store.ExecutionFinished(ev.Status) {
 					if err := backlog(); err != nil { // anything appended with the final status
-						return err
+						return nil
 					}
-					_, err := status()
-					return err
+					_, _ = status()
+					return nil
 				}
 				if err := write("status", "", ev.Status); err != nil {
-					return err
+					return nil
 				}
 			}
 		}

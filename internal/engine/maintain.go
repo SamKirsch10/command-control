@@ -84,6 +84,10 @@ func (e *Engine) markLostWorkers(ctx context.Context) error {
 			return err
 		}
 		for _, ex := range active {
+			if ex.Status == store.ExecDispatched {
+				e.RequeueDispatched(ctx, ex, fmt.Sprintf("queued again: worker %s disconnected before starting it", w.Name))
+				continue
+			}
 			e.MarkLost(ctx, ex, fmt.Sprintf("lost: worker %s has been disconnected since %s", w.Name, since.UTC().Format(time.RFC3339)))
 		}
 	}

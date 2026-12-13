@@ -27,7 +27,9 @@ DELETE FROM execution_log_state WHERE execution_id = sqlc.arg(execution_id);
 
 -- name: ListUnfinalizedLogs :many
 SELECT e.id FROM executions e
-WHERE e.status IN ('succeeded','failed','canceled','timed_out') AND e.finished_at IS NOT NULL AND e.finished_at < sqlc.arg(before)
+WHERE ((e.status IN ('succeeded','failed','canceled','timed_out') AND e.finished_at < sqlc.arg(before))
+    OR (e.status = 'lost' AND e.finished_at < sqlc.arg(lost_before)))
+  AND e.finished_at IS NOT NULL
   AND EXISTS (SELECT 1 FROM execution_log_chunks c WHERE c.execution_id = e.id)
   AND NOT EXISTS (SELECT 1 FROM execution_log_state s WHERE s.execution_id = e.id)
 ORDER BY e.id LIMIT sqlc.arg(max_rows);

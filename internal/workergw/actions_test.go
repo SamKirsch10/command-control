@@ -63,3 +63,20 @@ func TestActionStepsOverGateway(t *testing.T) {
 		t.Fatalf("capabilities = %v", w.Capabilities)
 	}
 }
+
+func TestActionStepsCapacityOneNoDeadlock(t *testing.T) {
+	e := newEnv(t)
+	e.eng.UseSystem(&fakeActions{st: e.st, project: e.project.ID}, nil)
+	e.startWorker(config.Worker{Name: "cap1", DataDir: t.TempDir(), Capacity: 1, JoinToken: e.joinToken(1, nil)})
+
+	for i := range 3 {
+		ex := e.queue(jobs.Spec{Targets: target, Steps: []jobs.Step{
+			{ID: "call", Job: &jobs.JobAction{Name: "Child", Options: map[string]string{"who": "slot"}}},
+			{ID: "after", Command: "echo done-${steps.call.outputs.answer}"},
+		}})
+		got := e.wait(ex.ID)
+		if got.Status != store.ExecSucceeded {
+			t.Fatalf("run %d: %s (%s)\n%s", i, got.Status, got.Error, e.output(ex.ID))
+		}
+	}
+}

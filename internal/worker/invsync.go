@@ -67,7 +67,10 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 	if err := os.MkdirAll(ws.dir, 0o700); err != nil {
 		return err
 	}
-	defer os.RemoveAll(ws.dir)
+	defer func() {
+		_ = os.RemoveAll(ws.dir)
+		_ = os.Remove(filepath.Join(set.WorkDir, x.plan.ExecutionID))
+	}()
 	for _, d := range []string{"tmp", "home"} {
 		if err := os.MkdirAll(ws.host(d), 0o700); err != nil {
 			return err
@@ -79,9 +82,11 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 	var projectDir, source, what string
 	switch {
 	case t.Path != "":
-		if projectDir, err = x.repoDir(ctx, t.Repository); err != nil {
+		var releaseRepo func()
+		if projectDir, releaseRepo, err = x.repoDir(ctx, t.Repository); err != nil {
 			return err
 		}
+		defer releaseRepo()
 		if _, err := os.Stat(filepath.Join(projectDir, filepath.FromSlash(t.Path))); err != nil {
 			return fmt.Errorf("the repository has no %s", t.Path)
 		}

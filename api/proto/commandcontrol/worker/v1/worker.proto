@@ -112,6 +112,7 @@ message SessionRequest {
   oneof msg {
     Heartbeat heartbeat = 1;
     WorkRequest work_request = 2;
+    CancelWorkRequest cancel_work_request = 3;
   }
 }
 
@@ -122,6 +123,12 @@ message Heartbeat {
 // WorkRequest asks for one execution; the server answers with a Lease
 // carrying the same request_id when one is available.
 message WorkRequest {
+  string request_id = 1;
+}
+
+// CancelWorkRequest cancels an outstanding WorkRequest that the worker is no
+// longer waiting for (for example, a lent slot released after an action step).
+message CancelWorkRequest {
   string request_id = 1;
 }
 

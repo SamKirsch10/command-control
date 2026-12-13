@@ -3,7 +3,9 @@ package worker
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+
+	"github.com/samkirsch10/command-control/internal/config"
 
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/store"
@@ -157,5 +163,88 @@ func TestRenewDue(t *testing.T) {
 	}
 	if !renewDue(leaf, now.Add(11*24*time.Hour)) {
 		t.Error("not renewing past 2/3 of the lifetime")
+	}
+}
+
+func TestJournalDeliverClosesFileOnReadError(t *testing.T) {
+	dir := t.TempDir()
+	srv := &fakeServer{seen: make(chan struct{}, 1)}
+	j, err := openJournal(dir, "01READERR", srv.send, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Advance written beyond EOF so readLine returns an error.
+	j.mu.Lock()
+	j.written = 100
+	j.mu.Unlock()
+	done := make(chan struct{})
+	j.done = func() { close(done) }
+	go j.deliver(context.Background())
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("deliver did not exit on readLine error")
+	}
+	j.mu.Lock()
+	closed := j.f == nil
+	j.mu.Unlock()
+	if !closed {
+		t.Fatal("journal file handle was not closed on readLine error")
+	}
+}
+
+func TestRemoteRunShutdownBoundsJournalWait(t *testing.T) {
+	oldGrace := journalShutdownGrace
+	journalShutdownGrace = 100 * time.Millisecond
+	t.Cleanup(func() { journalShutdownGrace = oldGrace })
+
+	// Dial an unreachable listener so report delivery fails and retries.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jctx, jcancel := context.WithCancel(context.Background())
+	r := &remote{
+		cfg:     config.Worker{DataDir: t.TempDir()},
+		name:    "w",
+		logger:  slog.New(slog.DiscardHandler),
+		conn:    conn,
+		client:  pb.NewWorkerServiceClient(conn),
+		ready:   make(chan struct{}),
+		jctx:    jctx,
+		jcancel: jcancel,
+		waiters: map[string]chan *pb.Lease{},
+		cancels: map[string]chan struct{}{},
+		running: map[string]*journal{},
+	}
+	j, err := openJournal(r.bufferDir(), "01UNREACH", r.report, r.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.append(&pb.ReportRequest{Event: &pb.ReportRequest_Finished{Finished: &pb.Finished{Status: store.ExecSucceeded}}}); err != nil {
+		t.Fatal(err)
+	}
+	r.journals.Add(1)
+	j.done = func() { r.journals.Done() }
+	go j.deliver(r.jctx)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.run(ctx); close(done) }()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("remote.run deadlocked on shutdown with unreachable server")
+	}
+	if !errors.Is(r.jctx.Err(), context.Canceled) {
+		t.Fatal("r.jctx was not canceled after shutdown grace")
 	}
 }

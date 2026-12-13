@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -62,15 +63,32 @@ func (e *Engine) StepAction(ctx context.Context, req workerapi.ActionRequest) (w
 			Outputs: map[string]string{"commit": rec.Commit}, Repositories: repos}, nil
 	}
 
-	child, err := e.store.GetStepChild(ctx, ex.ID, req.StepIndex)
-	if errors.Is(err, store.ErrNotFound) {
-		child, err = e.hooks.StartStepChild(ctx, ex, req.StepIndex, st, req.Options)
-		if err != nil {
-			return failed("%s", errMessage(err))
+	var child store.Execution
+	var startErr error
+	err = e.store.WithLock(ctx, "step-action:"+ex.ID+":"+strconv.Itoa(req.StepIndex), func() error {
+		e.stepActionMu.Lock()
+		defer e.stepActionMu.Unlock()
+		c, gerr := e.store.GetStepChild(ctx, ex.ID, req.StepIndex)
+		if errors.Is(gerr, store.ErrNotFound) {
+			c, startErr = e.hooks.StartStepChild(ctx, ex, req.StepIndex, st, req.Options)
+			if startErr != nil {
+				return nil
+			}
+			e.Notify()
+			child = c
+			return nil
 		}
-		e.Notify()
-	} else if err != nil {
+		if gerr != nil {
+			return gerr
+		}
+		child = c
+		return nil
+	})
+	if err != nil {
 		return workerapi.ActionResult{}, err
+	}
+	if startErr != nil {
+		return failed("%s", errMessage(startErr))
 	}
 	deadline := time.NewTimer(workerapi.ActionWait)
 	defer deadline.Stop()

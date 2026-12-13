@@ -66,9 +66,9 @@ type nodeState struct {
 	failed   bool
 	finished bool
 
-	connOnce sync.Once
-	conn     executor.Conn
-	connErr  error
+	connMu         sync.Mutex
+	conn           executor.Conn
+	insecureWarned bool
 }
 
 // Run executes one assignment to completion and reports the result.
@@ -104,10 +104,11 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 	if err := rep.Started(rctx); err != nil {
 		if errors.Is(err, workerapi.ErrLeaseLost) {
 			r.Logger.Warn("not running an execution that is no longer assigned to this worker", "execution", plan.ExecutionID, "error", err)
-			x.out.close()
-			return
+		} else {
+			r.Logger.Error("reporting start; aborting execution", "execution", plan.ExecutionID, "error", err)
 		}
-		r.Logger.Error("reporting start", "execution", plan.ExecutionID, "error", err)
+		x.out.close()
+		return
 	}
 
 	switch {
@@ -122,9 +123,12 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 	status, msg := x.finish(ctx)
 	x.out.close()
 	for _, ns := range x.nodes {
+		ns.connMu.Lock()
 		if ns.conn != nil {
 			ns.conn.Close()
+			ns.conn = nil
 		}
+		ns.connMu.Unlock()
 	}
 	if err := rep.Finished(rctx, status, x.out.masker.mask(msg)); err != nil {
 		r.Logger.Error("reporting finish", "execution", plan.ExecutionID, "error", err)
@@ -339,27 +343,28 @@ func (x *execution) attempt(ctx context.Context, si int, ns *nodeState) (status 
 	node := ns.node // HostKeys may grow as keys are learned
 	x.mu.Unlock()
 	name := node.Name
-	ns.connOnce.Do(func() {
-		ns.conn, ns.connErr = x.r.Executor.Connect(sctx, node, func(key string) {
-			x.out.system(-1, name, "trusting host key on first use: %s", key)
-			x.learnKey(node.Hostname, node.Port, key)
-		})
-		if ns.connErr == nil && node.HostKeyPolicy == store.HostKeyInsecure {
-			x.out.system(-1, name, "warning: host key not verified (inventory host key policy is insecure)")
-		}
-	})
-	if ns.connErr != nil {
-		x.out.system(si, name, "%v", ns.connErr)
-		return store.ResultFailed, nil, nil, ns.connErr.Error()
+	conn, err := x.connectNode(sctx, ns, node)
+	if err != nil {
+		x.out.system(si, name, "%v", err)
+		return store.ResultFailed, nil, nil, err.Error()
 	}
 
 	env := stepEnv{plan: x.plan, node: node, outputs: x.stepOutputs}
 	stdout := newLineWriter(x.out, si, name, logstore.Stdout)
 	stderr := newLineWriter(x.out, si, name, logstore.Stderr)
-	exit, err := x.execStep(sctx, env, st, ns.conn, stdout, stderr)
+	exit, err := x.execStep(sctx, env, st, conn, stdout, stderr)
 	stdout.Close()
 	stderr.Close()
 	outputs = stdout.outputs
+	if exit == -1 && err != nil && sctx.Err() == nil && ctx.Err() == nil {
+		// Drop a broken connection so retries or later steps reconnect cleanly.
+		ns.connMu.Lock()
+		if ns.conn == conn {
+			_ = ns.conn.Close()
+			ns.conn = nil
+		}
+		ns.connMu.Unlock()
+	}
 
 	switch {
 	case context.Cause(sctx) == errTimedOut && ctx.Err() == nil:
@@ -378,6 +383,27 @@ func (x *execution) attempt(ctx context.Context, si int, ns *nodeState) (status 
 	return store.ResultSucceeded, &exit, outputs, ""
 }
 
+func (x *execution) connectNode(ctx context.Context, ns *nodeState, node workerapi.Node) (executor.Conn, error) {
+	ns.connMu.Lock()
+	defer ns.connMu.Unlock()
+	if ns.conn != nil {
+		return ns.conn, nil
+	}
+	c, err := x.r.Executor.Connect(ctx, node, func(key string) {
+		x.out.system(-1, node.Name, "trusting host key on first use: %s", key)
+		x.learnKey(node.Hostname, node.Port, key)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if node.HostKeyPolicy == store.HostKeyInsecure && !ns.insecureWarned {
+		ns.insecureWarned = true
+		x.out.system(-1, node.Name, "warning: host key not verified (inventory host key policy is insecure)")
+	}
+	ns.conn = c
+	return c, nil
+}
+
 // execStep runs a command or script step over conn.
 func (x *execution) execStep(ctx context.Context, env stepEnv, st jobs.Step, conn executor.Conn, stdout, stderr io.Writer) (int, error) {
 	sp := x.plan.Spec
@@ -391,10 +417,11 @@ func (x *execution) execStep(ctx context.Context, env stepEnv, st jobs.Step, con
 
 	body := st.Script.Inline
 	if st.Script.Path != "" {
-		dir, err := x.repoDir(ctx, st.Script.Repository)
+		dir, release, err := x.repoDir(ctx, st.Script.Repository)
 		if err != nil {
 			return -1, err
 		}
+		defer release()
 		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(st.Script.Path)))
 		if err != nil {
 			return -1, fmt.Errorf("the repository has no script %s", st.Script.Path)

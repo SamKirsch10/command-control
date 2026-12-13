@@ -64,7 +64,7 @@ func (s *Service) queueInventorySync(ctx context.Context, p store.Project, inv s
 	if s.dispatcher == nil {
 		return store.Execution{}, conflict("execution_unavailable", "executions are not available on this server")
 	}
-	if inv.SyncExecutionID != "" && inv.SyncStatus == store.InventorySyncQueued {
+	if parent == nil && inv.SyncExecutionID != "" && inv.SyncStatus == store.InventorySyncQueued {
 		if ex, err := s.store.GetExecution(ctx, inv.SyncExecutionID); err == nil && !store.ExecutionFinished(ex.Status) {
 			return ex, nil
 		}
