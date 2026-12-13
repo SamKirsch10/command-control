@@ -219,14 +219,19 @@ func TestStaticAndNotFound(t *testing.T) {
 
 func TestSafeNext(t *testing.T) {
 	cases := map[string]string{
-		"":                     "/",
-		"/projects/web":        "/projects/web",
-		"/?q=1":                "/?q=1",
-		"//evil.example":       "/",
-		"https://evil.example": "/",
-		"/\\evil.example":      "/",
-		"relative":             "/",
-		"/ok\r\nSet-Cookie":    "/",
+		"":                                "/",
+		"/projects/web":                   "/projects/web",
+		"/?q=1":                           "/?q=1",
+		"/projects/web/jobs?tab=yaml#top": "/projects/web/jobs?tab=yaml#top",
+		"//evil.example":                  "/",
+		"https://evil.example":            "/",
+		"javascript:alert(1)":             "/",
+		"/\\evil.example":                 "/",
+		"/\t/evil.example":                "/",
+		"/\x0b/evil.example":              "/",
+		"/\x7f/evil.example":              "/",
+		"relative":                        "/",
+		"/ok\r\nSet-Cookie":               "/",
 	}
 	for in, want := range cases {
 		if got := safeNext(in); got != want {

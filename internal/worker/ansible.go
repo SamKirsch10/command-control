@@ -329,6 +329,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 	}
 
 	var cmd *exec.Cmd
+	cleanup := func() {}
 	if kind == jobs.RuntimeHost {
 		cp, err := controlDir()
 		if err != nil {
@@ -338,7 +339,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		vars["ANSIBLE_SSH_CONTROL_PATH_DIR"] = cp
 		cmd = exec.Command(bin, append(args, filepath.Join(pbDir, pbFile))...)
 		cmd.Dir = pbDir
-		cmd.Env = os.Environ()
+		cmd.Env = hostEnv()
 		for k, v := range vars {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
@@ -346,7 +347,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 		// Control sockets live in the container, not the bind mount (sockets
 		// can't be created on some, such as Docker Desktop's), and die with it.
 		vars["ANSIBLE_SSH_CONTROL_PATH_DIR"] = "/tmp/command-control-cp"
-		cmd, err = x.containerCommand(ws, containerRun{
+		cmd, cleanup, err = x.containerCommand(ws, containerRun{
 			cli: cli, bin: bin, image: image, pull: a.Pull, name: containerName(x.plan.ExecutionID, si, attempt),
 			projectDir: pbDir, program: "ansible-playbook", args: append(args, "/runner/project/"+filepath.ToSlash(pbFile)),
 			vars: vars, registryCredential: a.RegistryCredential,
@@ -355,6 +356,7 @@ func (x *execution) runAnsible(ctx, sctx context.Context, si int, nodes []worker
 			return nil, err
 		}
 	}
+	defer cleanup()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 5 * time.Second // don't hang on pipes a stray grandchild holds
 	// A run for one node is all that node's; otherwise attribute lines by host.
@@ -428,6 +430,9 @@ func (x *execution) writeInventory(ws workspace, st jobs.Step, nodes []workerapi
 				keyPEM, err := plainKey(c)
 				if err != nil {
 					return nil, err
+				}
+				if c.Secrets["passphrase"] != "" {
+					x.out.masker.add(string(keyPEM))
 				}
 				rel := fmt.Sprintf("keys/%d", i)
 				if err := ws.write(rel, keyPEM); err != nil {
@@ -582,8 +587,27 @@ type containerRun struct {
 	registryCredential string
 }
 
-// containerCommand builds `<cli> run ... <image> <program> ...` (D-023).
-func (x *execution) containerCommand(ws workspace, c containerRun) (*exec.Cmd, error) {
+// hostEnv returns os.Environ() without COMMAND_CONTROL_* variables, so
+// host-runtime Ansible steps and inventory syncs cannot read server or worker
+// configuration secrets (such as COMMAND_CONTROL_SECRETS_MASTER_KEY).
+func hostEnv() []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env))
+	for _, e := range env {
+		if k, _, ok := strings.Cut(e, "="); ok && strings.HasPrefix(k, "COMMAND_CONTROL_") {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// containerCommand builds `<cli> run ... <image> <program> ...` (D-023),
+// returning a cleanup function for any temporary credential files created outside ws.dir.
+func (x *execution) containerCommand(ws workspace, c containerRun) (*exec.Cmd, func(), error) {
+	if !jobs.ValidImage(c.image) {
+		return nil, nil, fmt.Errorf("invalid execution environment image %q", c.image)
+	}
 	// On SELinux hosts, bind mounts need a private label (:Z).
 	rw, ro := "", ":ro"
 	if _, err := os.Stat("/sys/fs/selinux"); err == nil {
@@ -616,25 +640,38 @@ func (x *execution) containerCommand(ws workspace, c containerRun) (*exec.Cmd, e
 	run = append(run, c.args...)
 
 	cmd := exec.Command(c.bin, run...)
-	cmd.Env = os.Environ()
-	// Registry credentials apply to this run only, never a global login.
+	cmd.Env = hostEnv()
+	cleanup := func() {}
+	// Registry credentials apply to this run only, never a global login, and live
+	// outside ws.dir so container tasks cannot read them under /runner.
 	if c.registryCredential != "" {
 		cred := x.plan.Credentials[c.registryCredential]
 		if cred == nil {
-			return nil, fmt.Errorf("registry credential %s is not available", c.registryCredential)
+			return nil, nil, fmt.Errorf("registry credential %s is not available", c.registryCredential)
 		}
 		auth := base64.StdEncoding.EncodeToString([]byte(cred.Fields["username"] + ":" + cred.Secrets["password"]))
 		cfg, _ := json.Marshal(map[string]any{"auths": map[string]any{cred.Fields["host"]: map[string]string{"auth": auth}}})
-		if err := ws.write("registry/config.json", cfg); err != nil {
-			return nil, err
+		regDir, err := os.MkdirTemp("", "cc-registry-*")
+		if err != nil {
+			return nil, nil, err
+		}
+		cleanup = func() { _ = os.RemoveAll(regDir) }
+		if err := os.Chmod(regDir, 0o700); err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		regFile := filepath.Join(regDir, "config.json")
+		if err := os.WriteFile(regFile, cfg, 0o600); err != nil {
+			cleanup()
+			return nil, nil, err
 		}
 		if c.cli == "podman" {
-			cmd.Env = append(cmd.Env, "REGISTRY_AUTH_FILE="+ws.host("registry/config.json"))
+			cmd.Env = append(cmd.Env, "REGISTRY_AUTH_FILE="+regFile)
 		} else {
-			cmd.Env = append(cmd.Env, "DOCKER_CONFIG="+ws.host("registry"))
+			cmd.Env = append(cmd.Env, "DOCKER_CONFIG="+regDir)
 		}
 	}
-	return cmd, nil
+	return cmd, cleanup, nil
 }
 
 // runProcess runs cmd until it exits or ctx ends, then stops it: SIGTERM to

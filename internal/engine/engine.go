@@ -95,6 +95,14 @@ func (e *Engine) Wake() {
 	e.wakeMu.Unlock()
 }
 
+// SignalWorkerRevoked tells other servers sharing the database to drop any
+// open session for workerID.
+func (e *Engine) SignalWorkerRevoked(workerID string) {
+	if e.hub != nil {
+		e.hub.Signal(logstore.SignalWorkerRevoke, workerID)
+	}
+}
+
 func (e *Engine) waitChan() <-chan struct{} {
 	e.wakeMu.Lock()
 	defer e.wakeMu.Unlock()

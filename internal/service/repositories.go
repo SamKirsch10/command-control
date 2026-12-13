@@ -77,7 +77,7 @@ var (
 
 func (s *Service) validateRepository(v *validator, url, ref, dir string, interval time.Duration) {
 	switch {
-	case strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "ssh://") || scpURLRe.MatchString(url):
+	case strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "ssh://") || scpURLRe.MatchString(url):
 	case s.gitOpts.AllowLocalURLs && url != "":
 	default:
 		v.add("url", "must be an https:// or ssh:// URL, or git@host:path")

@@ -3,8 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,8 +67,11 @@ func TestPasswordHashing(t *testing.T) {
 	if ok, err := VerifyPassword(hash, "correct horse battery"); err != nil || !ok {
 		t.Fatalf("verify correct: %v %v", ok, err)
 	}
-	if ok, _ := VerifyPassword(hash, "wrong"); ok {
-		t.Fatal("wrong password verified")
+	if ok, err := VerifyPassword(hash, "wrong"); ok || err != nil {
+		t.Fatalf("wrong password verified: %v %v", ok, err)
+	}
+	if ok, err := VerifyPassword(hash, strings.Repeat("a", MaxPasswordLength+1)); ok || err != nil {
+		t.Fatalf("overlong password verified: %v %v", ok, err)
 	}
 	if ok, err := VerifyPassword("", "x"); ok || err != nil {
 		t.Fatal("empty hash must never verify")
@@ -498,6 +503,66 @@ func TestPasswordsForAdminsOnly(t *testing.T) {
 	}
 	if _, err := a.Login(ctx, "root", "root-password-1", "10.0.0.1"); err != nil {
 		t.Fatalf("break-glass admin: %v", err)
+	}
+	// Non-admin attempts with the right password under adminsOnly must still
+	// feed the rate limiter and must not reset it (alice already had 2 prior failures).
+	for range 8 {
+		if _, err := a.Login(ctx, "alice", "alice-password-1", "10.0.0.2"); !errors.Is(err, ErrPasswordLoginOff) {
+			t.Fatalf("expected ErrPasswordLoginOff, got %v", err)
+		}
+	}
+	if _, err := a.Login(ctx, "alice", "alice-password-1", "10.0.0.2"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("expected ErrRateLimited after 10 attempts, got %v", err)
+	}
+}
+
+func TestLoginLimiterCapAndSweep(t *testing.T) {
+	l := NewLoginLimiter(5, 10*time.Minute)
+	now := time.Now()
+	for i := range maxLimitEntries + 100 {
+		l.Fail(now, fmt.Sprintf("ip:%d", i))
+	}
+	if len(l.entries) != maxLimitEntries {
+		t.Fatalf("entries = %d, want cap %d", len(l.entries), maxLimitEntries)
+	}
+	// Sweep is throttled to once per minute even when >10,000 entries exist.
+	l.lastSweep = now
+	later := now.Add(11 * time.Minute)
+	l.Fail(now.Add(30*time.Second), "ip:0")
+	if !l.lastSweep.Equal(now) {
+		t.Fatalf("swept too early: %v", l.lastSweep)
+	}
+	l.Fail(later, "ip:new")
+	if !l.lastSweep.Equal(later) {
+		t.Fatalf("expected sweep at %v, got %v", later, l.lastSweep)
+	}
+	if len(l.entries) != 1 {
+		t.Fatalf("entries after sweep = %d, want 1", len(l.entries))
+	}
+}
+
+func TestOIDCHTTPClientRedirects(t *testing.T) {
+	c := oidcHTTPClient(time.Second)
+	httpsURL, _ := url.Parse("https://idp.example.com/.well-known/openid-configuration")
+	httpURL, _ := url.Parse("http://169.254.169.254/latest/meta-data/")
+	httpsNext, _ := url.Parse("https://idp.example.com/v2/.well-known/openid-configuration")
+
+	// HTTPS -> HTTP downgrade is rejected.
+	err := c.CheckRedirect(&http.Request{URL: httpURL}, []*http.Request{{URL: httpsURL}})
+	if err == nil || !strings.Contains(err.Error(), "non-https") {
+		t.Fatalf("expected https->http rejection, got %v", err)
+	}
+	// HTTPS -> HTTPS within 5 hops is allowed.
+	if err := c.CheckRedirect(&http.Request{URL: httpsNext}, []*http.Request{{URL: httpsURL}}); err != nil {
+		t.Fatalf("valid redirect rejected: %v", err)
+	}
+	// >5 redirects are rejected.
+	via := make([]*http.Request, 5)
+	for i := range via {
+		via[i] = &http.Request{URL: httpsURL}
+	}
+	if err := c.CheckRedirect(&http.Request{URL: httpsNext}, via); err == nil {
+		t.Fatal("expected >5 redirects to be rejected")
 	}
 }
 

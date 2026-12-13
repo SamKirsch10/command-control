@@ -127,3 +127,10 @@ ORDER BY id;
 
 -- name: SetExecutionRepositories :execrows
 UPDATE executions SET repositories = sqlc.arg(repositories) WHERE id = sqlc.arg(id);
+
+-- name: ListExecutionSecretOptions :many
+SELECT id, secret_options FROM executions WHERE secret_options != '' ORDER BY id;
+
+-- name: SetExecutionSecretOptions :execrows
+UPDATE executions SET secret_options = sqlc.arg(secret_options)
+WHERE id = sqlc.arg(id) AND secret_options != '';

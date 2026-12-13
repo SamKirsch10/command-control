@@ -90,7 +90,7 @@ func (a *Authenticator) ConfigureOIDC(cfg *OIDCConfig, httpClient *http.Client) 
 	mac := hmac.New(sha256.New, a.codec.key)
 	mac.Write([]byte("command-control oidc state v1"))
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 30 * time.Second}
+		httpClient = oidcHTTPClient(30 * time.Second)
 	}
 	a.oidc.Store(&oidcClient{cfg: *cfg, key: mac.Sum(nil), httpClient: httpClient})
 }
@@ -105,11 +105,29 @@ func (a *Authenticator) OIDCEnabled() (bool, string) {
 	return true, c.cfg.DisplayName
 }
 
+// oidcHTTPClient builds an HTTP client that caps redirects and blocks HTTPS -> HTTP downgrades.
+func oidcHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("stopped after 5 redirects")
+			}
+			for _, prev := range via {
+				if prev.URL.Scheme == "https" && req.URL.Scheme != "https" {
+					return errors.New("refusing redirect from https to non-https URL")
+				}
+			}
+			return nil
+		},
+	}
+}
+
 // CheckOIDCIssuer runs discovery against an issuer, to test settings
 // before saving them.
 func CheckOIDCIssuer(ctx context.Context, issuer string, httpClient *http.Client) error {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 15 * time.Second}
+		httpClient = oidcHTTPClient(15 * time.Second)
 	}
 	p, err := oidc.NewProvider(oidc.ClientContext(ctx, httpClient), issuer)
 	if err != nil {

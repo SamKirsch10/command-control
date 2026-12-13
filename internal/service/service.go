@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/samkirsch10/command-control/internal/auth"
@@ -47,6 +48,8 @@ type Service struct {
 	// hookNoise limits how many refused ones are recorded.
 	hookLimit *rateLimiter
 	hookNoise *rateLimiter
+	// pwLimit throttles failed ChangePassword attempts per user ID.
+	pwLimit *auth.LoginLimiter
 }
 
 // New creates a Service. keyring encrypts credential secrets.
@@ -55,7 +58,8 @@ func New(st store.Store, keyring *secrets.Keyring, logger *slog.Logger) *Service
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &Service{store: st, keyring: keyring, logger: logger,
-		hookLimit: newRateLimiter(60, 20), hookNoise: newRateLimiter(noisePerMinute, noisePerMinute)}
+		hookLimit: newRateLimiter(60, 20), hookNoise: newRateLimiter(noisePerMinute, noisePerMinute),
+		pwLimit: auth.NewLoginLimiter(10, 10*time.Minute)}
 }
 
 // SetWebhookRateLimit sets how many requests a minute each job webhook

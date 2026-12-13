@@ -135,13 +135,18 @@ func (q *quoteState) advance(t string) {
 }
 
 func (q *quoteState) quote(v string) string {
+	prefix := ""
+	if q.escaped {
+		prefix = `\`
+		q.escaped = false
+	}
 	switch {
 	case q.single:
-		return strings.ReplaceAll(v, "'", `'\''`)
+		return prefix + strings.ReplaceAll(v, "'", `'\''`)
 	case q.double:
-		return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(v)
+		return prefix + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(v)
 	default:
-		return ShellQuote(v)
+		return prefix + ShellQuote(v)
 	}
 }
 

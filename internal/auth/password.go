@@ -68,7 +68,7 @@ func HashPassword(pw string) (string, error) {
 // VerifyPassword reports whether pw matches hash, using the parameters stored
 // in the hash. An empty hash never matches.
 func VerifyPassword(hash, pw string) (bool, error) {
-	if hash == "" {
+	if hash == "" || len(pw) > MaxPasswordLength*4 || utf8.RuneCountInString(pw) > MaxPasswordLength {
 		return false, nil
 	}
 	p, salt, key, err := parseHash(hash)

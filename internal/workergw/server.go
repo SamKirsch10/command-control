@@ -310,6 +310,10 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 		}
 		s.mu.Unlock()
 	}()
+	// Re-check after registering the session so a concurrent Revoke cannot miss it.
+	if cur, err := s.store.GetWorker(ctx, w.ID); err != nil || cur.RevokedAt != nil {
+		return status.Error(codes.PermissionDenied, "worker has been revoked")
+	}
 	disconnect := s.eng.Connect(info)
 	defer disconnect()
 	_ = s.store.TouchWorker(ctx, w.ID, store.Now())
@@ -359,7 +363,9 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 		}
 		switch m := req.Msg.(type) {
 		case *pb.SessionRequest_Heartbeat:
-			_ = s.store.TouchWorker(ctx, w.ID, store.Now())
+			if err := s.store.TouchWorker(ctx, w.ID, store.Now()); errors.Is(err, store.ErrNotFound) {
+				return status.Error(codes.PermissionDenied, "worker has been revoked")
+			}
 			for _, id := range m.Heartbeat.Running {
 				s.watchCancel(ctx, sess, id)
 			}
@@ -371,19 +377,23 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 			}
 			sess.mu.Unlock()
 			if ok {
-				go s.lease(ctx, sess, info, w.Name, m.WorkRequest.RequestId)
+				go s.lease(ctx, sess, info, w.ID, w.Name, m.WorkRequest.RequestId)
 			}
 		}
 	}
 }
 
 // lease waits for an execution the worker can run and sends it.
-func (s *Server) lease(ctx context.Context, sess *session, info workerapi.WorkerInfo, worker, requestID string) {
+func (s *Server) lease(ctx context.Context, sess *session, info workerapi.WorkerInfo, workerID, worker, requestID string) {
 	defer func() {
 		sess.mu.Lock()
 		sess.pending--
 		sess.mu.Unlock()
 	}()
+	if cur, err := s.store.GetWorker(ctx, workerID); err != nil || cur.RevokedAt != nil {
+		sess.cancel()
+		return
+	}
 	a, _, err := s.eng.Next(ctx, info)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -391,8 +401,10 @@ func (s *Server) lease(ctx context.Context, sess *session, info workerapi.Worker
 		}
 		return
 	}
-	plan, err := json.Marshal(a.Plan)
-	if err == nil {
+	// Re-check revocation before sending decrypted credentials in the plan.
+	if cur, err := s.store.GetWorker(ctx, workerID); err != nil || cur.RevokedAt != nil {
+		sess.cancel()
+	} else if plan, err := json.Marshal(a.Plan); err == nil {
 		select {
 		case sess.out <- &pb.SessionResponse{Msg: &pb.SessionResponse_Lease{Lease: &pb.Lease{
 			RequestId: requestID, ExecutionId: a.Plan.ExecutionID, PlanJson: plan,

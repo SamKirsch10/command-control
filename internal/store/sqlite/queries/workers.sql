@@ -20,7 +20,7 @@ SET labels = sqlc.arg(labels), capabilities = sqlc.arg(capabilities), capacity =
 WHERE id = sqlc.arg(id);
 
 -- name: TouchWorker :execrows
-UPDATE workers SET last_seen_at = sqlc.arg(last_seen_at) WHERE id = sqlc.arg(id);
+UPDATE workers SET last_seen_at = sqlc.arg(last_seen_at) WHERE id = sqlc.arg(id) AND revoked_at IS NULL;
 
 -- name: UpdateWorkerCertificate :execrows
 UPDATE workers SET cert_serial = sqlc.arg(cert_serial), cert_expires_at = sqlc.arg(cert_expires_at)

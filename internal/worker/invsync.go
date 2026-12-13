@@ -29,9 +29,10 @@ const maxInventoryOutput = 60 << 20
 // (D-024, D-029) and reports the JSON. Problems end the execution failed.
 func (x *execution) inventorySync(ctx context.Context) {
 	if err := x.runInventorySync(ctx); err != nil && ctx.Err() == nil {
-		x.out.system(-1, "", "%v", err)
+		masked := x.out.masker.mask(err.Error())
+		x.out.system(-1, "", "%s", masked)
 		x.mu.Lock()
-		x.systemErr = err.Error()
+		x.systemErr = masked
 		x.mu.Unlock()
 	}
 }
@@ -158,13 +159,14 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 	}
 	x.out.system(-1, "", "reading %s with ansible-inventory %s", what, runtimeName)
 	var c *exec.Cmd
+	cleanup := func() {}
 	if kind == jobs.RuntimeHost {
 		c = exec.Command(bin, args...)
 		c.Dir = ws.dir
 		if projectDir != "" {
 			c.Dir = projectDir
 		}
-		c.Env = os.Environ()
+		c.Env = hostEnv()
 		for k, v := range vars {
 			c.Env = append(c.Env, k+"="+v)
 		}
@@ -183,13 +185,14 @@ func (x *execution) runInventorySync(ctx context.Context) error {
 			}
 			envFile = "env"
 		}
-		if c, err = x.containerCommand(ws, containerRun{
+		if c, cleanup, err = x.containerCommand(ws, containerRun{
 			cli: cli, bin: bin, image: image, pull: nonEmpty(t.Pull, jobs.PullMissing), name: containerName(x.plan.ExecutionID, 0, 1),
 			projectDir: projectDir, program: "ansible-inventory", args: args, vars: vars, envFile: envFile,
 		}); err != nil {
 			return err
 		}
 	}
+	defer cleanup()
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.WaitDelay = 5 * time.Second
 	out := &limitedBuffer{max: maxInventoryOutput}

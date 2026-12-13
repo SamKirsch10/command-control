@@ -432,3 +432,20 @@ func (q queries) SetExecutionRepositories(ctx context.Context, id string, repos 
 	rows, err := q.q.SetExecutionRepositories(ctx, gen.SetExecutionRepositoriesParams{ID: id, Repositories: jsonCol(repos, "{}")})
 	return rowsOrNotFound(rows, err, "set the repositories of execution "+id)
 }
+
+func (q queries) ListExecutionSecretOptions(ctx context.Context) ([]store.ExecutionSecret, error) {
+	rows, err := q.q.ListExecutionSecretOptions(ctx)
+	if err != nil {
+		return nil, mapErr(err, "list execution secret options")
+	}
+	out := make([]store.ExecutionSecret, len(rows))
+	for i, r := range rows {
+		out[i] = store.ExecutionSecret{ID: r.ID, SecretOptions: r.SecretOptions}
+	}
+	return out, nil
+}
+
+func (q queries) SetExecutionSecretOptions(ctx context.Context, id, secretOptions string) error {
+	n, err := q.q.SetExecutionSecretOptions(ctx, gen.SetExecutionSecretOptionsParams{ID: id, SecretOptions: secretOptions})
+	return rowsOrNotFound(n, err, "execution "+id)
+}

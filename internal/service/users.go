@@ -122,6 +122,8 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 			return err
 		}
 		wasActiveAdmin := u.IsAdmin && !u.Disabled
+		wasDisabled := u.Disabled
+		wasAdmin := u.IsAdmin
 		if in.DisplayName != nil {
 			u.DisplayName = strings.TrimSpace(*in.DisplayName)
 		}
@@ -137,6 +139,9 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 			}
 		}
 		out, err = q.UpdateUser(ctx, u)
+		if err == nil && ((!wasDisabled && out.Disabled) || (wasAdmin && !out.IsAdmin)) {
+			out, err = q.BumpSessionEpoch(ctx, out.ID)
+		}
 		return err
 	})
 	if err == nil {
@@ -282,12 +287,22 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) (sto
 	if err != nil {
 		return store.User{}, err
 	}
+	now := time.Now()
+	if s.pwLimit != nil && s.pwLimit.Blocked(now, p.User.ID) {
+		return store.User{}, &Error{Kind: KindRateLimited, Code: "rate_limited", Message: "too many failed password attempts; try again later"}
+	}
 	u, err := s.store.GetUser(ctx, p.User.ID)
 	if err != nil {
 		return store.User{}, err
 	}
 	if ok, _ := auth.VerifyPassword(u.PasswordHash, current); !ok {
+		if s.pwLimit != nil {
+			s.pwLimit.Fail(now, p.User.ID)
+		}
 		return store.User{}, invalid("current_password", "is incorrect")
+	}
+	if s.pwLimit != nil {
+		s.pwLimit.Reset(p.User.ID)
 	}
 	if current == next {
 		return store.User{}, invalid("new_password", "must differ from the current password")

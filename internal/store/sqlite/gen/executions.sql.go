@@ -522,6 +522,38 @@ func (q *Queries) ListExecutionNodes(ctx context.Context, executionID string) ([
 	return items, nil
 }
 
+const listExecutionSecretOptions = `-- name: ListExecutionSecretOptions :many
+SELECT id, secret_options FROM executions WHERE secret_options != '' ORDER BY id
+`
+
+type ListExecutionSecretOptionsRow struct {
+	ID            string
+	SecretOptions string
+}
+
+func (q *Queries) ListExecutionSecretOptions(ctx context.Context) ([]ListExecutionSecretOptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExecutionSecretOptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExecutionSecretOptionsRow
+	for rows.Next() {
+		var i ListExecutionSecretOptionsRow
+		if err := rows.Scan(&i.ID, &i.SecretOptions); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExecutions = `-- name: ListExecutions :many
 SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, "trigger", triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id, parent_step FROM executions
 WHERE project_id = ?1
@@ -927,6 +959,24 @@ type SetExecutionRepositoriesParams struct {
 
 func (q *Queries) SetExecutionRepositories(ctx context.Context, arg SetExecutionRepositoriesParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setExecutionRepositories, arg.Repositories, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setExecutionSecretOptions = `-- name: SetExecutionSecretOptions :execrows
+UPDATE executions SET secret_options = ?1
+WHERE id = ?2 AND secret_options != ''
+`
+
+type SetExecutionSecretOptionsParams struct {
+	SecretOptions string
+	ID            string
+}
+
+func (q *Queries) SetExecutionSecretOptions(ctx context.Context, arg SetExecutionSecretOptionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setExecutionSecretOptions, arg.SecretOptions, arg.ID)
 	if err != nil {
 		return 0, err
 	}

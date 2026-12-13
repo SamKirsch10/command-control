@@ -495,3 +495,33 @@ func TestRepositoryContentOverGateway(t *testing.T) {
 		t.Fatal("served an unpinned commit")
 	}
 }
+
+func TestRemoteServerRevocationClosesOpenSession(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.startWorker(config.Worker{Name: "w-remote", JoinToken: e.joinToken(1, nil)})
+	deadline := time.Now().Add(10 * time.Second)
+	for !e.eng.Connected("w-remote") && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	w, err := e.st.GetWorkerByName(ctx, "w-remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate another server replica revoking the worker in the shared DB
+	// without calling local Disconnect on this gateway.
+	if ok, err := e.st.RevokeWorker(ctx, w.ID, store.Now()); err != nil || !ok {
+		t.Fatalf("RevokeWorker = %v, %v", ok, err)
+	}
+	ex := e.queue(jobs.Spec{Targets: target, Steps: []jobs.Step{{Command: "true"}}})
+	deadline = time.Now().Add(10 * time.Second)
+	for e.eng.Connected("w-remote") && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if e.eng.Connected("w-remote") {
+		t.Fatal("revoked worker still connected after DB revocation")
+	}
+	if got, _ := e.st.GetExecution(ctx, ex.ID); got.Status != store.ExecQueued {
+		t.Fatalf("revoked worker kept execution: status=%s worker=%q", got.Status, got.Worker)
+	}
+}

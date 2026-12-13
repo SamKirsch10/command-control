@@ -41,13 +41,15 @@ func credentialURL(p, c string) string  { return projectURL(p) + "/credentials/"
 func (u *UI) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch e := service.AsError(err); e.Kind {
 	case service.KindUnauthenticated:
-		http.Redirect(w, r, "/login?next="+r.URL.RequestURI(), http.StatusSeeOther)
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 	case service.KindNotFound:
 		u.render(w, r, http.StatusNotFound, "error", errorPage{Title: "Not found", Message: e.Message + "."})
 	case service.KindForbidden:
 		u.render(w, r, http.StatusForbidden, "error", errorPage{Title: "Not allowed", Message: "Your role in this project doesn't allow this."})
 	case service.KindConflict, service.KindValidation:
 		u.render(w, r, http.StatusConflict, "error", errorPage{Title: "Can't do that", Message: e.Message + "."})
+	case service.KindRateLimited:
+		u.render(w, r, http.StatusTooManyRequests, "error", errorPage{Title: "Too many attempts", Message: e.Message + "."})
 	default:
 		u.internalError(w, r, err)
 	}
@@ -266,6 +268,7 @@ func (u *UI) inventoryPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := access.Can(auth.PermInventoryEdit)
+	canManage := canEdit && (inv.Kind != store.InventoryAnsiblePlugin || access.Can(auth.PermPluginInventoryEdit))
 	fromGit := inv.Origin.FromGit()
 	// Nodes are edited only in static inventories defined here.
 	res, err := u.nodeResults(r, pname, iname, canEdit && !fromGit && inv.Kind == store.InventoryStatic)
@@ -273,10 +276,9 @@ func (u *UI) inventoryPage(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	canRefresh := canEdit && inv.Kind != store.InventoryStatic &&
-		(inv.Kind != store.InventoryAnsiblePlugin || access.Can(auth.PermPluginInventoryEdit))
+	canRefresh := canManage && inv.Kind != store.InventoryStatic
 	u.render(w, r, http.StatusOK, "inventory", inventoryData{
-		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canEdit && !fromGit, CanDetach: canEdit && fromGit,
+		Project: p, Inventory: inv, BaseURL: inventoryURL(pname, iname), CanEdit: canManage && !fromGit, CanDetach: canManage && fromGit,
 		CanRefresh: canRefresh, Results: res,
 		Crumbs: append(sectionCrumbs(pname, "inventories"), crumb{Label: iname}),
 	})

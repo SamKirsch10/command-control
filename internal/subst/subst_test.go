@@ -56,6 +56,10 @@ func TestQuotedValuesAreInertInARealShell(t *testing.T) {
 		`printf '[%s]' "pre ${option.v} post"`,
 		"printf '[%s]' 'pre ${option.v} post'",
 		`printf '[%s]' pre\'"${option.v}"`, // escaped quote outside, then a double-quoted ref
+		`printf '[%s]' \${option.v}`,
+		`printf '[%s]' "C:\${option.v}"`,
+		`printf '[%s]' "\${option.v}"`,
+		`printf '[%s]' \\${option.v}`,
 	}
 	wants := []func(v string) string{
 		func(v string) string { return "[" + v + "]" },
@@ -64,6 +68,10 @@ func TestQuotedValuesAreInertInARealShell(t *testing.T) {
 		func(v string) string { return "[pre " + v + " post]" },
 		func(v string) string { return "[pre " + v + " post]" },
 		func(v string) string { return "[pre'" + v + "]" },
+		func(v string) string { return "[\\" + v + "]" },
+		func(v string) string { return "[C:\\" + v + "]" },
+		func(v string) string { return "[\\" + v + "]" },
+		func(v string) string { return "[\\" + v + "]" },
 	}
 	for i, tmpl := range templates {
 		for _, v := range values {

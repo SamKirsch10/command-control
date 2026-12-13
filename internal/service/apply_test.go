@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -182,4 +184,41 @@ func createRepoRow(t *testing.T, f *fixture, projectID string) string {
 		t.Fatal(err)
 	}
 	return r.ID
+}
+
+func TestApplyPluginInventoryRBAC(t *testing.T) {
+	f := newFixture(t)
+	_, pa, editor, _, _ := f.projectWithRoles()
+	f.inventoryWithNodes(editor)
+
+	if _, err := f.svc.CreateInventory(pa, "web", InventoryInput{
+		Name: "aws", Kind: store.InventoryAnsiblePlugin,
+		Source: inventory.Source{Plugin: "amazon.aws.aws_ec2", Config: map[string]any{"plugin": "amazon.aws.aws_ec2"}, Runtime: jobs.RuntimeHost},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	jobDoc := `apiVersion: command-control/v1
+kind: Job
+metadata: {name: refresh-aws}
+spec:
+  targets: {inventory: prod}
+  steps:
+    - refresh: {inventory: aws}
+`
+	_, err := f.svc.Apply(editor, "web", []ApplyFile{{Path: "job.yaml", Content: []byte(jobDoc)}}, false)
+	wantKind(t, err, KindForbidden)
+
+	invDoc := `apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: aws}
+spec:
+  host_key_policy: insecure
+`
+	_, err = f.svc.Apply(editor, "web", []ApplyFile{{Path: "inv.yaml", Content: []byte(invDoc)}}, false)
+	wantKind(t, err, KindForbidden)
+
+	if _, err := f.svc.Apply(pa, "web", []ApplyFile{{Path: "job.yaml", Content: []byte(jobDoc)}}, false); err != nil {
+		t.Fatal(err)
+	}
 }

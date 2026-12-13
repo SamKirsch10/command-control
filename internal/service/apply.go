@@ -97,6 +97,23 @@ func (s *Service) Apply(ctx context.Context, project string, files []ApplyFile, 
 			perms[auth.PermPluginInventoryEdit] = true
 		case res.Kind == resources.KindInventory:
 			perms[auth.PermInventoryEdit] = true
+			if inv, err := s.store.GetInventoryByName(ctx, p.ID, res.Name); err == nil && inv.Kind == store.InventoryAnsiblePlugin {
+				perms[auth.PermPluginInventoryEdit] = true
+			} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return nil, err
+			}
+		case res.Kind == resources.KindJob:
+			perms[auth.PermJobEdit] = true
+			for _, st := range res.Job.Steps {
+				if st.Refresh == nil || strings.TrimSpace(st.Refresh.Inventory) == "" {
+					continue
+				}
+				if inv, err := s.store.GetInventoryByName(ctx, p.ID, strings.TrimSpace(st.Refresh.Inventory)); err == nil && inv.Kind == store.InventoryAnsiblePlugin {
+					perms[auth.PermPluginInventoryEdit] = true
+				} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+					return nil, err
+				}
+			}
 		default:
 			perms[auth.PermJobEdit] = true
 		}

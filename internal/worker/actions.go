@@ -39,7 +39,7 @@ func (x *execution) runActionStep(ctx context.Context, si int, nodes []workerapi
 	report := func(n, status, msg string, outputs map[string]string, end *time.Time) {
 		_ = x.rep.StepResult(x.rctx, workerapi.StepResult{
 			StepIndex: si, StepID: st.ID, Node: n, Status: status, Attempts: 1, Outputs: outputs,
-			Error: msg, StartedAt: &start, FinishedAt: end,
+			Error: x.out.masker.mask(msg), StartedAt: &start, FinishedAt: end,
 		})
 	}
 	for _, n := range nodes {

@@ -23,6 +23,7 @@ func (s *Server) Revoke(ctx context.Context, id string) error {
 		return err
 	}
 	s.Disconnect(id)
+	s.eng.SignalWorkerRevoked(id)
 	active, err := s.store.ListActiveExecutionsForWorker(ctx, w.Name)
 	if err != nil {
 		return err

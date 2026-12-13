@@ -27,6 +27,8 @@ const (
 	SignalWake = "wake"
 	// SignalCancel: an execution's cancel was requested.
 	SignalCancel = "cancel"
+	// SignalWorkerRevoke: a worker was revoked on another server.
+	SignalWorkerRevoke = "worker_revoke"
 )
 
 // Relay connects the hubs of servers that share a database, so live output
