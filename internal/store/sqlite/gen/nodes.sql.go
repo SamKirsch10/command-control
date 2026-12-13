@@ -21,6 +21,41 @@ func (q *Queries) CountNodes(ctx context.Context, inventoryID string) (int64, er
 	return count, err
 }
 
+const countNodesByProject = `-- name: CountNodesByProject :many
+SELECT i.id, count(n.id) AS cnt FROM inventories i
+LEFT JOIN nodes n ON n.inventory_id = i.id
+WHERE i.project_id = ?1
+GROUP BY i.id
+`
+
+type CountNodesByProjectRow struct {
+	ID  string
+	Cnt int64
+}
+
+func (q *Queries) CountNodesByProject(ctx context.Context, projectID string) ([]CountNodesByProjectRow, error) {
+	rows, err := q.db.QueryContext(ctx, countNodesByProject, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountNodesByProjectRow
+	for rows.Next() {
+		var i CountNodesByProjectRow
+		if err := rows.Scan(&i.ID, &i.Cnt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createNode = `-- name: CreateNode :one
 INSERT INTO nodes (id, inventory_id, name, hostname, port, username, tags, attributes, credential_id,
                    host_key, created_at, updated_at)

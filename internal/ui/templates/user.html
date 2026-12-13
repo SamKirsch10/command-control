@@ -16,8 +16,8 @@
   <dt>Global admin</dt><dd>{{if $u.IsAdmin}}yes{{if $u.AdminVia}}, and {{end}}{{end}}{{with $u.AdminVia}}through {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}{{end}}{{if and (not $u.IsAdmin) (not $u.AdminVia)}}no{{end}}</dd>
   <dt>Groups</dt><dd>{{range $u.Groups}}<a class="tag" href="/admin/groups/{{.ID}}">{{.Name}}</a> {{else}}<span class="muted">none</span>{{end}}</dd>
   <dt>Projects</dt><dd>{{range $u.Roles}}<a class="mono" href="/projects/{{.ProjectName}}/members">{{.ProjectName}}</a> <span class="role">{{.Role}}</span> {{else}}<span class="muted">no direct roles</span>{{end}}</dd>
-  <dt>Created</dt><dd>{{ts $u.CreatedAt}}</dd>
-  <dt>Last sign-in</dt><dd>{{if $u.LastLoginAt}}{{ts $u.LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</dd>
+  <dt>Created</dt><dd>{{ts $.Loc $u.CreatedAt}}</dd>
+  <dt>Last sign-in</dt><dd>{{if $u.LastLoginAt}}{{ts $.Loc $u.LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</dd>
 </dl>
 
 {{if not $d.Self}}

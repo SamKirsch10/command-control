@@ -263,6 +263,9 @@ func (a *Authenticator) authenticateToken(ctx context.Context, token string) (*P
 		return nil, ErrInvalidToken
 	}
 	u, err := a.q.GetUser(ctx, t.UserID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrInvalidToken
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +274,7 @@ func (a *Authenticator) authenticateToken(ctx context.Context, token string) (*P
 	}
 	// Record usage at most once a minute to avoid a write per request.
 	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) > time.Minute {
-		if err := a.q.TouchAPIToken(ctx, t.ID, store.Now()); err != nil {
+		if err := a.q.TouchAPIToken(ctx, t.ID, now); err != nil {
 			a.logger.Warn("recording API token use", "token", t.ID, "error", err)
 		}
 	}

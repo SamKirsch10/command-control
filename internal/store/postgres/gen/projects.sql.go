@@ -11,17 +11,18 @@ import (
 )
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (id, name, description, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, name, description, created_at, updated_at
+INSERT INTO projects (id, name, description, max_concurrent, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, name, description, created_at, updated_at, max_concurrent
 `
 
 type CreateProjectParams struct {
-	ID          string
-	Name        string
-	Description string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            string
+	Name          string
+	Description   string
+	MaxConcurrent int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
@@ -29,6 +30,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		arg.ID,
 		arg.Name,
 		arg.Description,
+		arg.MaxConcurrent,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -39,6 +41,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxConcurrent,
 	)
 	return i, err
 }
@@ -56,7 +59,7 @@ func (q *Queries) DeleteProject(ctx context.Context, id string) (int64, error) {
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, description, created_at, updated_at FROM projects WHERE id = $1
+SELECT id, name, description, created_at, updated_at, max_concurrent FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
@@ -68,12 +71,13 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxConcurrent,
 	)
 	return i, err
 }
 
 const getProjectByName = `-- name: GetProjectByName :one
-SELECT id, name, description, created_at, updated_at FROM projects WHERE name = $1
+SELECT id, name, description, created_at, updated_at, max_concurrent FROM projects WHERE name = $1
 `
 
 func (q *Queries) GetProjectByName(ctx context.Context, name string) (Project, error) {
@@ -85,12 +89,13 @@ func (q *Queries) GetProjectByName(ctx context.Context, name string) (Project, e
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxConcurrent,
 	)
 	return i, err
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, name, description, created_at, updated_at FROM projects WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, name, description, created_at, updated_at, max_concurrent FROM projects WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListProjectsParams struct {
@@ -113,6 +118,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MaxConcurrent,
 		); err != nil {
 			return nil, err
 		}
@@ -128,7 +134,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 }
 
 const listProjectsForUser = `-- name: ListProjectsForUser :many
-SELECT p.id, p.name, p.description, p.created_at, p.updated_at FROM projects p
+SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.max_concurrent FROM projects p
 WHERE p.id > $1 AND (
     EXISTS (SELECT 1 FROM role_bindings rb WHERE rb.project_id = p.id AND rb.user_id = $2)
     OR EXISTS (SELECT 1 FROM group_role_bindings grb JOIN user_group_members m ON m.group_id = grb.group_id
@@ -158,6 +164,7 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, arg ListProjectsForUs
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MaxConcurrent,
 		); err != nil {
 			return nil, err
 		}
@@ -173,19 +180,25 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, arg ListProjectsForUs
 }
 
 const updateProject = `-- name: UpdateProject :one
-UPDATE projects SET description = $1, updated_at = $2
-WHERE id = $3
-RETURNING id, name, description, created_at, updated_at
+UPDATE projects SET description = $1, max_concurrent = $2, updated_at = $3
+WHERE id = $4
+RETURNING id, name, description, created_at, updated_at, max_concurrent
 `
 
 type UpdateProjectParams struct {
-	Description string
-	UpdatedAt   time.Time
-	ID          string
+	Description   string
+	MaxConcurrent int32
+	UpdatedAt     time.Time
+	ID            string
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
-	row := q.db.QueryRowContext(ctx, updateProject, arg.Description, arg.UpdatedAt, arg.ID)
+	row := q.db.QueryRowContext(ctx, updateProject,
+		arg.Description,
+		arg.MaxConcurrent,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	var i Project
 	err := row.Scan(
 		&i.ID,
@@ -193,6 +206,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxConcurrent,
 	)
 	return i, err
 }

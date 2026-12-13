@@ -20,7 +20,7 @@
   <div><dt>Targets</dt><dd><span>{{$d.Job.Spec.Targets.Inventory}}</span>{{with $d.Job.Spec.Targets.Filter}} · <code>{{.}}</code>{{end}}</dd></div>
   <div><dt>Strategy</dt><dd>{{$d.Job.Spec.Strategy.Order}}, {{$d.Job.Spec.Strategy.Parallelism}} at a time, {{$d.Job.Spec.Strategy.NodeFailure}} on failure</dd></div>
   <div><dt>Timeout</dt><dd>{{if $d.Job.Spec.Timeout}}{{$d.Job.Spec.Timeout}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
-  <div><dt>Version</dt><dd>{{$d.Job.Version}} · updated {{ts $d.Job.UpdatedAt}}</dd></div>
+  <div><dt>Version</dt><dd>{{$d.Job.Version}} · updated {{ts $.Loc $d.Job.UpdatedAt}}</dd></div>
 </dl>
 
 <section class="section">
@@ -63,7 +63,7 @@
 
 <section class="section">
   <h2>Recent executions</h2>
-  {{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions)}}
+  {{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions "Loc" $.Loc)}}
 </section>
 
 <section class="section">

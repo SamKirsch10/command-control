@@ -22,7 +22,7 @@
         <td>{{if .OIDCSubject}}<span class="tag">single sign-on</span>{{else}}password{{end}}</td>
         <td>{{if .IsAdmin}}<span class="status status-succeeded">admin</span>{{end}}{{with $via}} <span class="muted small">through {{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}</span>{{end}}{{if and (not .IsAdmin) (not $via)}}<span class="muted">no</span>{{end}}</td>
         <td>{{if .Disabled}}<span class="status status-failed">disabled</span>{{else}}active{{end}}</td>
-        <td class="small">{{if .LastLoginAt}}{{ts .LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="small">{{if .LastLoginAt}}{{ts $.Loc .LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</td>
         <td class="actions">{{if ne .ID $d.Me}}
           <form method="post" action="/admin/users/{{.ID}}/admin"><input type="hidden" name="back" value="list">
             <input type="hidden" name="admin" value="{{if .IsAdmin}}0{{else}}1{{end}}"><button type="submit" class="link-button">{{if .IsAdmin}}Remove admin{{else}}Make admin{{end}}</button></form>

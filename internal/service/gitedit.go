@@ -48,6 +48,9 @@ func (s *Service) GitJobFile(ctx context.Context, project, name, desc string, sp
 	if err != nil || s.mirrors == nil || r.LastCommit == "" {
 		return j.Origin.Path, doc, nil
 	}
+	if err := s.ensureMirrorCommit(ctx, r, r.LastCommit); err != nil {
+		return j.Origin.Path, doc, nil
+	}
 	files, err := s.mirrors.ResourceFiles(r.ID, r.LastCommit, r.ResourceDir)
 	if err != nil {
 		return j.Origin.Path, doc, nil

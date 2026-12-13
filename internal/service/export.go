@@ -36,6 +36,14 @@ func (s *Service) Export(ctx context.Context, project string, refs []string) (st
 	if err != nil {
 		return "", err
 	}
+	credNames, err := s.credentialNames(ctx, p.ID)
+	if err != nil {
+		return "", err
+	}
+	repoNames, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return "", err
+	}
 	type doc struct {
 		kind, name string
 		yaml       []byte
@@ -61,7 +69,7 @@ func (s *Service) Export(ctx context.Context, project string, refs []string) (st
 			}
 			for _, inv := range invs {
 				if want.has(kind, inv.Name) {
-					y, err := s.inventoryYAML(ctx, inv)
+					y, err := s.inventoryYAMLWith(ctx, inv, credNames)
 					if err := add(kind, inv.Name, y, err); err != nil {
 						return "", err
 					}
@@ -91,7 +99,7 @@ func (s *Service) Export(ctx context.Context, project string, refs []string) (st
 			}
 			for _, sc := range scs {
 				if want.has(kind, sc.Name) {
-					v := s.scheduleView(ctx, sc, names)
+					v := s.scheduleViewFrom(sc, names, repoNames)
 					y, err := resources.Marshal(kind, jobs.Metadata{Name: sc.Name, Description: sc.Description}, v.Spec)
 					if err := add(kind, sc.Name, y, err); err != nil {
 						return "", err
@@ -105,7 +113,7 @@ func (s *Service) Export(ctx context.Context, project string, refs []string) (st
 			}
 			for _, w := range whs {
 				if want.has(kind, w.Name) {
-					v := s.webhookView(ctx, w, names)
+					v := s.webhookViewFrom(w, names, credNames, repoNames)
 					if v.Spec.Auth.Credential == "" {
 						notes = append(notes, fmt.Sprintf("Webhook %s has a generated secret, which can't go into Git: give it auth.credential (a generic credential holding the secret) before committing it.", w.Name))
 					}
@@ -122,7 +130,7 @@ func (s *Service) Export(ctx context.Context, project string, refs []string) (st
 			}
 			for _, cr := range crs {
 				if want.has(kind, cr.Name) {
-					v := s.chainRuleView(ctx, cr, names)
+					v := s.chainRuleViewFrom(cr, names, repoNames)
 					y, err := resources.Marshal(kind, jobs.Metadata{Name: cr.Name}, v.Spec)
 					if err := add(kind, cr.Name, y, err); err != nil {
 						return "", err

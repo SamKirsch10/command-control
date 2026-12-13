@@ -15,10 +15,15 @@ import (
 func timeCol(t time.Time) string              { return ts(t) }
 func nullTimeCol(t *time.Time) sql.NullString { return nullTS(t) }
 func jsonCol[T any](v T, empty string) string { return store.EncodeJSON(v, empty) }
-func rawCol(r json.RawMessage) string         { return string(r) }
-func intCol(n int) int64                      { return int64(n) }
-func nullIntCol(n *int) sql.NullInt64         { return nullInt(n) }
-func fromNullIntCol(n sql.NullInt64) *int     { return fromNullInt(n) }
+func rawCol(r json.RawMessage) string {
+	if len(r) == 0 {
+		return "{}"
+	}
+	return string(r)
+}
+func intCol(n int) int64                  { return int64(n) }
+func nullIntCol(n *int) sql.NullInt64     { return nullInt(n) }
+func fromNullIntCol(n sql.NullInt64) *int { return fromNullInt(n) }
 
 // conv collects conversion errors from several columns of a row.
 type conv struct{ err error }

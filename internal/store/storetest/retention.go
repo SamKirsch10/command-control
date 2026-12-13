@@ -3,7 +3,9 @@ package storetest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,4 +72,60 @@ func testRetention(t *testing.T, s store.Store) {
 		t.Fatal("still there")
 	}
 	_ = j3
+
+	// Project B's identically named syncs must not mix with Project A's in ListExcessExecutions.
+	p2 := mustProject(t, s, "other")
+	mkOther := func(finished *time.Time) string {
+		ex, err := s.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: p2.ID, Kind: store.KindSystem, JobName: "inventory/aws",
+			Spec: json.RawMessage(`{}`), Trigger: "manual"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if finished != nil {
+			if ok, err := s.FinishExecution(ctx, ex.ID, store.ExecSucceeded, "", *finished); err != nil || !ok {
+				t.Fatalf("finish: %v %v", ok, err)
+			}
+		}
+		return ex.ID
+	}
+	s2 := mkOther(&recent)
+	mkOther(&recent)
+	excessCross, err := s.ListExcessExecutions(ctx, 2, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(excessCross, s2) {
+		t.Fatalf("cross-project eviction included %q: %v", s2, excessCross)
+	}
+
+	// WithLock serializes callers on the same key and honors canceled contexts.
+	var overlap atomic.Int32
+	var active atomic.Int32
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- s.WithLock(ctx, "storetest-key", func() error {
+			if active.Add(1) > 1 {
+				overlap.Add(1)
+			}
+			close(held)
+			<-release
+			active.Add(-1)
+			return nil
+		})
+	}()
+	<-held
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	if err := s.WithLock(cctx, "storetest-key", func() error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("canceled WithLock = %v, want DeadlineExceeded", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("WithLock holder: %v", err)
+	}
+	if overlap.Load() != 0 {
+		t.Fatal("WithLock allowed overlapping holders")
+	}
 }

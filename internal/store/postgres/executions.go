@@ -188,12 +188,50 @@ func (q queries) ListQueuedExecutions(ctx context.Context, limit int) ([]store.E
 	return toExecutions(rows)
 }
 
+func (q queries) ListQueuedExecutionsAfter(ctx context.Context, afterID string, limit int) ([]store.Execution, error) {
+	rows, err := q.q.ListQueuedExecutionsAfter(ctx, gen.ListQueuedExecutionsAfterParams{AfterID: afterID, MaxRows: intCol(store.NormalizeLimit(limit))})
+	if err != nil {
+		return nil, mapErr(err, "list queued executions")
+	}
+	return toExecutions(rows)
+}
+
 func (q queries) CountJobExecutions(ctx context.Context, jobID string) (store.JobExecutionCounts, error) {
 	r, err := q.q.CountJobExecutions(ctx, sql.NullString{String: jobID, Valid: true})
 	if err != nil {
 		return store.JobExecutionCounts{}, mapErr(err, "count job executions")
 	}
 	return store.JobExecutionCounts{Active: int64(r.Active), Pending: int64(r.Pending)}, nil
+}
+
+func (q queries) CountProjectExecutions(ctx context.Context, projectID string) (int64, error) {
+	n, err := q.q.CountProjectExecutions(ctx, projectID)
+	return n, mapErr(err, "count project executions")
+}
+
+func (q queries) ListRunningExecutions(ctx context.Context, limit int) ([]store.Execution, error) {
+	rows, err := q.q.ListRunningExecutions(ctx, intCol(store.NormalizeLimit(limit)))
+	if err != nil {
+		return nil, mapErr(err, "list running executions")
+	}
+	return toExecutions(rows)
+}
+
+func (q queries) CountActiveExecutionsByWorker(ctx context.Context) (map[string]int, error) {
+	rows, err := q.q.CountActiveExecutionsByWorker(ctx)
+	if err != nil {
+		return nil, mapErr(err, "count active worker executions")
+	}
+	out := make(map[string]int, len(rows))
+	for _, r := range rows {
+		out[r.Worker] = int(r.Cnt)
+	}
+	return out, nil
+}
+
+func (q queries) ListProjectExecutionIDs(ctx context.Context, projectID string) ([]string, error) {
+	ids, err := q.q.ListProjectExecutionIDs(ctx, projectID)
+	return ids, mapErr(err, "list project execution ids")
 }
 
 func transitioned(n int64, err error, what string) (bool, error) {
@@ -250,27 +288,8 @@ func (q queries) ListExpiredExecutions(ctx context.Context, cutoff time.Time, li
 }
 
 func (q queries) ListExcessExecutions(ctx context.Context, keep, limit int) ([]string, error) {
-	groups, err := q.q.ListExecutionGroupsOver(ctx, intCol(keep))
-	if err != nil {
-		return nil, mapErr(err, "list execution groups")
-	}
-	var out []string
-	for _, g := range groups {
-		if len(out) >= limit {
-			break
-		}
-		rows, err := q.q.ListGroupExecutionsAfter(ctx, gen.ListGroupExecutionsAfterParams{Kind: g.Kind, GroupKey: g.GroupKey,
-			SkipRows: intCol(keep), MaxRows: intCol(limit - len(out))})
-		if err != nil {
-			return nil, mapErr(err, "list excess executions")
-		}
-		for _, r := range rows {
-			if store.ExecutionFinished(r.Status) {
-				out = append(out, r.ID)
-			}
-		}
-	}
-	return out, nil
+	ids, err := q.q.ListExcessExecutions(ctx, gen.ListExcessExecutionsParams{KeepRows: intCol(keep), MaxRows: intCol(store.NormalizeLimit(limit))})
+	return ids, mapErr(err, "list excess executions")
 }
 
 func (q queries) DeleteFinishedExecution(ctx context.Context, id string) (bool, error) {

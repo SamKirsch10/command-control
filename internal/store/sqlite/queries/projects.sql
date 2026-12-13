@@ -1,6 +1,6 @@
 -- name: CreateProject :one
-INSERT INTO projects (id, name, description, created_at, updated_at)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(created_at), sqlc.arg(updated_at))
+INSERT INTO projects (id, name, description, max_concurrent, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(max_concurrent), sqlc.arg(created_at), sqlc.arg(updated_at))
 RETURNING *;
 
 -- name: GetProject :one
@@ -22,7 +22,7 @@ ORDER BY p.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: UpdateProject :one
-UPDATE projects SET description = sqlc.arg(description), updated_at = sqlc.arg(updated_at)
+UPDATE projects SET description = sqlc.arg(description), max_concurrent = sqlc.arg(max_concurrent), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

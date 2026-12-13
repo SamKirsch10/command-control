@@ -50,7 +50,7 @@ curl -X POST -H "{{$w.AuthHeader}}: sha256=$sig" -H 'Content-Type: application/j
     <tbody>
     {{range $d.Deliveries}}
       <tr>
-        <td class="small nowrap">{{ts .ReceivedAt}}</td>
+        <td class="small nowrap">{{ts $.Loc .ReceivedAt}}</td>
         <td><span class="status status-{{eventClass .Status}}">{{.Status}}</span> <span class="muted small">{{.HTTPStatus}}</span></td>
         <td>{{with .ExecutionID}}<a class="mono" href="/projects/{{$d.Project}}/executions/{{.}}">{{short .}}</a>{{end}}</td>
         <td class="small">{{.Message}}</td>

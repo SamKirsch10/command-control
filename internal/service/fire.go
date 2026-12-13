@@ -43,16 +43,23 @@ func (s *Service) RunDueSchedules(ctx context.Context, now time.Time) {
 
 func (s *Service) fireSchedule(ctx context.Context, sc store.Schedule, now time.Time) {
 	spec := triggers.ScheduleSpec{Cron: sc.Cron, Timezone: sc.Timezone}
-	// The fire times since the scheduler last looked (normally just one).
-	fires := []time.Time{*sc.NextFireAt}
-	for len(fires) < 10000 {
-		n := spec.Next(fires[len(fires)-1], 1)
+	// Advance through all fire times <= now without retaining an unbounded slice.
+	latest := *sc.NextFireAt
+	prev := latest
+	var missedHead []time.Time
+	missedCount := 0
+	for range 1_000_000 {
+		n := spec.Next(latest, 1)
 		if len(n) == 0 || n[0].After(now) {
 			break
 		}
-		fires = append(fires, n[0])
+		if len(missedHead) < maxMissedEvents {
+			missedHead = append(missedHead, latest)
+		}
+		missedCount++
+		prev = latest
+		latest = n[0]
 	}
-	latest := fires[len(fires)-1]
 	var next *time.Time
 	if n := spec.Next(now, 1); len(n) == 1 {
 		next = &n[0]
@@ -70,19 +77,26 @@ func (s *Service) fireSchedule(ctx context.Context, sc store.Schedule, now time.
 			s.logger.Error("recording schedule event", "schedule", sc.Name, "error", err)
 		}
 	}
-	missed := fires
 	run, note := false, ""
+	totalMissed := missedCount + 1
+	lastMissed := latest
 	switch {
 	case now.Sub(latest) <= onTime:
-		missed, run = fires[:len(fires)-1], true
+		totalMissed, lastMissed, run = missedCount, prev, true
 	case sc.Misfire == store.MisfireRunOnce && now.Sub(latest) <= sc.MisfireGrace:
-		missed, run = fires[:len(fires)-1], true
+		totalMissed, lastMissed, run = missedCount, prev, true
 		note = fmt.Sprintf("catch-up run: the scheduler wasn't running at %s (misfire: run-once)", latest.UTC().Format(time.RFC3339))
 	}
-	for i, at := range missed {
-		if i == maxMissedEvents-1 && len(missed) > maxMissedEvents {
-			event(missed[len(missed)-1], store.ScheduleMissed, "", fmt.Sprintf("and %d more fire times through this one; the scheduler wasn't running", len(missed)-i-1))
+	for i := 0; i < totalMissed; i++ {
+		if i == maxMissedEvents-1 && totalMissed > maxMissedEvents {
+			event(lastMissed, store.ScheduleMissed, "", fmt.Sprintf("and %d more fire times through this one; the scheduler wasn't running", totalMissed-i-1))
 			break
+		}
+		var at time.Time
+		if i < len(missedHead) {
+			at = missedHead[i]
+		} else {
+			at = latest
 		}
 		event(at, store.ScheduleMissed, "", "the scheduler wasn't running")
 	}
@@ -296,7 +310,7 @@ func (s *Service) evalOutputs(ctx context.Context, ex store.Execution, spec jobs
 	}
 	steps := map[string]map[string]map[string]string{}
 	for _, r := range results {
-		if len(r.Outputs) == 0 {
+		if r.Status == store.ResultSkipped {
 			continue
 		}
 		if steps[r.StepID] == nil {
@@ -304,12 +318,22 @@ func (s *Service) evalOutputs(ctx context.Context, ex store.Execution, spec jobs
 		}
 		steps[r.StepID][r.NodeName] = r.Outputs
 	}
+	secret := map[string]bool{}
+	for _, o := range spec.Options {
+		secret[o.Name] = o.Type == jobs.OptionSecret
+	}
+	opts := make(map[string]string, len(ex.Options))
+	for k, v := range ex.Options {
+		if !secret[k] {
+			opts[k] = v
+		}
+	}
 	project := ""
 	if p, err := s.store.GetProject(ctx, ex.ProjectID); err == nil {
 		project = p.Name
 	}
 	return jobs.EvalOutputs(spec, jobs.OutputContext{
-		Options: ex.Options, JobName: ex.JobName, Project: project, ExecutionID: ex.ID, Trigger: ex.Trigger, User: ex.TriggeredByName, Steps: steps,
+		Options: opts, JobName: ex.JobName, Project: project, ExecutionID: ex.ID, Trigger: ex.Trigger, User: ex.TriggeredByName, Steps: steps,
 	})
 }
 

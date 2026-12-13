@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	svc.UseGit(mirrors, service.GitOptions{AllowLocalURLs: true})
-	eng.UseSystem(svc, mirrors.Snapshot)
+	eng.UseSystem(svc, svc.SnapshotRepository)
 	w, err := worker.New(config.Worker{Name: "test", Capacity: 2}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container"}}))
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +363,7 @@ func TestMalformedRequestsAndSpec(t *testing.T) {
 	resp, body := do("POST", "/api/v1/projects", "{not json")
 	wantStatus(t, resp, body, 400, "bad_request")
 	resp, body = do("POST", "/api/v1/projects", `{"name":"`+strings.Repeat("x", 2<<20)+`"}`)
-	wantStatus(t, resp, body, 400, "")
+	wantStatus(t, resp, body, http.StatusRequestEntityTooLarge, "body_too_large")
 	resp, body = do("GET", "/api/v1/nope", "")
 	wantStatus(t, resp, body, 404, "not_found")
 
@@ -448,6 +448,16 @@ func TestCredentialsInventoriesAndNodes(t *testing.T) {
 		t.Fatalf("update node = %s", upd.Body)
 	}
 
+	lim := 2
+	p1, _ := admin.ListNodesWithResponse(ctx, "web", "prod", &client.ListNodesParams{Limit: &lim})
+	if p1.JSON200 == nil || len(p1.JSON200.Items) != 2 || p1.JSON200.NextCursor == nil {
+		t.Fatalf("nodes page 1 = %s", p1.Body)
+	}
+	p2, _ := admin.ListNodesWithResponse(ctx, "web", "prod", &client.ListNodesParams{Limit: &lim, Cursor: p1.JSON200.NextCursor})
+	if p2.JSON200 == nil || len(p2.JSON200.Items) != 1 || p2.JSON200.NextCursor != nil {
+		t.Fatalf("nodes page 2 = %s", p2.Body)
+	}
+
 	inUse, _ := admin.DeleteCredentialWithResponse(ctx, "web", "deploy")
 	wantStatus(t, inUse.HTTPResponse, inUse.Body, 409, "credential_in_use")
 
@@ -467,4 +477,35 @@ func deref[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+func TestCredentialTypesAuthAndBodyLimit(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+
+	unauth, err := e.client("").ListCredentialTypesWithResponse(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, unauth.HTTPResponse, unauth.Body, http.StatusUnauthorized, "unauthenticated")
+
+	admin := e.user("admin", true)
+	authed, err := admin.ListCredentialTypesWithResponse(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, authed.HTTPResponse, authed.Body, http.StatusOK, "")
+
+	tok := e.tokenFor("admin")
+	oversized := `{"name":"big","description":"` + strings.Repeat("a", (1<<20)+64) + `"}`
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, e.srv.URL+api.BasePath+"/projects", strings.NewReader(oversized))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	wantStatus(t, resp, body, http.StatusRequestEntityTooLarge, "body_too_large")
 }

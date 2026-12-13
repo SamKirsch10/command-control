@@ -5,6 +5,7 @@ import (
 	"time"
 
 	apigen "github.com/samkirsch10/command-control/internal/api/gen"
+	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -83,6 +84,9 @@ func toNode(v service.NodeView) apigen.Node {
 // --- credentials
 
 func (h *handlers) ListCredentialTypes(ctx context.Context, _ apigen.ListCredentialTypesRequestObject) (apigen.ListCredentialTypesResponseObject, error) {
+	if p, _ := auth.FromContext(ctx); p == nil {
+		return nil, &service.Error{Kind: service.KindUnauthenticated, Code: "unauthenticated", Message: "authentication required"}
+	}
 	types := service.CredentialTypes()
 	items := make([]apigen.CredentialType, len(types))
 	for i, t := range types {
@@ -221,7 +225,8 @@ func (h *handlers) DeleteInventory(ctx context.Context, req apigen.DeleteInvento
 // --- nodes
 
 func (h *handlers) ListNodes(ctx context.Context, req apigen.ListNodesRequestObject) (apigen.ListNodesResponseObject, error) {
-	nodes, err := h.svc.ListNodes(ctx, req.Project, req.Inventory, deref(req.Params.Filter))
+	nodes, next, err := h.svc.ListNodesPage(ctx, req.Project, req.Inventory, deref(req.Params.Filter),
+		store.Page{After: deref(req.Params.Cursor), Limit: deref(req.Params.Limit)})
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +234,7 @@ func (h *handlers) ListNodes(ctx context.Context, req apigen.ListNodesRequestObj
 	for i, n := range nodes {
 		items[i] = toNode(n)
 	}
-	return apigen.ListNodes200JSONResponse{Items: items}, nil
+	return apigen.ListNodes200JSONResponse{Items: items, NextCursor: optional(next)}, nil
 }
 
 func (h *handlers) CreateNode(ctx context.Context, req apigen.CreateNodeRequestObject) (apigen.CreateNodeResponseObject, error) {

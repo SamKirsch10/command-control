@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,11 +38,66 @@ type Shared struct {
 	bucket Bucket
 	prefix string
 	cache  *objectCache
+
+	finMu    sync.Mutex
+	finLocks map[string]*finLock
+
+	loadMu   sync.Mutex
+	inflight map[string]*inflightLoad
 }
+
+type finLock struct {
+	mu   sync.RWMutex
+	refs int
+}
+
+type inflightLoad struct {
+	done   chan struct{}
+	chunks []Chunk
+	err    error
+}
+
+const defaultObjectCacheBytes = 64 << 20
 
 // NewShared creates a database-backed store; bucket may be nil.
 func NewShared(st store.Store, bucket Bucket, prefix string) *Shared {
-	return &Shared{st: st, bucket: bucket, prefix: objectPrefix(prefix), cache: newObjectCache(16)}
+	return &Shared{
+		st:       st,
+		bucket:   bucket,
+		prefix:   objectPrefix(prefix),
+		cache:    newObjectCache(defaultObjectCacheBytes),
+		finLocks: map[string]*finLock{},
+		inflight: map[string]*inflightLoad{},
+	}
+}
+
+func (s *Shared) lockFinalize(id string, write bool) func() {
+	s.finMu.Lock()
+	fl := s.finLocks[id]
+	if fl == nil {
+		fl = &finLock{}
+		s.finLocks[id] = fl
+	}
+	fl.refs++
+	s.finMu.Unlock()
+	if write {
+		fl.mu.Lock()
+	} else {
+		fl.mu.RLock()
+	}
+	return func() {
+		if write {
+			fl.mu.Unlock()
+		} else {
+			fl.mu.RUnlock()
+		}
+		s.finMu.Lock()
+		fl.refs--
+		if fl.refs == 0 && s.finLocks[id] == fl {
+			delete(s.finLocks, id)
+		}
+		s.finMu.Unlock()
+	}
 }
 
 func toRow(c Chunk) store.LogChunk {
@@ -64,19 +120,34 @@ func (s *Shared) Append(ctx context.Context, id string, chunks []Chunk) error {
 	if !idRe.MatchString(id) {
 		return fmt.Errorf("invalid execution id %q", id)
 	}
-	if _, done, err := s.state(ctx, id); err != nil {
-		return err
-	} else if done {
-		return fmt.Errorf("output of %s: %w", id, ErrFinalized)
-	}
+	defer s.lockFinalize(id, false)()
 	rows := make([]store.LogChunk, len(chunks))
 	for i, c := range chunks {
 		rows[i] = toRow(c)
 	}
-	return s.st.WithTx(ctx, func(q store.Queries) error { return q.AppendLogChunks(ctx, id, rows) })
+	return s.st.WithTx(ctx, func(q store.Queries) error {
+		if _, err := q.GetLogState(ctx, id); err == nil {
+			return fmt.Errorf("output of %s: %w", id, ErrFinalized)
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		if err := q.AppendLogChunks(ctx, id, rows); err != nil {
+			return err
+		}
+		// Re-check inside the tx to catch a Finalize that committed concurrently.
+		if _, err := q.GetLogState(ctx, id); err == nil {
+			return fmt.Errorf("output of %s: %w", id, ErrFinalized)
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Shared) Read(ctx context.Context, id string, after int64, limit int) ([]Chunk, bool, error) {
+	if limit <= 0 {
+		return nil, false, nil
+	}
 	st, done, err := s.state(ctx, id)
 	if err != nil {
 		return nil, false, err
@@ -91,7 +162,7 @@ func (s *Shared) Read(ctx context.Context, id string, after int64, limit int) ([
 			i++
 		}
 		end := min(len(all), i+limit)
-		return all[i:end], end < len(all), nil
+		return slices.Clone(all[i:end]), end < len(all), nil
 	}
 	rows, err := s.st.ReadLogChunks(ctx, id, after, limit+1)
 	if err != nil {
@@ -108,25 +179,52 @@ func (s *Shared) Read(ctx context.Context, id string, after int64, limit int) ([
 	return out, more, nil
 }
 
-// object reads and decodes an uploaded output, through a small cache:
-// readers page through it.
+// object reads and decodes an uploaded output, through a small cache and
+// singleflight deduplication: readers page through it.
 func (s *Shared) object(ctx context.Context, id, key string) ([]Chunk, error) {
 	if c, ok := s.cache.get(id); ok {
 		return c, nil
 	}
+	s.loadMu.Lock()
+	if cur := s.inflight[id]; cur != nil {
+		s.loadMu.Unlock()
+		select {
+		case <-cur.done:
+			return cur.chunks, cur.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	cur := &inflightLoad{done: make(chan struct{})}
+	s.inflight[id] = cur
+	s.loadMu.Unlock()
+
+	defer func() {
+		s.loadMu.Lock()
+		if s.inflight[id] == cur {
+			delete(s.inflight, id)
+		}
+		s.loadMu.Unlock()
+		close(cur.done)
+	}()
+
 	data, err := s.bucket.Get(ctx, key)
 	if err != nil {
-		return nil, fmt.Errorf("reading output of %s: %w", id, err)
+		cur.err = fmt.Errorf("reading output of %s: %w", id, err)
+		return nil, cur.err
 	}
 	chunks, err := decodeObject(data)
 	if err != nil {
-		return nil, fmt.Errorf("reading output of %s: %w", id, err)
+		cur.err = fmt.Errorf("reading output of %s: %w", id, err)
+		return nil, cur.err
 	}
 	s.cache.put(id, chunks)
+	cur.chunks = chunks
 	return chunks, nil
 }
 
 func (s *Shared) Finalize(ctx context.Context, id string) error {
+	defer s.lockFinalize(id, true)()
 	if _, done, err := s.state(ctx, id); err != nil || done {
 		return err
 	}
@@ -140,19 +238,14 @@ func (s *Shared) Finalize(ctx context.Context, id string) error {
 	// Upload, then swap the rows for the object. Output appended meanwhile
 	// (a late report) makes it upload again.
 	for range 3 {
-		all, err := s.readAllRows(ctx, id)
+		data, last, count, err := s.streamEncodeRows(ctx, id)
 		if err != nil {
 			return err
 		}
-		if len(all) == 0 {
+		if count == 0 {
 			return s.st.FinalizeLog(ctx, id, "", 0)
 		}
-		last := all[len(all)-1].Seq
 		key := s.prefix + id + ".jsonl.gz"
-		data, err := encodeObject(all)
-		if err != nil {
-			return err
-		}
 		if err := s.bucket.Put(ctx, key, data); err != nil {
 			return fmt.Errorf("uploading output of %s: %w", id, err)
 		}
@@ -180,7 +273,7 @@ func (s *Shared) Finalize(ctx context.Context, id string) error {
 
 // FinalizeStale finalizes the output of executions that finished over a
 // minute ago but whose finalize failed, such as an upload while the bucket
-// was unreachable. It returns how many it finalized.
+// was unreachable. It returns how many it finalized and any errors encountered.
 func (s *Shared) FinalizeStale(ctx context.Context) (int, error) {
 	now := time.Now()
 	ids, err := s.st.ListUnfinalizedLogs(ctx, now.Add(-time.Minute), now.Add(-time.Hour), 100)
@@ -188,31 +281,43 @@ func (s *Shared) FinalizeStale(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	n := 0
+	var errs []error
 	for _, id := range ids {
 		if err := s.Finalize(ctx, id); err != nil {
-			return n, err
+			errs = append(errs, err)
+			continue
 		}
 		n++
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }
 
-func (s *Shared) readAllRows(ctx context.Context, id string) ([]Chunk, error) {
-	var out []Chunk
+func (s *Shared) streamEncodeRows(ctx context.Context, id string) (data []byte, lastSeq int64, count int, err error) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	enc := json.NewEncoder(zw)
 	after := int64(0)
 	for {
 		rows, err := s.st.ReadLogChunks(ctx, id, after, 5000)
 		if err != nil {
-			return nil, err
+			return nil, 0, 0, err
 		}
 		for _, r := range rows {
-			out = append(out, fromRow(r))
+			if err := enc.Encode(fromRow(r)); err != nil {
+				return nil, 0, 0, err
+			}
+			lastSeq = r.Seq
+			count++
 		}
 		if len(rows) < 5000 {
-			return out, nil
+			break
 		}
 		after = rows[len(rows)-1].Seq
 	}
+	if err := zw.Close(); err != nil {
+		return nil, 0, 0, err
+	}
+	return buf.Bytes(), lastSeq, count, nil
 }
 
 func (s *Shared) Delete(ctx context.Context, id string) error {
@@ -240,23 +345,6 @@ func (s *Shared) LastSeq(ctx context.Context, id string) (int64, error) {
 	return s.st.MaxLogSeq(ctx, id)
 }
 
-// encodeObject writes chunks as gzipped JSON lines, the filesystem store's
-// finalized format.
-func encodeObject(chunks []Chunk) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	enc := json.NewEncoder(zw)
-	for _, c := range chunks {
-		if err := enc.Encode(c); err != nil {
-			return nil, err
-		}
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 func decodeObject(data []byte) ([]Chunk, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -276,16 +364,30 @@ func decodeObject(data []byte) ([]Chunk, error) {
 	}
 }
 
-// objectCache keeps a few decoded objects, least recently used out.
-type objectCache struct {
-	mu    sync.Mutex
-	max   int
-	order []string
-	items map[string][]Chunk
+type cachedObject struct {
+	chunks []Chunk
+	bytes  int
 }
 
-func newObjectCache(max int) *objectCache {
-	return &objectCache{max: max, items: map[string][]Chunk{}}
+// objectCache keeps decoded objects bounded by total byte size, least recently used out.
+type objectCache struct {
+	mu       sync.Mutex
+	maxBytes int
+	curBytes int
+	order    []string
+	items    map[string]cachedObject
+}
+
+func newObjectCache(maxBytes int) *objectCache {
+	return &objectCache{maxBytes: maxBytes, items: map[string]cachedObject{}}
+}
+
+func chunkSliceBytes(chunks []Chunk) int {
+	n := len(chunks) * 96
+	for _, c := range chunks {
+		n += len(c.Data) + len(c.Node) + len(c.Stream)
+	}
+	return max(n, 1)
 }
 
 func (c *objectCache) get(id string) ([]Chunk, bool) {
@@ -295,24 +397,39 @@ func (c *objectCache) get(id string) ([]Chunk, bool) {
 	if ok {
 		c.touch(id)
 	}
-	return v, ok
+	return v.chunks, ok
 }
 
 func (c *objectCache) put(id string, v []Chunk) {
+	size := chunkSliceBytes(v)
+	if c.maxBytes > 0 && size > c.maxBytes/4 {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.items[id]; !ok && len(c.order) >= c.max {
-		delete(c.items, c.order[0])
+	if prev, ok := c.items[id]; ok {
+		c.curBytes -= prev.bytes
+		delete(c.items, id)
+		c.order = removeString(c.order, id)
+	}
+	for c.curBytes+size > c.maxBytes && len(c.order) > 0 {
+		oldest := c.order[0]
+		c.curBytes -= c.items[oldest].bytes
+		delete(c.items, oldest)
 		c.order = c.order[1:]
 	}
-	c.items[id] = v
+	c.items[id] = cachedObject{chunks: v, bytes: size}
+	c.curBytes += size
 	c.touch(id)
 }
 
 func (c *objectCache) drop(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.items, id)
+	if prev, ok := c.items[id]; ok {
+		c.curBytes -= prev.bytes
+		delete(c.items, id)
+	}
 	c.order = removeString(c.order, id)
 }
 

@@ -12,6 +12,40 @@ import (
 	"time"
 )
 
+const countActiveExecutionsByWorker = `-- name: CountActiveExecutionsByWorker :many
+SELECT worker, count(*) AS cnt FROM executions
+WHERE status IN ('dispatched', 'running') AND worker != ''
+GROUP BY worker
+`
+
+type CountActiveExecutionsByWorkerRow struct {
+	Worker string
+	Cnt    int64
+}
+
+func (q *Queries) CountActiveExecutionsByWorker(ctx context.Context) ([]CountActiveExecutionsByWorkerRow, error) {
+	rows, err := q.db.QueryContext(ctx, countActiveExecutionsByWorker)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountActiveExecutionsByWorkerRow
+	for rows.Next() {
+		var i CountActiveExecutionsByWorkerRow
+		if err := rows.Scan(&i.Worker, &i.Cnt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countJobExecutions = `-- name: CountJobExecutions :one
 SELECT
     count(CASE WHEN status IN ('dispatched', 'running') THEN 1 END) AS active,
@@ -29,6 +63,18 @@ func (q *Queries) CountJobExecutions(ctx context.Context, jobID sql.NullString) 
 	var i CountJobExecutionsRow
 	err := row.Scan(&i.Active, &i.Pending)
 	return i, err
+}
+
+const countProjectExecutions = `-- name: CountProjectExecutions :one
+SELECT count(*) FROM executions
+WHERE project_id = $1 AND kind != 'system' AND status IN ('dispatched', 'running')
+`
+
+func (q *Queries) CountProjectExecutions(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProjectExecutions, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createExecution = `-- name: CreateExecution :one
@@ -452,32 +498,37 @@ func (q *Queries) ListChildExecutions(ctx context.Context, parentExecutionID sql
 	return items, nil
 }
 
-const listExecutionGroupsOver = `-- name: ListExecutionGroupsOver :many
-SELECT kind, COALESCE(job_id, job_name) AS group_key FROM executions
-WHERE kind IN ('job', 'system')
-GROUP BY kind, COALESCE(job_id, job_name)
-HAVING count(*) > CAST($1 AS INTEGER)
+const listExcessExecutions = `-- name: ListExcessExecutions :many
+SELECT id FROM (
+    SELECT id, status,
+           ROW_NUMBER() OVER (PARTITION BY project_id, kind, COALESCE(job_id, job_name) ORDER BY id DESC) AS rn
+    FROM executions
+    WHERE kind IN ('job', 'system')
+) ranked
+WHERE rn > CAST($1 AS INTEGER)
+  AND status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost')
+ORDER BY id LIMIT $2
 `
 
-type ListExecutionGroupsOverRow struct {
-	Kind     string
-	GroupKey string
+type ListExcessExecutionsParams struct {
+	KeepRows int32
+	MaxRows  int32
 }
 
-// Jobs (and inventories, for syncs) with more than keep_rows executions.
-func (q *Queries) ListExecutionGroupsOver(ctx context.Context, keepRows int32) ([]ListExecutionGroupsOverRow, error) {
-	rows, err := q.db.QueryContext(ctx, listExecutionGroupsOver, keepRows)
+// Finished executions beyond each (project, kind, job) group's newest keep_rows.
+func (q *Queries) ListExcessExecutions(ctx context.Context, arg ListExcessExecutionsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listExcessExecutions, arg.KeepRows, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListExecutionGroupsOverRow
+	var items []string
 	for rows.Next() {
-		var i ListExecutionGroupsOverRow
-		if err := rows.Scan(&i.Kind, &i.GroupKey); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -666,43 +717,23 @@ func (q *Queries) ListExpiredExecutions(ctx context.Context, arg ListExpiredExec
 	return items, nil
 }
 
-const listGroupExecutionsAfter = `-- name: ListGroupExecutionsAfter :many
-SELECT id, status FROM executions
-WHERE kind = $1 AND COALESCE(job_id, job_name) = CAST($2 AS TEXT)
-ORDER BY id DESC LIMIT $4 OFFSET $3
+const listProjectExecutionIDs = `-- name: ListProjectExecutionIDs :many
+SELECT id FROM executions WHERE project_id = $1 ORDER BY id
 `
 
-type ListGroupExecutionsAfterParams struct {
-	Kind     string
-	GroupKey string
-	SkipRows int32
-	MaxRows  int32
-}
-
-type ListGroupExecutionsAfterRow struct {
-	ID     string
-	Status string
-}
-
-// A job's executions after its newest skip_rows, newest first.
-func (q *Queries) ListGroupExecutionsAfter(ctx context.Context, arg ListGroupExecutionsAfterParams) ([]ListGroupExecutionsAfterRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGroupExecutionsAfter,
-		arg.Kind,
-		arg.GroupKey,
-		arg.SkipRows,
-		arg.MaxRows,
-	)
+func (q *Queries) ListProjectExecutionIDs(ctx context.Context, projectID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectExecutionIDs, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListGroupExecutionsAfterRow
+	var items []string
 	for rows.Next() {
-		var i ListGroupExecutionsAfterRow
-		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -719,6 +750,123 @@ SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secre
 
 func (q *Queries) ListQueuedExecutions(ctx context.Context, maxRows int32) ([]Execution, error) {
 	rows, err := q.db.QueryContext(ctx, listQueuedExecutions, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Execution
+	for rows.Next() {
+		var i Execution
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.JobID,
+			&i.Kind,
+			&i.JobName,
+			&i.JobVersion,
+			&i.Spec,
+			&i.Options,
+			&i.SecretOptions,
+			&i.Trigger,
+			&i.TriggeredBy,
+			&i.TriggeredByName,
+			&i.Status,
+			&i.Worker,
+			&i.CancelRequested,
+			&i.Error,
+			&i.RetryOf,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
+			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
+			&i.ParentStep,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listQueuedExecutionsAfter = `-- name: ListQueuedExecutionsAfter :many
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id, parent_step FROM executions WHERE status = 'queued' AND id > $1 ORDER BY id LIMIT $2
+`
+
+type ListQueuedExecutionsAfterParams struct {
+	AfterID string
+	MaxRows int32
+}
+
+func (q *Queries) ListQueuedExecutionsAfter(ctx context.Context, arg ListQueuedExecutionsAfterParams) ([]Execution, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedExecutionsAfter, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Execution
+	for rows.Next() {
+		var i Execution
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.JobID,
+			&i.Kind,
+			&i.JobName,
+			&i.JobVersion,
+			&i.Spec,
+			&i.Options,
+			&i.SecretOptions,
+			&i.Trigger,
+			&i.TriggeredBy,
+			&i.TriggeredByName,
+			&i.Status,
+			&i.Worker,
+			&i.CancelRequested,
+			&i.Error,
+			&i.RetryOf,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DispatchedAt,
+			&i.AvoidWorker,
+			&i.Repositories,
+			&i.Outputs,
+			&i.ParentExecutionID,
+			&i.ChainDepth,
+			&i.TriggerID,
+			&i.ParentStep,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunningExecutions = `-- name: ListRunningExecutions :many
+SELECT id, project_id, job_id, kind, job_name, job_version, spec, options, secret_options, trigger, triggered_by, triggered_by_name, status, worker, cancel_requested, error, retry_of, queued_at, started_at, finished_at, dispatched_at, avoid_worker, repositories, outputs, parent_execution_id, chain_depth, trigger_id, parent_step FROM executions WHERE status = 'running' ORDER BY id LIMIT $1
+`
+
+func (q *Queries) ListRunningExecutions(ctx context.Context, maxRows int32) ([]Execution, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningExecutions, maxRows)
 	if err != nil {
 		return nil, err
 	}

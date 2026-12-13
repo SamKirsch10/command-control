@@ -194,27 +194,53 @@ func (s *Service) planApply(ctx context.Context, p store.Project, parsed []resou
 		}
 	}
 
-	// What the applied resources may refer to.
+	// What the applied resources may refer to (D-104: names ignore case).
 	definedInv := map[string]bool{}
 	appliedJobs := map[string]jobs.Spec{}
+	replacedJobs := make([]string, 0)
+	replacedChains := map[string]bool{}
 	for _, res := range parsed {
 		switch res.Kind {
 		case resources.KindInventory:
-			definedInv[res.Name] = true
+			definedInv[strings.ToLower(res.Name)] = true
 		case resources.KindJob:
-			appliedJobs[res.Name] = *res.Job
+			key := strings.ToLower(res.Name)
+			appliedJobs[key] = *res.Job
+			replacedJobs = append(replacedJobs, res.Name)
+		case resources.KindChainRule:
+			if cr, err := s.store.GetChainRuleByName(ctx, p.ID, res.Name); err == nil && !cr.Origin.FromGit() {
+				replacedChains[cr.ID] = true
+			} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return nil, err
+			}
 		}
 	}
 	stored := s.storedJobs(ctx, p.ID)
 	lookup := func(name string) (jobs.Spec, bool) {
-		if sp, ok := appliedJobs[name]; ok {
+		if sp, ok := appliedJobs[strings.ToLower(name)]; ok {
 			return sp, true
 		}
 		return stored(name)
 	}
-	edges, err := s.chainEdges(ctx, p.ID, "")
+	baseEdges, err := s.chainEdges(ctx, p.ID, "", replacedJobs...)
 	if err != nil {
 		return nil, err
+	}
+	edges := make([]chainEdge, 0, len(baseEdges))
+	for _, e := range baseEdges {
+		if e.id != "" && replacedChains[e.id] {
+			continue
+		}
+		edges = append(edges, e)
+	}
+	for _, res := range parsed {
+		if res.Kind == resources.KindJob {
+			for _, st := range res.Job.Steps {
+				if st.Job != nil && st.Job.Name != "" {
+					edges = append(edges, chainEdge{from: res.Name, to: st.Job.Name})
+				}
+			}
+		}
 	}
 	names, err := s.jobNames(ctx, p.ID)
 	if err != nil {
@@ -237,6 +263,16 @@ func (s *Service) planApply(ctx context.Context, p store.Project, parsed []resou
 					return nil, err
 				}
 				sub.errs = append(sub.errs, e.Details...)
+			}
+			// Action step target & cycle checks against existing + batch resources.
+			jobEdges := make([]chainEdge, 0, len(edges))
+			for _, e := range edges {
+				if !strings.EqualFold(e.from, res.Name) {
+					jobEdges = append(jobEdges, e)
+				}
+			}
+			if err := s.validateJobActionStepsWith(ctx, p, res.Name, sp, &sub, appliedJobs, definedInv, jobEdges); err != nil {
+				return nil, err
 			}
 			s.checkApplyPaths(ctx, &sub, p, sp)
 			res.Job = &sp
@@ -269,6 +305,9 @@ func (s *Service) planApply(ctx context.Context, p store.Project, parsed []resou
 			if inv, err := s.store.GetInventoryByName(ctx, p.ID, res.Name); err == nil {
 				if readOnly(res, inv.Origin) {
 					continue
+				}
+				if inv.Kind != spec.Kind {
+					sub.add("spec.kind", "its kind changed from %s to %s; rename it or delete and re-add it", inv.Kind, spec.Kind)
 				}
 				item.invCur = &inv
 				if before, err = s.inventoryYAML(ctx, inv); err != nil {
@@ -311,22 +350,19 @@ func (s *Service) planApply(ctx context.Context, p store.Project, parsed []resou
 			after, _ = resources.Marshal(res.Kind, meta, res.Webhook)
 
 		case resources.KindChainRule:
-			// The rule replaces its own current edge, if it has one.
-			others := edges
 			if cr, err := s.store.GetChainRuleByName(ctx, p.ID, res.Name); err == nil {
 				if readOnly(res, cr.Origin) {
 					continue
 				}
-				others = slices.DeleteFunc(slices.Clone(edges), func(e chainEdge) bool {
-					return e == chainEdge{names[cr.FromJobID], names[cr.ToJobID]}
-				})
 				cur := s.chainRuleView(ctx, cr, names)
 				before, _ = resources.Marshal(res.Kind, jobs.Metadata{Name: cr.Name}, cur.Spec)
 			} else if !errors.Is(err, store.ErrNotFound) {
 				return nil, err
 			}
-			s.checkChainRule(&sub, *res.ChainRule, lookup, others)
-			edges = append(others, chainEdge{res.ChainRule.From, res.ChainRule.To})
+			s.checkChainRule(&sub, *res.ChainRule, lookup, edges)
+			if len(sub.errs) == 0 {
+				edges = append(edges, chainEdge{from: res.ChainRule.From, to: res.ChainRule.To})
+			}
 			if res.Description != "" {
 				sub.add("metadata.description", "chain rules have no description")
 			}
@@ -358,11 +394,17 @@ func (s *Service) checkApplyPaths(ctx context.Context, v *validator, p store.Pro
 			repo, path, field = st.Ansible.Repository, st.Ansible.Playbook, fmt.Sprintf("spec.steps[%d].ansible", i)
 		case st.Script != nil && st.Script.Path != "":
 			repo, path, field = st.Script.Repository, st.Script.Path, fmt.Sprintf("spec.steps[%d].script", i)
+		case st.Sync != nil:
+			repo, path, field = st.Sync.Repository, "", fmt.Sprintf("spec.steps[%d].sync", i)
 		default:
 			continue
 		}
 		if repo == "" {
-			v.add(field+".repository", "required: the file %s is in a repository, and this job isn't defined in one", path)
+			if st.Sync != nil {
+				v.add(field+".repository", "required: name the repository to sync, as this job isn't defined in one")
+			} else {
+				v.add(field+".repository", "required: the file %s is in a repository, and this job isn't defined in one", path)
+			}
 			continue
 		}
 		r, err := s.repositoryByName(ctx, p.ID, repo)
@@ -370,7 +412,8 @@ func (s *Service) checkApplyPaths(ctx context.Context, v *validator, p store.Pro
 			v.add(field+".repository", "no repository named %s in project %s", repo, p.Name)
 			continue
 		}
-		if r.LastCommit != "" && s.mirrors != nil {
+		if path != "" && r.LastCommit != "" && s.mirrors != nil {
+			_ = s.ensureMirrorCommit(ctx, r, r.LastCommit)
 			if ok, isDir, err := s.mirrors.Stat(r.ID, r.LastCommit, path); err != nil || !ok || isDir {
 				v.add(field, "no file %s in repository %s (at %.10s)", path, r.Name, r.LastCommit)
 			}
@@ -422,14 +465,19 @@ func sortNodes(ns []resources.Node) {
 
 // inventoryYAML renders a stored inventory as a resource document.
 func (s *Service) inventoryYAML(ctx context.Context, inv store.Inventory) ([]byte, error) {
+	credNames, err := s.credentialNames(ctx, inv.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	return s.inventoryYAMLWith(ctx, inv, credNames)
+}
+
+func (s *Service) inventoryYAMLWith(ctx context.Context, inv store.Inventory, credNames map[string]string) ([]byte, error) {
 	credName := func(id *string) string {
 		if id == nil {
 			return ""
 		}
-		if c, err := s.store.GetCredential(ctx, *id); err == nil {
-			return c.Name
-		}
-		return ""
+		return credNames[*id]
 	}
 	spec := resources.InventorySpec{
 		Kind: inv.Kind, HostKeyPolicy: inv.HostKeyPolicy, DefaultUsername: inv.DefaultUsername, DefaultPort: inv.DefaultPort,

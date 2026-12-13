@@ -302,7 +302,12 @@ func (u *UI) nodesPartial(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	res, err := u.nodeResults(r, pname, iname, access.Can(auth.PermInventoryEdit))
+	inv, err := u.svc.GetInventory(r.Context(), pname, iname)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	res, err := u.nodeResults(r, pname, iname, access.Can(auth.PermInventoryEdit) && !inv.Origin.FromGit() && inv.Kind == store.InventoryStatic)
 	if err != nil {
 		u.fail(w, r, err)
 		return
@@ -392,18 +397,14 @@ func (u *UI) credentialNames(r *http.Request, project string) ([]string, error) 
 
 func (u *UI) inventoryFormPage(w http.ResponseWriter, r *http.Request, status int, d inventoryFormData) {
 	pname := r.PathValue("project")
-	creds, err := u.credentialNames(r, pname)
-	if err != nil {
-		u.fail(w, r, err)
-		return
-	}
-	d.Credentials = creds
 	all, err := u.svc.ListCredentials(r.Context(), pname)
 	if err != nil {
 		u.fail(w, r, err)
 		return
 	}
-	for _, c := range all {
+	d.Credentials = make([]string, len(all))
+	for i, c := range all {
+		d.Credentials[i] = c.Name
 		switch c.Type {
 		case store.CredentialAnsibleVault:
 			d.VaultCredentials = append(d.VaultCredentials, c.Name)

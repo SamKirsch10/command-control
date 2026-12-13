@@ -251,7 +251,13 @@ type ExecutionQueries interface {
 	GetExecution(ctx context.Context, id string) (Execution, error)
 	ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execution, error)
 	ListQueuedExecutions(ctx context.Context, limit int) ([]Execution, error)
+	ListQueuedExecutionsAfter(ctx context.Context, afterID string, limit int) ([]Execution, error)
 	CountJobExecutions(ctx context.Context, jobID string) (JobExecutionCounts, error)
+	// CountProjectExecutions counts non-system executions that are dispatched or running.
+	CountProjectExecutions(ctx context.Context, projectID string) (int64, error)
+	ListRunningExecutions(ctx context.Context, limit int) ([]Execution, error)
+	CountActiveExecutionsByWorker(ctx context.Context) (map[string]int, error)
+	ListProjectExecutionIDs(ctx context.Context, projectID string) ([]string, error)
 	MarkExecutionDispatched(ctx context.Context, id, worker string, at time.Time) (bool, error)
 	// RequeueExecution puts a dispatched execution back in the queue (its
 	// lease expired or the worker turned it down).

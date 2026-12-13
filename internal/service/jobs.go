@@ -69,16 +69,42 @@ func (s *Service) ListJobs(ctx context.Context, project string) ([]JobView, erro
 	if err != nil {
 		return nil, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]JobView, 0, len(list))
 	for _, j := range list {
 		v, err := toJobView(j)
 		if err != nil {
 			return nil, err
 		}
-		v.OriginRepository = s.originName(ctx, j.Origin)
+		v.OriginRepository = originNameFrom(j.Origin, repos)
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+func (s *Service) repoNames(ctx context.Context, projectID string) (map[string]string, error) {
+	repos, err := s.store.ListRepositories(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]string, len(repos))
+	for _, r := range repos {
+		m[r.ID] = r.Name
+	}
+	return m, nil
+}
+
+func originNameFrom(o store.Origin, repos map[string]string) string {
+	if !o.FromGit() {
+		return ""
+	}
+	if name, ok := repos[*o.RepositoryID]; ok {
+		return name
+	}
+	return "?"
 }
 
 // originName names the repository a resource comes from, or "".
@@ -131,7 +157,7 @@ func (s *Service) validateSpec(ctx context.Context, p store.Project, sp *jobs.Sp
 	for _, prob := range jobs.Validate(*sp) {
 		v.add(prob.Path, "%s", prob.Message)
 	}
-	if inv := strings.TrimSpace(sp.Targets.Inventory); inv != "" && !gitInventories[inv] {
+	if inv := strings.TrimSpace(sp.Targets.Inventory); inv != "" && !gitInventories[strings.ToLower(inv)] {
 		if _, err := s.store.GetInventoryByName(ctx, p.ID, inv); errors.Is(err, store.ErrNotFound) {
 			v.add("spec.targets.inventory", "no inventory named %s in project %s", inv, p.Name)
 		} else if err != nil {
@@ -157,7 +183,7 @@ func (s *Service) validateSpec(ctx context.Context, p store.Project, sp *jobs.Sp
 		switch {
 		case repo == "" && gitInventories == nil:
 			v.add(field, "required: name the repository the file is in")
-		case repo != "" && gitInventories == nil:
+		case repo != "":
 			if _, err := s.store.GetRepositoryByName(ctx, p.ID, repo); errors.Is(err, store.ErrNotFound) {
 				v.add(field, "no repository named %s in project %s", repo, p.Name)
 			} else if err != nil {
@@ -171,6 +197,60 @@ func (s *Service) validateSpec(ctx context.Context, p store.Project, sp *jobs.Sp
 	return v.err()
 }
 
+// validateJobActionStepsWith checks job and refresh steps against existing
+// (plus optional batch-defined) jobs, inventories, and chain/step cycle edges.
+func (s *Service) validateJobActionStepsWith(ctx context.Context, p store.Project, jobName string, sp jobs.Spec, v *validator,
+	batchJobs map[string]jobs.Spec, batchInvs map[string]bool, edges []chainEdge) error {
+	for i, st := range sp.Steps {
+		if st.Refresh != nil {
+			inv := strings.TrimSpace(st.Refresh.Inventory)
+			if inv != "" && !batchInvs[strings.ToLower(inv)] {
+				if _, err := s.store.GetInventoryByName(ctx, p.ID, inv); errors.Is(err, store.ErrNotFound) {
+					v.add(fmt.Sprintf("spec.steps[%d].refresh.inventory", i), "no inventory named %s in project %s", inv, p.Name)
+				} else if err != nil {
+					return err
+				}
+			}
+		}
+		if st.Job != nil && st.Job.Name != "" {
+			target := strings.TrimSpace(st.Job.Name)
+			field := fmt.Sprintf("spec.steps[%d].job", i)
+			var targetSpec jobs.Spec
+			var found bool
+			if spBatch, ok := batchJobs[strings.ToLower(target)]; ok {
+				targetSpec, found = spBatch, true
+			} else if tj, err := s.store.GetJobByName(ctx, p.ID, target); err == nil {
+				if jv, jerr := toJobView(tj); jerr == nil {
+					targetSpec, found = jv.Spec, true
+				}
+			} else if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			if !found {
+				v.add(field+".name", "no job named %s in project %s", target, p.Name)
+				continue
+			}
+			declared := make(map[string]bool, len(targetSpec.Options))
+			for _, o := range targetSpec.Options {
+				declared[o.Name] = true
+			}
+			for optName := range st.Job.Options {
+				if !declared[optName] {
+					v.add(field+".options", "job %s has no option %q", target, optName)
+				}
+			}
+			if jobName != "" {
+				if cyc := chainCycle(edges, chainEdge{from: jobName, to: target}); len(cyc) > 0 {
+					v.add(field+".name", "would create a cycle: %s", strings.Join(cyc, " -> "))
+				} else {
+					edges = append(edges, chainEdge{from: jobName, to: target})
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // checkStepCredentials checks that credentials Ansible steps name exist and
 // have the right type.
 func (s *Service) checkStepCredentials(ctx context.Context, p store.Project, sp jobs.Spec, v *validator) error {
@@ -180,10 +260,10 @@ func (s *Service) checkStepCredentials(ctx context.Context, p store.Project, sp 
 	}
 	types := map[string]string{}
 	for _, c := range creds {
-		types[c.Name] = c.Type
+		types[strings.ToLower(c.Name)] = c.Type
 	}
 	check := func(path, name, want string) {
-		switch t, ok := types[name]; {
+		switch t, ok := types[strings.ToLower(name)]; {
 		case !ok:
 			v.add(path, "no credential named %s in project %s", name, p.Name)
 		case t != want:
@@ -250,6 +330,13 @@ func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (J
 	if specErr != nil {
 		v.errs = append(v.errs, AsError(specErr).Details...)
 	}
+	edges, err := s.chainEdges(ctx, p.ID, "", name)
+	if err != nil {
+		return JobView{}, err
+	}
+	if err := s.validateJobActionStepsWith(ctx, p, name, in.Spec, &v, nil, nil, edges); err != nil {
+		return JobView{}, err
+	}
 	if err := v.err(); err != nil {
 		return JobView{}, err
 	}
@@ -292,7 +379,21 @@ func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpd
 		if err := s.checkRefreshStepAccess(ctx, p, access, *in.Spec); err != nil {
 			return JobView{}, err
 		}
+		var v validator
 		if err := s.ValidateJobSpec(ctx, p, in.Spec); err != nil {
+			if AsError(err).Kind != KindValidation {
+				return JobView{}, err
+			}
+			v.errs = append(v.errs, AsError(err).Details...)
+		}
+		edges, err := s.chainEdges(ctx, p.ID, "", j.Name)
+		if err != nil {
+			return JobView{}, err
+		}
+		if err := s.validateJobActionStepsWith(ctx, p, j.Name, *in.Spec, &v, nil, nil, edges); err != nil {
+			return JobView{}, err
+		}
+		if err := v.err(); err != nil {
 			return JobView{}, err
 		}
 		if j.Spec, err = json.Marshal(in.Spec); err != nil {
@@ -405,13 +506,23 @@ func (s *Service) startJob(ctx context.Context, p store.Project, j store.Job, tr
 		return store.Execution{}, err
 	}
 	if jv.Spec.Concurrency == jobs.ConcurrencySkip {
-		c, err := s.store.CountJobExecutions(ctx, j.ID)
-		if err != nil {
-			return store.Execution{}, err
-		}
-		if c.Pending > 0 {
-			return store.Execution{}, conflict("job_running", "job "+j.Name+" is already queued or running (concurrency: skip)")
-		}
+		var ex store.Execution
+		err := s.store.WithLock(ctx, "job:"+j.ID, func() error {
+			c, err := s.store.CountJobExecutions(ctx, j.ID)
+			if err != nil {
+				return err
+			}
+			if c.Pending > 0 {
+				return conflict("job_running", "job "+j.Name+" is already queued or running (concurrency: skip)")
+			}
+			pins, err := s.pinRepositories(ctx, p.ID, jv.Spec.Repositories(), j.Origin)
+			if err != nil {
+				return err
+			}
+			ex, err = s.queue(ctx, p, by, &j.ID, store.KindJob, j.Name, j.Version, j.Spec, trigger, options, secretValues, nil, pins)
+			return err
+		})
+		return ex, err
 	}
 	pins, err := s.pinRepositories(ctx, p.ID, jv.Spec.Repositories(), j.Origin)
 	if err != nil {
@@ -526,17 +637,55 @@ func (s *Service) resolveOptions(ctx context.Context, p store.Project, sp jobs.S
 			options[o.Name] = val
 		}
 	}
-	// node-filter options narrow the targets; refuse a run they'd leave
-	// without nodes.
-	if t := sp.TargetFilter(options); len(v.errs) == 0 && t != strings.TrimSpace(sp.Targets.Filter) {
-		nodes, err := s.TargetNodes(ctx, p, jobs.Targets{Inventory: sp.Targets.Inventory, Filter: t})
-		if err != nil {
-			return nil, nil, err
+	// node-filter and node-list options narrow the targets; refuse a run that
+	// leaves no matching nodes (comparing node-filter intersected with node-list).
+	if len(v.errs) == 0 {
+		t := sp.TargetFilter(options)
+		var only map[string]bool
+		hasNodeList := false
+		for _, o := range sp.Options {
+			if o.Type == jobs.OptionNodeList && options[o.Name] != "" {
+				hasNodeList = true
+				set := map[string]bool{}
+				for _, n := range strings.Split(options[o.Name], ",") {
+					set[strings.TrimSpace(n)] = true
+				}
+				if only == nil {
+					only = set
+				} else {
+					for k := range only {
+						if !set[k] {
+							delete(only, k)
+						}
+					}
+				}
+			}
 		}
-		if len(nodes) == 0 {
-			for _, o := range sp.Options {
-				if o.Type == jobs.OptionNodeFilter && options[o.Name] != "" {
-					v.add("options."+o.Name, "matches none of the job's target nodes")
+		hasFilter := t != strings.TrimSpace(sp.Targets.Filter)
+		if hasFilter || hasNodeList {
+			nodes, err := s.TargetNodes(ctx, p, jobs.Targets{Inventory: sp.Targets.Inventory, Filter: t})
+			if err != nil {
+				return nil, nil, err
+			}
+			matched := 0
+			for _, n := range nodes {
+				if only == nil || only[n.Name] {
+					matched++
+				}
+			}
+			if matched == 0 {
+				if hasFilter {
+					for _, o := range sp.Options {
+						if o.Type == jobs.OptionNodeFilter && options[o.Name] != "" {
+							v.add("options."+o.Name, "matches none of the job's target nodes")
+						}
+					}
+				} else {
+					for _, o := range sp.Options {
+						if o.Type == jobs.OptionNodeList && options[o.Name] != "" {
+							v.add("options."+o.Name, "matches none of the job's target nodes")
+						}
+					}
 				}
 			}
 		}
@@ -761,7 +910,7 @@ func (s *Service) GetExecution(ctx context.Context, project, id string) (Executi
 	if v.Results, err = s.store.ListStepResults(ctx, id); err != nil {
 		return ExecutionView{}, err
 	}
-	s.executionNotes(&v)
+	s.executionNotes(ctx, &v)
 	return v, nil
 }
 

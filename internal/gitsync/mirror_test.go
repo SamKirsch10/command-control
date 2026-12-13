@@ -149,3 +149,40 @@ func TestMirror(t *testing.T) {
 		t.Fatal("snapshot of a removed mirror")
 	}
 }
+
+func TestHasCommitPruneSnapshotsAndLockCleanup(t *testing.T) {
+	ctx := context.Background()
+	src := newSource(t)
+	m, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shas []string
+	for i := range 7 {
+		src.write("file.txt", string(rune('a'+i)), 0o644)
+		sha := src.commit("c")
+		shas = append(shas, sha)
+		if _, err := m.Fetch(ctx, "r1", src.dir, "main", Auth{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Snapshot("r1", sha); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !m.HasCommit("r1", shas[len(shas)-1]) || m.HasCommit("r1", strings.Repeat("0", 40)) || m.HasCommit("missing", shas[0]) {
+		t.Fatal("HasCommit returned unexpected result")
+	}
+	snaps, err := filepath.Glob(filepath.Join(m.dir, "snapshots", "r1-*.tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snaps) != keepRepoSnapshots {
+		t.Fatalf("snapshots kept = %d, want %d (%v)", len(snaps), keepRepoSnapshots, snaps)
+	}
+	m.mu.Lock()
+	locks := len(m.locks)
+	m.mu.Unlock()
+	if locks != 0 {
+		t.Fatalf("mirror locks len = %d, want 0", locks)
+	}
+}

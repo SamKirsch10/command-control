@@ -63,7 +63,7 @@
     <tbody>
     {{range $d.Syncs}}
       <tr>
-        <td class="small">{{ts .FinishedAt}}</td>
+        <td class="small">{{ts $.Loc .FinishedAt}}</td>
         <td>{{.Trigger}}</td>
         <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
         <td class="small"><span class="mono">{{sha .Commit}}</span>{{with .Author}} by {{.}}{{end}}{{with .Message}}<div class="muted">{{.}}</div>{{end}}</td>

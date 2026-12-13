@@ -169,14 +169,15 @@
       addNode(node);
     }
 
-    function append(chunk) {
+    function buildLine(chunk) {
       addNodeOption(chunk.node);
+      var stream = (chunk.stream === "stderr" || chunk.stream === "system") ? chunk.stream : "stdout";
       var line = document.createElement("span");
-      line.className = "line " + chunk.stream;
+      line.className = "line " + stream;
       if (chunk.node) line.dataset.node = chunk.node;
       var prefix = document.createElement("span");
       prefix.className = "prefix";
-      if (chunk.stream === "system") {
+      if (stream === "system") {
         prefix.textContent = "· ";
       } else if (chunk.node && !selfLabeled[chunk.step]) {
         prefix.textContent = chunk.node + " ";
@@ -184,7 +185,39 @@
       line.appendChild(prefix);
       line.appendChild(document.createTextNode(chunk.data));
       line.hidden = !visible(line);
-      log.appendChild(line);
+      return line;
+    }
+
+    var maxLogLines = 50000;
+    var queued = [];
+    var rafPending = false;
+
+    function flush() {
+      rafPending = false;
+      if (!queued.length) return;
+      var batch = queued;
+      queued = [];
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < batch.length; i++) {
+        frag.appendChild(buildLine(batch[i]));
+      }
+      log.appendChild(frag);
+      while (log.childElementCount > maxLogLines) {
+        log.removeChild(log.firstChild);
+      }
+      if (!follow || follow.checked) log.scrollTop = log.scrollHeight;
+    }
+
+    function append(chunk) {
+      queued.push(chunk);
+      if (typeof requestAnimationFrame === "undefined") {
+        flush();
+        return;
+      }
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(flush);
+      }
     }
 
     if (nodeFilter) {
@@ -196,7 +229,6 @@
     var es = new EventSource(log.dataset.streamUrl);
     es.addEventListener("output", function (e) {
       append(JSON.parse(e.data));
-      if (!follow || follow.checked) log.scrollTop = log.scrollHeight;
     });
     es.addEventListener("progress", refreshSummary);
     es.addEventListener("status", function (e) {

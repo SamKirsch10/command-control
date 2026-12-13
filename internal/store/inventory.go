@@ -199,6 +199,7 @@ type NodeQueries interface {
 	UpdateNode(ctx context.Context, n Node) (Node, error)
 	DeleteNode(ctx context.Context, id string) error
 	CountNodes(ctx context.Context, inventoryID string) (int64, error)
+	CountNodesByProject(ctx context.Context, projectID string) (map[string]int, error)
 }
 
 // EncodeJSON marshals v, mapping nil maps and slices to {} and [] so JSON

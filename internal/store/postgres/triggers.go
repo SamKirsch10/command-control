@@ -125,18 +125,26 @@ func (q queries) AdvanceSchedule(ctx context.Context, id string, prev time.Time,
 	return transitioned(n, err, "advance schedule "+id)
 }
 
+const (
+	scheduleEventKeep  = 1000
+	repositorySyncKeep = 200
+)
+
 func (q queries) CreateScheduleEvent(ctx context.Context, e store.ScheduleEvent) error {
 	if e.ID == "" {
 		e.ID = store.NewID()
 	}
-	return mapErr(q.q.CreateScheduleEvent(ctx, gen.CreateScheduleEventParams{
+	if err := q.q.CreateScheduleEvent(ctx, gen.CreateScheduleEventParams{
 		ID: e.ID, ScheduleID: e.ScheduleID, FireAt: timeCol(e.FireAt), Status: e.Status, ExecutionID: e.ExecutionID,
 		Message: e.Message, CreatedAt: timeCol(store.Now()),
-	}), "record schedule event")
+	}); err != nil {
+		return mapErr(err, "record schedule event")
+	}
+	return mapErr(q.q.PruneScheduleEvents(ctx, gen.PruneScheduleEventsParams{ScheduleID: e.ScheduleID, KeepRows: intCol(scheduleEventKeep)}), "prune schedule events")
 }
 
 func (q queries) ListScheduleEvents(ctx context.Context, scheduleID string, limit int) ([]store.ScheduleEvent, error) {
-	rows, err := q.q.ListScheduleEvents(ctx, gen.ListScheduleEventsParams{ScheduleID: scheduleID, MaxRows: intCol(limit)})
+	rows, err := q.q.ListScheduleEvents(ctx, gen.ListScheduleEventsParams{ScheduleID: scheduleID, MaxRows: intCol(store.NormalizeLimit(limit))})
 	if err != nil {
 		return nil, mapErr(err, "list schedule events")
 	}
@@ -286,7 +294,7 @@ func (q queries) RecordWebhookDelivery(ctx context.Context, d store.WebhookDeliv
 }
 
 func (q queries) ListWebhookDeliveries(ctx context.Context, webhookID string, limit int) ([]store.WebhookDelivery, error) {
-	rows, err := q.q.ListWebhookDeliveries(ctx, gen.ListWebhookDeliveriesParams{WebhookID: webhookID, MaxRows: intCol(limit)})
+	rows, err := q.q.ListWebhookDeliveries(ctx, gen.ListWebhookDeliveriesParams{WebhookID: webhookID, MaxRows: intCol(store.NormalizeLimit(limit))})
 	if err != nil {
 		return nil, mapErr(err, "list webhook deliveries")
 	}

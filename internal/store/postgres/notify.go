@@ -2,27 +2,39 @@ package postgres
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// WithLock holds a transaction-scoped advisory lock on key while fn runs.
-// The lock lives on its own connection; fn may use any other.
+// WithLock holds a session-scoped advisory lock on key while fn runs.
+// It uses a dedicated connection pool outside s.db so locks never starve
+// query connections or leave idle-in-transaction state.
 func (s *Store) WithLock(ctx context.Context, key string, fn func() error) error {
-	conn, err := s.db.Conn(ctx)
+	conn, err := s.lockDB.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("lock %s: %w", key, err)
 	}
-	defer conn.Close()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", "command-control:"+key); err != nil {
+		_ = conn.Close()
 		return fmt.Errorf("lock %s: %w", key, err)
 	}
-	defer tx.Rollback() //nolint:errcheck // nothing was written; this releases the lock
-	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "command-control:"+key); err != nil {
-		return fmt.Errorf("lock %s: %w", key, err)
-	}
+	defer func() {
+		uctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := conn.ExecContext(uctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", "command-control:"+key); err != nil {
+			_ = conn.Raw(func(driverConn any) error {
+				if sc, ok := driverConn.(*stdlib.Conn); ok {
+					_ = sc.Conn().Close(uctx)
+				}
+				return driver.ErrBadConn
+			})
+		}
+		_ = conn.Close()
+	}()
 	return fn()
 }
 

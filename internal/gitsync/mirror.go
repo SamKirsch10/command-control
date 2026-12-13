@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -75,12 +76,17 @@ type Commit struct {
 	When    time.Time
 }
 
+type mirrorLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
 // Mirrors manages bare mirrors under a directory, one per repository ID.
 type Mirrors struct {
 	dir string
 
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]*mirrorLock
 }
 
 // New creates Mirrors stored under dir.
@@ -88,19 +94,42 @@ func New(dir string) (*Mirrors, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "snapshots"), 0o700); err != nil {
 		return nil, err
 	}
-	return &Mirrors{dir: dir, locks: map[string]*sync.Mutex{}}, nil
+	return &Mirrors{dir: dir, locks: map[string]*mirrorLock{}}, nil
 }
 
 func (m *Mirrors) lock(id string) func() {
 	m.mu.Lock()
 	l := m.locks[id]
 	if l == nil {
-		l = &sync.Mutex{}
+		l = &mirrorLock{}
 		m.locks[id] = l
 	}
+	l.refs++
 	m.mu.Unlock()
-	l.Lock()
-	return l.Unlock
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		m.mu.Lock()
+		l.refs--
+		if l.refs == 0 && m.locks[id] == l {
+			delete(m.locks, id)
+		}
+		m.mu.Unlock()
+	}
+}
+
+// HasCommit reports whether this server's local mirror already has commit sha.
+func (m *Mirrors) HasCommit(id, sha string) bool {
+	if sha == "" {
+		return false
+	}
+	defer m.lock(id)()
+	repo, err := git.PlainOpen(m.path(id))
+	if err != nil {
+		return false
+	}
+	_, err = commitOf(repo, plumbing.NewHash(sha))
+	return err == nil
 }
 
 func (m *Mirrors) path(id string) string { return filepath.Join(m.dir, id+".git") }
@@ -245,6 +274,8 @@ func (m *Mirrors) Stat(id, sha, p string) (exists, isDir bool, err error) {
 	return false, false, nil
 }
 
+const keepRepoSnapshots = 5
+
 // Snapshot returns the path of a gzipped tar of a commit's tree, creating it
 // once. Symlinks and submodules are left out: a snapshot holds regular files
 // only, so extracting it can't reach outside its directory.
@@ -252,6 +283,8 @@ func (m *Mirrors) Snapshot(id, sha string) (string, error) {
 	defer m.lock(id)()
 	out := filepath.Join(m.dir, "snapshots", id+"-"+sha+".tar.gz")
 	if _, err := os.Stat(out); err == nil {
+		now := time.Now()
+		_ = os.Chtimes(out, now, now)
 		return out, nil
 	}
 	t, err := m.tree(id, sha)
@@ -298,7 +331,38 @@ func (m *Mirrors) Snapshot(id, sha string) (string, error) {
 		tmp.Close()
 		return "", fmt.Errorf("packing %s: %w", sha, err)
 	}
-	return out, os.Rename(tmp.Name(), out)
+	if err := os.Rename(tmp.Name(), out); err != nil {
+		return "", err
+	}
+	m.pruneSnapshots(id, filepath.Base(out))
+	return out, nil
+}
+
+func (m *Mirrors) pruneSnapshots(id, keepBase string) {
+	matches, _ := filepath.Glob(filepath.Join(m.dir, "snapshots", id+"-*.tar.gz"))
+	if len(matches) <= keepRepoSnapshots {
+		return
+	}
+	type snapFile struct {
+		path string
+		mod  time.Time
+	}
+	files := make([]snapFile, 0, len(matches))
+	for _, p := range matches {
+		if filepath.Base(p) == keepBase {
+			continue
+		}
+		if fi, err := os.Stat(p); err == nil {
+			files = append(files, snapFile{p, fi.ModTime()})
+		}
+	}
+	if len(files) <= keepRepoSnapshots-1 {
+		return
+	}
+	slices.SortFunc(files, func(a, b snapFile) int { return b.mod.Compare(a.mod) })
+	for _, f := range files[keepRepoSnapshots-1:] {
+		_ = os.Remove(f.path)
+	}
 }
 
 // Remove deletes a repository's mirror and snapshots.

@@ -206,7 +206,7 @@ func (q queries) TouchAPIToken(ctx context.Context, id string, at time.Time) err
 
 func toProject(r gen.Project) store.Project {
 	return store.Project{
-		ID: r.ID, Name: r.Name, Description: r.Description,
+		ID: r.ID, Name: r.Name, Description: r.Description, MaxConcurrent: int(r.MaxConcurrent),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
@@ -222,7 +222,7 @@ func toProjects(rows []gen.Project) []store.Project {
 func (q queries) CreateProject(ctx context.Context, p store.NewProject) (store.Project, error) {
 	now := store.Now()
 	r, err := q.q.CreateProject(ctx, gen.CreateProjectParams{
-		ID: store.NewID(), Name: p.Name, Description: p.Description, CreatedAt: now, UpdatedAt: now,
+		ID: store.NewID(), Name: p.Name, Description: p.Description, MaxConcurrent: int32(p.MaxConcurrent), CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
 		return store.Project{}, mapErr(err, "create project "+p.Name)
@@ -265,7 +265,9 @@ func (q queries) ListProjectsForUser(ctx context.Context, userID string, page st
 }
 
 func (q queries) UpdateProject(ctx context.Context, p store.Project) (store.Project, error) {
-	r, err := q.q.UpdateProject(ctx, gen.UpdateProjectParams{ID: p.ID, Description: p.Description, UpdatedAt: store.Now()})
+	r, err := q.q.UpdateProject(ctx, gen.UpdateProjectParams{
+		ID: p.ID, Description: p.Description, MaxConcurrent: int32(p.MaxConcurrent), UpdatedAt: store.Now(),
+	})
 	if err != nil {
 		return store.Project{}, mapErr(err, "update project "+p.ID)
 	}

@@ -267,3 +267,130 @@ func TestRecoverRequeuesDispatchedAndMarksRunningLost(t *testing.T) {
 		t.Fatalf("running after Recover = %+v", got)
 	}
 }
+
+func TestClaimCursorPaginationBeyond100(t *testing.T) {
+	e := newEnv(t, 0)
+	// Queue 105 executions requiring zone=dmz so page 1 (100 rows) is skipped.
+	for range 105 {
+		e.queue(jobs.Spec{
+			Targets:        jobs.Targets{Inventory: "prod"},
+			WorkerSelector: map[string]string{"zone": "dmz"},
+			Steps:          []jobs.Step{{Command: "true"}},
+		}, nil, nil, nil)
+	}
+	ready := e.queue(jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "true"}}}, nil, nil, nil)
+
+	a, rep := e.claim(workerapi.WorkerInfo{Name: "lan-1", Capabilities: sshOnly})
+	if rep == nil || a.Plan.ExecutionID != ready.ID {
+		t.Fatalf("claimed = %q (rep=%v), want %q", a.Plan.ExecutionID, rep != nil, ready.ID)
+	}
+}
+
+func TestProjectMaxConcurrentAndSystemExempt(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, 0)
+	e.project.MaxConcurrent = 1
+	var err error
+	if e.project, err = e.st.UpdateProject(ctx, e.project); err != nil {
+		t.Fatal(err)
+	}
+
+	j1 := e.queue(jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "true"}}}, nil, nil, nil)
+	j2 := e.queue(jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "true"}}}, nil, nil, nil)
+	sysSpec := jobs.Spec{InventorySync: &jobs.InventorySync{InventoryID: e.inv.ID, Kind: store.InventoryAnsibleFile}}
+	sysRaw, _ := json.Marshal(sysSpec)
+	sysEx, err := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindSystem, JobName: "inventory/prod", Spec: sysRaw, Trigger: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other, err := e.st.CreateProject(ctx, store.NewProject{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherInv, err := e.st.CreateInventory(ctx, store.NewInventory{ProjectID: other.ID, Name: "prod", Kind: store.InventoryStatic, HostKeyPolicy: store.HostKeyTOFU})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateNode(ctx, store.NewNode{InventoryID: otherInv.ID, Name: "o-01", Hostname: e.ssh.Host}); err != nil {
+		t.Fatal(err)
+	}
+	otherSpec := jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "true"}}}
+	otherSpec.Normalize()
+	otherRaw, _ := json.Marshal(otherSpec)
+	otherEx, err := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: other.ID, Kind: store.KindJob, JobName: "other-job", Spec: otherRaw, Trigger: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wi := workerapi.WorkerInfo{Name: "w1", Capabilities: []string{jobs.CapabilitySSH, jobs.CapabilityAnsibleHost}}
+	a1, rep1 := e.claim(wi)
+	if rep1 == nil || a1.Plan.ExecutionID != j1.ID {
+		t.Fatalf("first claim = %q, want %q", a1.Plan.ExecutionID, j1.ID)
+	}
+	if reason := e.eng.QueueReason(ctx, j2, jobs.Spec{}); !strings.Contains(reason, "project limit 1/1 reached") {
+		t.Fatalf("QueueReason = %q, want project limit message", reason)
+	}
+	// j2 is blocked by project max_concurrent, so claims skip it for KindSystem and other project.
+	a2, rep2 := e.claim(wi)
+	if rep2 == nil || a2.Plan.ExecutionID != sysEx.ID {
+		t.Fatalf("second claim = %q (sys=%+v), want system execution %q", a2.Plan.ExecutionID, e.status(sysEx.ID), sysEx.ID)
+	}
+	a3, rep3 := e.claim(wi)
+	if rep3 == nil || a3.Plan.ExecutionID != otherEx.ID {
+		t.Fatalf("third claim = %q (other=%+v), want other project %q", a3.Plan.ExecutionID, e.status(otherEx.ID), otherEx.ID)
+	}
+}
+
+func TestSweepTimeoutRunning(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, 0)
+	e.eng.TimeoutGrace = 40 * time.Millisecond
+
+	spec := jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Timeout: jobs.Duration(40 * time.Millisecond), Steps: []jobs.Step{{Command: "sleep 10"}}}
+	exCancel := e.queue(spec, nil, nil, nil)
+	exFinish := e.queue(spec, nil, nil, nil)
+
+	_, _ = e.st.MarkExecutionDispatched(ctx, exCancel.ID, "w1", store.Now())
+	_, _ = e.st.MarkExecutionRunning(ctx, exCancel.ID, "w1", store.Now().Add(-100*time.Millisecond))
+	_, _ = e.st.MarkExecutionDispatched(ctx, exFinish.ID, "w1", store.Now())
+	_, _ = e.st.MarkExecutionRunning(ctx, exFinish.ID, "w1", store.Now().Add(-200*time.Millisecond))
+
+	e.eng.Sweep(ctx)
+	gotCancel := e.status(exCancel.ID)
+	if !gotCancel.CancelRequested || gotCancel.Status != store.ExecRunning {
+		t.Fatalf("after 1x grace = %+v, want CancelRequested=true running", gotCancel)
+	}
+	gotFinish := e.status(exFinish.ID)
+	if gotFinish.Status != store.ExecTimedOut {
+		t.Fatalf("after 2x grace = %+v, want timed_out", gotFinish)
+	}
+}
+
+func TestHAWorkersVisibleInOthersCanRunAndQueueReason(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, 0)
+	w, err := e.st.CreateWorker(ctx, store.NewWorker{ID: store.NewID(), Name: "remote-dmz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RegisterWorker(ctx, w.ID, store.WorkerRegistration{
+		Labels: map[string]string{"zone": "dmz"}, Capabilities: sshOnly, Capacity: 2,
+	}, store.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !e.eng.ClusterConnected(ctx, "remote-dmz") {
+		t.Fatal("ClusterConnected(remote-dmz) = false, want true")
+	}
+	spec := jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, WorkerSelector: map[string]string{"zone": "dmz"}, Steps: []jobs.Step{{Command: "true"}}}
+	if !e.eng.othersCanRun(ctx, "local-1", spec) {
+		t.Fatal("othersCanRun missed remote HA worker")
+	}
+	if reason := e.eng.QueueReason(ctx, store.Execution{ProjectID: e.project.ID, Kind: store.KindJob}, spec); reason != "" {
+		t.Fatalf("QueueReason = %q, want empty (eligible HA worker exists)", reason)
+	}
+}

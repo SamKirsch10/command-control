@@ -42,6 +42,18 @@ func (l *rateLimiter) allow(key string) (bool, time.Duration) {
 	if !ok {
 		if len(l.buckets) >= maxBuckets {
 			l.prune(now)
+			if len(l.buckets) >= maxBuckets {
+				var oldestKey string
+				var oldestAt time.Time
+				for k, v := range l.buckets {
+					if oldestKey == "" || v.at.Before(oldestAt) {
+						oldestKey, oldestAt = k, v.at
+					}
+				}
+				if oldestKey != "" {
+					delete(l.buckets, oldestKey)
+				}
+			}
 		}
 		b = &bucket{tokens: l.burst, at: now}
 		l.buckets[key] = b

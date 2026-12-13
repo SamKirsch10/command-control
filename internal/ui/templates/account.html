@@ -59,9 +59,9 @@
     {{range $d.Tokens}}
       <tr>
         <td>{{.Name}}</td>
-        <td class="small">{{ts .CreatedAt}}</td>
-        <td class="small">{{if .LastUsedAt}}{{ts .LastUsedAt}}{{else}}<span class="muted">never</span>{{end}}</td>
-        <td class="small">{{if .ExpiresAt}}{{ts .ExpiresAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="small">{{ts $.Loc .CreatedAt}}</td>
+        <td class="small">{{if .LastUsedAt}}{{ts $.Loc .LastUsedAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="small">{{if .ExpiresAt}}{{ts $.Loc .ExpiresAt}}{{else}}<span class="muted">never</span>{{end}}</td>
         <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline"><button type="submit" class="link-button danger-text">Delete</button></form></td>
       </tr>
     {{end}}

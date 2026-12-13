@@ -110,6 +110,9 @@ func (q queries) RecordRepositorySync(ctx context.Context, s store.RepositorySyn
 	}); err != nil {
 		return mapErr(err, "record repository sync")
 	}
+	if err := q.q.PruneRepositorySyncs(ctx, gen.PruneRepositorySyncsParams{RepositoryID: s.RepositoryID, KeepRows: intCol(repositorySyncKeep)}); err != nil {
+		return mapErr(err, "prune repository syncs")
+	}
 	n, err := q.q.SetRepositorySyncState(ctx, gen.SetRepositorySyncStateParams{
 		ID: s.RepositoryID, LastSyncAt: nullTimeCol(&s.FinishedAt), LastSyncStatus: s.Status, LastSyncError: s.Error, LastCommit: s.Commit,
 	})

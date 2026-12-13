@@ -222,3 +222,32 @@ spec:
 		t.Fatal(err)
 	}
 }
+
+func TestApplyDryRunKindChangeAndSyncRepoValidation(t *testing.T) {
+	f := newFixture(t)
+	_, _, editor, _, _ := f.projectWithRoles()
+	f.inventoryWithNodes(editor)
+
+	// dryRun must reject changing an existing static inventory to ansible-file.
+	changeKindDoc := `apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: prod}
+spec:
+  kind: ansible-file
+  path: /tmp/hosts
+`
+	_, err := f.svc.Apply(editor, "web", []ApplyFile{{Path: "inv.yaml", Content: []byte(changeKindDoc)}}, true)
+	wantKind(t, err, KindValidation)
+
+	// Apply must reject st.Sync with empty or nonexistent repository.
+	syncDoc := `apiVersion: command-control/v1
+kind: Job
+metadata: {name: sync-bad}
+spec:
+  targets: {inventory: prod}
+  steps:
+    - sync: {repository: missing-repo}
+`
+	_, err = f.svc.Apply(editor, "web", []ApplyFile{{Path: "job.yaml", Content: []byte(syncDoc)}}, true)
+	wantKind(t, err, KindValidation)
+}

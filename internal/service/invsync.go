@@ -13,6 +13,7 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -64,49 +65,58 @@ func (s *Service) queueInventorySync(ctx context.Context, p store.Project, inv s
 	if s.dispatcher == nil {
 		return store.Execution{}, conflict("execution_unavailable", "executions are not available on this server")
 	}
-	if parent == nil && inv.SyncExecutionID != "" && inv.SyncStatus == store.InventorySyncQueued {
-		if ex, err := s.store.GetExecution(ctx, inv.SyncExecutionID); err == nil && !store.ExecutionFinished(ex.Status) {
-			return ex, nil
+	var out store.Execution
+	err := s.store.WithLock(ctx, "inv-sync:"+inv.ID, func() error {
+		if cur, err := s.store.GetInventory(ctx, inv.ID); err == nil {
+			inv = cur
 		}
-	}
-	src, err := parseSource(inv)
-	if err != nil {
-		return store.Execution{}, fmt.Errorf("inventory %s: %w", inv.Name, err)
-	}
-	src.Normalize(inv.Kind)
-	task, err := src.Task(inv.ID, inv.Kind)
-	if err != nil {
-		return store.Execution{}, err
-	}
-	spec := jobs.Spec{Targets: jobs.Targets{Inventory: inv.Name}, WorkerSelector: src.WorkerSelector, InventorySync: task}
-	spec.Normalize()
-	pins, err := s.pinRepositories(ctx, p.ID, spec.Repositories(), inv.Origin)
-	if err != nil {
-		s.recordInventorySync(ctx, inv.ID, store.InventorySync{Status: store.InventorySyncFailed, Error: AsError(err).Message, At: store.Now()})
-		return store.Execution{}, err
-	}
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		return store.Execution{}, err
-	}
-	ne := store.NewExecution{
-		ID: store.NewID(), ProjectID: p.ID, Kind: store.KindSystem, JobName: SystemJobPrefix + inv.Name, Spec: raw,
-		Trigger: trigger, TriggeredByName: "command-control", Repositories: pins,
-	}
-	if pr != nil {
-		ne.TriggeredBy, ne.TriggeredByName = &pr.User.ID, pr.User.Username
-	}
-	if parent != nil {
-		step := parent.step
-		ne.ParentExecutionID, ne.ParentStep, ne.ChainDepth = &parent.executionID, &step, parent.depth
-	}
-	ex, err := s.store.CreateExecution(ctx, ne)
-	if err != nil {
-		return store.Execution{}, err
-	}
-	s.recordInventorySync(ctx, inv.ID, store.InventorySync{Status: store.InventorySyncQueued, At: store.Now(), ExecutionID: ex.ID})
-	s.dispatcher.Notify()
-	return ex, nil
+		if parent == nil && inv.SyncExecutionID != "" && inv.SyncStatus == store.InventorySyncQueued {
+			if ex, err := s.store.GetExecution(ctx, inv.SyncExecutionID); err == nil && !store.ExecutionFinished(ex.Status) {
+				out = ex
+				return nil
+			}
+		}
+		src, err := parseSource(inv)
+		if err != nil {
+			return fmt.Errorf("inventory %s: %w", inv.Name, err)
+		}
+		src.Normalize(inv.Kind)
+		task, err := src.Task(inv.ID, inv.Kind)
+		if err != nil {
+			return err
+		}
+		spec := jobs.Spec{Targets: jobs.Targets{Inventory: inv.Name}, WorkerSelector: src.WorkerSelector, InventorySync: task}
+		spec.Normalize()
+		pins, err := s.pinRepositories(ctx, p.ID, spec.Repositories(), inv.Origin)
+		if err != nil {
+			s.recordInventorySync(ctx, inv.ID, store.InventorySync{Status: store.InventorySyncFailed, Error: AsError(err).Message, At: store.Now()})
+			return err
+		}
+		raw, err := json.Marshal(spec)
+		if err != nil {
+			return err
+		}
+		ne := store.NewExecution{
+			ID: store.NewID(), ProjectID: p.ID, Kind: store.KindSystem, JobName: SystemJobPrefix + inv.Name, Spec: raw,
+			Trigger: trigger, TriggeredByName: "command-control", Repositories: pins,
+		}
+		if pr != nil {
+			ne.TriggeredBy, ne.TriggeredByName = &pr.User.ID, pr.User.Username
+		}
+		if parent != nil {
+			step := parent.step
+			ne.ParentExecutionID, ne.ParentStep, ne.ChainDepth = &parent.executionID, &step, parent.depth
+		}
+		ex, err := s.store.CreateExecution(ctx, ne)
+		if err != nil {
+			return err
+		}
+		s.recordInventorySync(ctx, inv.ID, store.InventorySync{Status: store.InventorySyncQueued, At: store.Now(), ExecutionID: ex.ID})
+		s.dispatcher.Notify()
+		out = ex
+		return nil
+	})
+	return out, err
 }
 
 func (s *Service) recordInventorySync(ctx context.Context, id string, st store.InventorySync) {
@@ -133,8 +143,9 @@ func (s *Service) queueInventorySyncsAfter(ctx context.Context, p store.Project,
 			continue
 		}
 		definedHere := inv.Origin.RepositoryID != nil && *inv.Origin.RepositoryID == r.ID
-		readsRepo := src.Repository == r.Name || (src.Repository == "" && src.Path != "" && definedHere)
-		if (newCommit && readsRepo) || slices.Contains(changed, inv.Name) {
+		readsRepo := names.Equal(src.Repository, r.Name) || (src.Repository == "" && src.Path != "" && definedHere)
+		inChanged := slices.ContainsFunc(changed, func(c string) bool { return names.Equal(c, inv.Name) })
+		if (newCommit && readsRepo) || inChanged {
 			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncRepository, nil, nil); err != nil {
 				s.logger.Warn("queueing an inventory sync", "inventory", inv.Name, "error", err)
 			}
@@ -149,6 +160,8 @@ func (s *Service) RefreshDueInventories(ctx context.Context, lastAttempt map[str
 	if s.dispatcher == nil {
 		return
 	}
+	seen := map[string]bool{}
+	projects := map[string]store.Project{}
 	for _, kind := range []string{store.InventoryAnsibleFile, store.InventoryAnsiblePlugin} {
 		invs, err := s.store.ListAllInventories(ctx, kind)
 		if err != nil {
@@ -156,6 +169,7 @@ func (s *Service) RefreshDueInventories(ctx context.Context, lastAttempt map[str
 			return
 		}
 		for _, inv := range invs {
+			seen[inv.ID] = true
 			src, err := parseSource(inv)
 			if err != nil {
 				continue
@@ -173,13 +187,22 @@ func (s *Service) RefreshDueInventories(ctx context.Context, lastAttempt map[str
 				continue
 			}
 			lastAttempt[inv.ID] = time.Now()
-			p, err := s.store.GetProject(ctx, inv.ProjectID)
-			if err != nil {
-				continue
+			p, ok := projects[inv.ProjectID]
+			if !ok {
+				p, err = s.store.GetProject(ctx, inv.ProjectID)
+				if err != nil {
+					continue
+				}
+				projects[inv.ProjectID] = p
 			}
 			if _, err := s.queueInventorySync(ctx, p, inv, InventorySyncInterval, nil, nil); err != nil && ctx.Err() == nil {
 				s.logger.Warn("queueing an inventory sync", "project", p.Name, "inventory", inv.Name, "error", err)
 			}
+		}
+	}
+	for id := range lastAttempt {
+		if !seen[id] {
+			delete(lastAttempt, id)
 		}
 	}
 }
@@ -199,6 +222,9 @@ func (s *Service) InventoryResult(ctx context.Context, ex store.Execution, data 
 	inv, err := s.store.GetInventory(ctx, t.InventoryID)
 	if err != nil {
 		return []string{"the inventory no longer exists"}
+	}
+	if inv.SyncExecutionID != "" && inv.SyncExecutionID != ex.ID {
+		return []string{fmt.Sprintf("ignoring stale sync result (superseded by %s)", inv.SyncExecutionID)}
 	}
 	nodes, notes, err := mapAnsibleInventory(data)
 	if err != nil {
@@ -224,10 +250,24 @@ func (s *Service) InventoryResult(ctx context.Context, ex store.Execution, data 
 	}
 	commit := ""
 	if t.Repository != "" {
-		commit = ex.Repositories[t.Repository].Commit
+		if pin, ok := lookupPinnedRepo(ex.Repositories, t.Repository); ok {
+			commit = pin.Commit
+		}
 	}
 	s.recordInventorySync(ctx, inv.ID, store.InventorySync{Status: store.InventorySyncSucceeded, At: store.Now(), Commit: commit})
 	return append(notes, fmt.Sprintf("inventory %s now has %d nodes", inv.Name, len(nodes)))
+}
+
+func lookupPinnedRepo(repos map[string]store.PinnedRepository, name string) (store.PinnedRepository, bool) {
+	if p, ok := repos[name]; ok {
+		return p, true
+	}
+	for k, p := range repos {
+		if names.Equal(k, name) {
+			return p, true
+		}
+	}
+	return store.PinnedRepository{}, false
 }
 
 // SystemFinished records a failed inventory sync (a successful one was
@@ -235,6 +275,10 @@ func (s *Service) InventoryResult(ctx context.Context, ex store.Execution, data 
 func (s *Service) SystemFinished(ctx context.Context, ex store.Execution, status, msg string) {
 	spec, err := jobs.DecodeJSON(ex.Spec)
 	if err != nil || spec.InventorySync == nil || status == store.ExecSucceeded {
+		return
+	}
+	inv, err := s.store.GetInventory(ctx, spec.InventorySync.InventoryID)
+	if err != nil || (inv.SyncExecutionID != "" && inv.SyncExecutionID != ex.ID) {
 		return
 	}
 	if msg == "" {

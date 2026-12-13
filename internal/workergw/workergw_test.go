@@ -476,7 +476,7 @@ func TestRepositoryContentOverGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.eng.UseSystem(nil, mirrors.Snapshot)
+	e.eng.UseSystem(nil, func(_ context.Context, id, sha string) (string, error) { return mirrors.Snapshot(id, sha) })
 
 	e.startWorker(config.Worker{Name: "w", JoinToken: e.joinToken(1, nil)})
 	spec := jobs.Spec{Targets: target, Steps: []jobs.Step{{Script: &jobs.Script{Path: "scripts/check.sh", Repository: "infra", Args: []string{"${node.name}"}}}}}

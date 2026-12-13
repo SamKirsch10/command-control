@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/gitsync"
+	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -339,7 +339,7 @@ func (s *Service) repositoryUsers(ctx context.Context, projectID string, r store
 			continue
 		}
 		for _, name := range jv.Spec.Repositories() {
-			if name == r.Name {
+			if names.Equal(name, r.Name) {
 				users = append(users, "job "+j.Name)
 				break
 			}
@@ -353,7 +353,7 @@ func (s *Service) repositoryUsers(ctx context.Context, projectID string, r store
 		if inv.Origin.RepositoryID != nil && *inv.Origin.RepositoryID == r.ID {
 			continue
 		}
-		if src, err := parseSource(inv); err == nil && src.Repository == r.Name {
+		if src, err := parseSource(inv); err == nil && names.Equal(src.Repository, r.Name) {
 			users = append(users, "inventory "+inv.Name)
 		}
 	}
@@ -429,25 +429,39 @@ func (s *Service) gitAuth(ctx context.Context, r store.Repository) (gitsync.Auth
 	return a, nil
 }
 
-// repoLocks serializes syncs per repository.
-type repoLocks struct {
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+// ensureMirrorCommit ensures this server's local mirror contains sha,
+// fetching from the remote if another HA replica synced it (HA mirror catch-up).
+func (s *Service) ensureMirrorCommit(ctx context.Context, r store.Repository, sha string) error {
+	if s.mirrors == nil || sha == "" {
+		return nil
+	}
+	if s.mirrors.HasCommit(r.ID, sha) {
+		return nil
+	}
+	auth, err := s.gitAuth(ctx, r)
+	if err != nil {
+		return err
+	}
+	_, err = s.mirrors.Fetch(ctx, r.ID, r.URL, r.Ref, auth)
+	return err
 }
 
-func (l *repoLocks) lock(id string) func() {
-	l.mu.Lock()
-	if l.locks == nil {
-		l.locks = map[string]*sync.Mutex{}
+// SnapshotRepository returns the local tarball path for a repository commit,
+// fetching into this server's mirror if another HA replica synced it.
+func (s *Service) SnapshotRepository(ctx context.Context, repositoryID, commit string) (string, error) {
+	if s.mirrors == nil {
+		return "", errors.New("repository snapshots aren't available")
 	}
-	m := l.locks[id]
-	if m == nil {
-		m = &sync.Mutex{}
-		l.locks[id] = m
+	if !s.mirrors.HasCommit(repositoryID, commit) {
+		r, err := s.store.GetRepository(ctx, repositoryID)
+		if err != nil {
+			return "", err
+		}
+		if err := s.ensureMirrorCommit(ctx, r, commit); err != nil {
+			return "", err
+		}
 	}
-	l.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	return s.mirrors.Snapshot(repositoryID, commit)
 }
 
 // pinRepositories resolves the repositories a spec uses to their last
