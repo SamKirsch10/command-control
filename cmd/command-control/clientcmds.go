@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -41,13 +42,22 @@ func joinOr(vals []string, empty string) string {
 func newProjectCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "project", Short: "List projects and choose the default one"}
 	list := clientCmd("list", "List the projects you can see", cobra.NoArgs, func(cmd *cobra.Command, s *session, _ []string) error {
-		r, err := s.api.ListProjectsWithResponse(cmd.Context(), &client.ListProjectsParams{})
-		if err := check(r, bodyOf(r), err); err != nil {
-			return err
+		var items []client.Project
+		var cursor *string
+		for {
+			r, err := s.api.ListProjectsWithResponse(cmd.Context(), &client.ListProjectsParams{Cursor: cursor})
+			if err := check(r, bodyOf(r), err); err != nil {
+				return err
+			}
+			items = append(items, r.JSON200.Items...)
+			if r.JSON200.NextCursor == nil || *r.JSON200.NextCursor == "" {
+				break
+			}
+			cursor = r.JSON200.NextCursor
 		}
-		return s.render(cmd.OutOrStdout(), r.JSON200.Items, func(tw *tabwriter.Writer) {
+		return s.render(cmd.OutOrStdout(), items, func(tw *tabwriter.Writer) {
 			fmt.Fprintln(tw, "NAME\tDESCRIPTION")
-			for _, p := range r.JSON200.Items {
+			for _, p := range items {
 				mark := ""
 				if p.Name == s.project {
 					mark = " *"
@@ -189,21 +199,35 @@ func newJobRunCmd() *cobra.Command {
 
 // started reports a queued execution, and follows it if asked.
 func (s *session) started(cmd *cobra.Command, project string, ex client.Execution, follow bool) error {
-	if !follow || s.output == "json" || s.output == "yaml" {
-		if s.output == "json" || s.output == "yaml" {
-			if err := s.render(cmd.OutOrStdout(), ex, nil); err != nil {
-				return err
-			}
-		} else {
-			printf(cmd, "Queued execution %s\n%s\n", ex.Id, s.webURL("/projects/"+project+"/executions/"+ex.Id))
+	execURL := s.webURL("/projects/" + url.PathEscape(project) + "/executions/" + url.PathEscape(ex.Id))
+	structured := s.output == "json" || s.output == "yaml"
+	if !follow {
+		if structured {
+			return s.render(cmd.OutOrStdout(), ex, nil)
 		}
-		if !follow {
-			return nil
-		}
-	} else {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Execution %s (%s)\n", ex.Id, s.webURL("/projects/"+project+"/executions/"+ex.Id))
+		printf(cmd, "Queued execution %s\n%s\n", ex.Id, execURL)
+		return nil
 	}
-	return s.followToEnd(cmd, project, ex.Id)
+	fmt.Fprintf(cmd.ErrOrStderr(), "Execution %s (%s)\n", ex.Id, execURL)
+	followErr := s.followToEnd(cmd, project, ex.Id)
+	if !structured {
+		return followErr
+	}
+	var ee *exitError
+	if followErr != nil && (!errors.As(followErr, &ee) || ee.code != exitNotSucceeded) {
+		return followErr
+	}
+	r, err := s.api.GetExecutionWithResponse(cmd.Context(), project, ex.Id)
+	if checkErr := check(r, bodyOf(r), err); checkErr != nil {
+		if followErr != nil {
+			return followErr
+		}
+		return checkErr
+	}
+	if err := s.render(cmd.OutOrStdout(), r.JSON200, nil); err != nil {
+		return err
+	}
+	return followErr
 }
 
 // --- executions
@@ -475,7 +499,13 @@ func newRepoCmd() *cobra.Command {
 		}
 		res := r.JSON200
 		if s.output == "json" || s.output == "yaml" {
-			return s.render(cmd.OutOrStdout(), res, nil)
+			if err := s.render(cmd.OutOrStdout(), res, nil); err != nil {
+				return err
+			}
+			if res.Status != client.RepositorySyncStatusSucceeded {
+				return &exitError{code: 1}
+			}
+			return nil
 		}
 		if res.Status != client.RepositorySyncStatusSucceeded {
 			msg := fmt.Sprintf("sync of %s at %.10s failed; nothing changed:\n%s", args[0], res.Commit, deref(res.Error))

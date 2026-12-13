@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -93,7 +94,11 @@ func (s *session) followToEnd(cmd *cobra.Command, project, id string) error {
 	if err := check(d, bodyOf(d), err); err != nil {
 		return err
 	}
-	lp := newLogPrinter(cmd.OutOrStdout(), d.JSON200.Spec)
+	logOut := cmd.OutOrStdout()
+	if s.output == "json" || s.output == "yaml" {
+		logOut = cmd.ErrOrStderr()
+	}
+	lp := newLogPrinter(logOut, d.JSON200.Spec)
 	status, err := s.stream(cmd.Context(), project, id, lp)
 	if errors.Is(err, context.Canceled) {
 		return &exitError{code: exitInterrupted, msg: fmt.Sprintf("stopped following; execution %s goes on (cancel it with `command-control exec cancel %s`)", id, id)}
@@ -108,14 +113,20 @@ func (s *session) followToEnd(cmd *cobra.Command, project, id string) error {
 	return nil
 }
 
+var streamRetryBase = time.Second
+
 // stream reads the output stream (API-7) until its final status event,
 // reconnecting with Last-Event-ID if the connection drops.
 func (s *session) stream(ctx context.Context, project, id string, lp *logPrinter) (string, error) {
 	last := ""
-	hc := &http.Client{} // no timeout: the stream lasts as long as the run
+	var tr http.RoundTripper
+	if s.http != nil {
+		tr = s.http.Transport
+	}
+	hc := &http.Client{Transport: tr} // no timeout: the stream lasts as long as the run
 	failures := 0
 	for {
-		status, err := s.streamOnce(ctx, hc, project, id, &last, lp)
+		status, connected, err := s.streamOnce(ctx, hc, project, id, &last, lp)
 		if status != "" || ctx.Err() != nil {
 			if ctx.Err() != nil {
 				return "", ctx.Err()
@@ -126,6 +137,9 @@ func (s *session) stream(ctx context.Context, project, id string, lp *logPrinter
 		if errors.As(err, &apiErr) {
 			return "", err // not found, forbidden, …: retrying won't help
 		}
+		if connected {
+			failures = 0
+		}
 		failures++
 		if failures > 10 {
 			return "", fmt.Errorf("lost the output stream: %w", err)
@@ -133,7 +147,7 @@ func (s *session) stream(ctx context.Context, project, id string, lp *logPrinter
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
-		case <-time.After(time.Duration(failures) * time.Second):
+		case <-time.After(time.Duration(failures) * streamRetryBase):
 		}
 	}
 }
@@ -142,10 +156,11 @@ type streamHTTPError struct{ err error }
 
 func (e *streamHTTPError) Error() string { return e.err.Error() }
 
-func (s *session) streamOnce(ctx context.Context, hc *http.Client, project, id string, last *string, lp *logPrinter) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.server+"/api/v1/projects/"+project+"/executions/"+id+"/output/stream", nil)
+func (s *session) streamOnce(ctx context.Context, hc *http.Client, project, id string, last *string, lp *logPrinter) (string, bool, error) {
+	u := s.server + "/api/v1/projects/" + url.PathEscape(project) + "/executions/" + url.PathEscape(id) + "/output/stream"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
 	req.Header.Set("Accept", "text/event-stream")
@@ -154,13 +169,14 @@ func (s *session) streamOnce(ctx context.Context, hc *http.Client, project, id s
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return "", &streamHTTPError{apiError(resp.StatusCode, b)}
+		return "", false, &streamHTTPError{apiError(resp.StatusCode, b)}
 	}
+	connected := true
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	var event, eventID string
@@ -182,7 +198,7 @@ func (s *session) streamOnce(ctx context.Context, hc *http.Client, project, id s
 			case "status":
 				// Intermediate statuses (queued, running) come too.
 				if st := strings.TrimSpace(payload); finished(st) {
-					return st, nil
+					return st, connected, nil
 				}
 			}
 			event, eventID, data = "", "", nil
@@ -195,9 +211,9 @@ func (s *session) streamOnce(ctx context.Context, hc *http.Client, project, id s
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", err
+		return "", connected, err
 	}
-	return "", io.ErrUnexpectedEOF
+	return "", connected, io.ErrUnexpectedEOF
 }
 
 func finished(status string) bool {

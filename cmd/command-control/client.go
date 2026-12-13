@@ -8,6 +8,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +36,7 @@ const (
 	envServer    = "COMMAND_CONTROL_SERVER"
 	envToken     = "COMMAND_CONTROL_TOKEN"
 	envProject   = "COMMAND_CONTROL_PROJECT"
+	envCACert    = "COMMAND_CONTROL_CA_CERT"
 	envCLIConfig = "COMMAND_CONTROL_CLI_CONFIG"
 )
 
@@ -42,6 +45,7 @@ type cliConfig struct {
 	Server  string `yaml:"server"`
 	Token   string `yaml:"token"`
 	Project string `yaml:"project,omitempty"`
+	CACert  string `yaml:"ca_cert,omitempty"`
 }
 
 func cliConfigPath() (string, error) {
@@ -80,29 +84,56 @@ func readCLIConfig() (cliConfig, string, error) {
 
 // writeCLIConfig saves the login; the file holds a token, so it is 0600.
 func writeCLIConfig(path string, c cliConfig) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	b, err := yaml.Marshal(c)
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.CreateTemp(dir, ".cli-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	cleanup := func() {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+	}
+	if err := f.Chmod(0o600); err != nil {
+		cleanup()
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // clientFlags are the connection flags every client command takes.
 type clientFlags struct {
-	server, token, project, output string
+	server, token, project, caCert, output string
 }
 
 func (f *clientFlags) bind(cmd *cobra.Command, withOutput bool) {
 	cmd.PersistentFlags().StringVar(&f.server, "server", "", "server URL (env "+envServer+"; default from login)")
 	cmd.PersistentFlags().StringVar(&f.token, "token", "", "API token (env "+envToken+"; default from login)")
 	cmd.PersistentFlags().StringVarP(&f.project, "project", "p", "", "project (env "+envProject+"; default from `project use`)")
+	cmd.PersistentFlags().StringVar(&f.caCert, "ca-cert", "", "CA certificate PEM file (env "+envCACert+"; default from login)")
 	if withOutput {
 		cmd.PersistentFlags().StringVarP(&f.output, "output", "o", "table", "output format: table, json or yaml")
 	}
@@ -136,6 +167,33 @@ func firstSet(vals ...string) string {
 	return ""
 }
 
+func newHTTPClient(timeout time.Duration, caCertPath string) (*http.Client, error) {
+	hc := &http.Client{Timeout: timeout}
+	if caCertPath == "" {
+		return hc, nil
+	}
+	pemBytes, err := os.ReadFile(caCertPath)
+	if err != nil {
+		return nil, fmt.Errorf("read CA certificate %s: %w", caCertPath, err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, fmt.Errorf("no valid PEM certificates in %s", caCertPath)
+	}
+	var tr *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		tr = base.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
+	hc.Transport = tr
+	return hc, nil
+}
+
 // connect resolves flags, environment and cli.yaml, in that order.
 func (f *clientFlags) connect() (*session, error) {
 	c, _, err := readCLIConfig()
@@ -156,8 +214,13 @@ func (f *clientFlags) connect() (*session, error) {
 	default:
 		return nil, fmt.Errorf("--output must be table, json or yaml, not %q", f.output)
 	}
+	caCert := firstSet(f.caCert, os.Getenv(envCACert), c.CACert)
+	hc, err := newHTTPClient(60*time.Second, caCert)
+	if err != nil {
+		return nil, err
+	}
 	s := &session{server: server, token: token, project: firstSet(f.project, os.Getenv(envProject), c.Project), output: f.output,
-		http: &http.Client{Timeout: 60 * time.Second}}
+		http: hc}
 	s.api, err = client.NewClientWithResponses(server+"/api/v1", client.WithHTTPClient(s.http),
 		client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 			r.Header.Set("Authorization", "Bearer "+token)
@@ -213,14 +276,30 @@ func apiError(code int, body []byte) error {
 
 type apiResponse interface{ StatusCode() int }
 
-// check returns the request's error, or the API's error for a non-2xx
-// response.
+// check returns the request's error, the API's error for a non-2xx
+// response, or an error if a 2xx response lacks its expected JSON payload.
 func check(r apiResponse, body []byte, err error) error {
 	if err != nil {
 		return err
 	}
+	rv := reflect.ValueOf(r)
+	if r == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+		return errors.New("empty response from server")
+	}
 	if c := r.StatusCode(); c < 200 || c > 299 {
 		return apiError(c, body)
+	}
+	if rv.Kind() == reflect.Pointer {
+		el := rv.Elem()
+		for _, name := range []string{"JSON200", "JSON201"} {
+			if f := el.FieldByName(name); f.IsValid() && f.Kind() == reflect.Pointer && f.IsNil() {
+				msg := strings.TrimSpace(string(body))
+				if len(msg) > 200 {
+					msg = msg[:200]
+				}
+				return fmt.Errorf("unexpected server response (%d): expected JSON body, got %q", r.StatusCode(), msg)
+			}
+		}
 	}
 	return nil
 }
@@ -281,7 +360,7 @@ func (e *exitError) Error() string { return e.msg }
 // --- login, logout, whoami
 
 func newLoginCmd() *cobra.Command {
-	var username, project string
+	var username, project, caCertFlag string
 	var tokenStdin, passwordStdin bool
 	cmd := &cobra.Command{
 		Use:   "login <server URL>",
@@ -300,6 +379,11 @@ func newLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			storedCA := ""
+			if c.Server == server {
+				storedCA = c.CACert
+			}
+			caCert := firstSet(caCertFlag, os.Getenv(envCACert), storedCA)
 			in := bufio.NewReader(cmd.InOrStdin())
 			var token string
 			if tokenStdin {
@@ -309,12 +393,15 @@ func newLoginCmd() *cobra.Command {
 				}
 				token = strings.TrimSpace(line)
 			} else {
-				if token, err = loginForToken(cmd, in, server, username, passwordStdin); err != nil {
+				if token, err = loginForToken(cmd, in, server, username, caCert, passwordStdin); err != nil {
 					return err
 				}
 			}
-			s := &session{server: server, token: token}
-			s.http = &http.Client{Timeout: 30 * time.Second}
+			hc, err := newHTTPClient(30*time.Second, caCert)
+			if err != nil {
+				return err
+			}
+			s := &session{server: server, token: token, http: hc}
 			s.api, err = client.NewClientWithResponses(server+"/api/v1", client.WithHTTPClient(s.http),
 				client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 					r.Header.Set("Authorization", "Bearer "+token)
@@ -329,8 +416,12 @@ func newLoginCmd() *cobra.Command {
 			}
 			if c.Server != server {
 				c.Project = "" // a project of another server
+				c.CACert = ""
 			}
 			c.Server, c.Token = server, token
+			if caCert != "" {
+				c.CACert = caCert
+			}
 			if project != "" {
 				c.Project = project
 			}
@@ -348,11 +439,12 @@ func newLoginCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&passwordStdin, "password-stdin", false, "read the password from the first line of stdin")
 	cmd.Flags().BoolVar(&tokenStdin, "token-stdin", false, "store an existing API token read from stdin instead of signing in")
 	cmd.Flags().StringVarP(&project, "project", "p", "", "also set the default project")
+	cmd.Flags().StringVar(&caCertFlag, "ca-cert", "", "CA certificate PEM file (env "+envCACert+")")
 	return cmd
 }
 
 // loginForToken signs in like the web UI and creates an API token.
-func loginForToken(cmd *cobra.Command, in *bufio.Reader, server, username string, passwordStdin bool) (string, error) {
+func loginForToken(cmd *cobra.Command, in *bufio.Reader, server, username, caCert string, passwordStdin bool) (string, error) {
 	out := cmd.ErrOrStderr()
 	if username == "" {
 		fmt.Fprint(out, "Username: ")
@@ -380,8 +472,19 @@ func loginForToken(cmd *cobra.Command, in *bufio.Reader, server, username string
 	}
 
 	jar, _ := cookiejar.New(nil)
-	hc := &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := hc.PostForm(server+"/login", url.Values{"username": {username}, "password": {password}})
+	hc, err := newHTTPClient(30*time.Second, caCert)
+	if err != nil {
+		return "", err
+	}
+	hc.Jar = jar
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	form := url.Values{"username": {username}, "password": {password}}
+	req, err := http.NewRequestWithContext(cmd.Context(), http.MethodPost, server+"/login", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := hc.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -412,7 +515,8 @@ func loginForToken(cmd *cobra.Command, in *bufio.Reader, server, username string
 }
 
 func newLogoutCmd() *cobra.Command {
-	return &cobra.Command{
+	var caCertFlag string
+	cmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Delete the stored API token, on the server and locally",
 		Args:  cobra.NoArgs,
@@ -427,7 +531,8 @@ func newLogoutCmd() *cobra.Command {
 			}
 			// Tokens are cmdctl_<id>_<secret>; the id deletes it.
 			if parts := strings.SplitN(c.Token, "_", 3); len(parts) == 3 && parts[0] == "cmdctl" && c.Server != "" {
-				s, err := (&clientFlags{server: c.Server, token: c.Token}).connect()
+				caCert := firstSet(caCertFlag, os.Getenv(envCACert), c.CACert)
+				s, err := (&clientFlags{server: c.Server, token: c.Token, caCert: caCert}).connect()
 				if err == nil {
 					r, err := s.api.DeleteMyTokenWithResponse(cmd.Context(), parts[1])
 					if err := check(r, bodyOf(r), err); err != nil {
@@ -443,6 +548,8 @@ func newLogoutCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&caCertFlag, "ca-cert", "", "CA certificate PEM file (env "+envCACert+"; default from login)")
+	return cmd
 }
 
 func newWhoamiCmd() *cobra.Command {
