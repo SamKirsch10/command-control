@@ -181,6 +181,12 @@ type ExecutionNode struct {
 	FinishedAt  *time.Time
 }
 
+// ExecutionSecret is an execution's sealed secret options.
+type ExecutionSecret struct {
+	ID            string
+	SecretOptions string
+}
+
 // StepResult is one step's result on one node.
 type StepResult struct {
 	ExecutionID string
@@ -239,6 +245,8 @@ type ExecutionQueries interface {
 	// parent's steps started.
 	ListActiveStepChildren(ctx context.Context, parentID string) ([]Execution, error)
 	SetExecutionRepositories(ctx context.Context, id string, repos map[string]PinnedRepository) error
+	ListExecutionSecretOptions(ctx context.Context) ([]ExecutionSecret, error)
+	SetExecutionSecretOptions(ctx context.Context, id, secretOptions string) error
 	CreateExecution(ctx context.Context, e NewExecution) (Execution, error)
 	GetExecution(ctx context.Context, id string) (Execution, error)
 	ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execution, error)

@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// maxLimitEntries caps tracked keys in LoginLimiter so a distributed spray
+// cannot exhaust memory.
+const maxLimitEntries = 50000
+
 // LoginLimiter blocks a key (client IP or username) after too many failed
 // logins within a window. State is per process; with several replicas the
 // effective limit is multiplied, which is acceptable for brute-force damping.
@@ -12,8 +16,9 @@ type LoginLimiter struct {
 	max    int
 	window time.Duration
 
-	mu      sync.Mutex
-	entries map[string]*limitEntry
+	mu        sync.Mutex
+	entries   map[string]*limitEntry
+	lastSweep time.Time
 }
 
 type limitEntry struct {
@@ -42,12 +47,16 @@ func (l *LoginLimiter) Blocked(now time.Time, keys ...string) bool {
 func (l *LoginLimiter) Fail(now time.Time, keys ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.entries) > 10000 {
+	if len(l.entries) > 10000 && now.Sub(l.lastSweep) >= time.Minute {
 		l.sweep(now)
+		l.lastSweep = now
 	}
 	for _, k := range keys {
 		e := l.entry(k, now)
 		if e == nil {
+			if len(l.entries) >= maxLimitEntries {
+				continue
+			}
 			e = &limitEntry{start: now}
 			l.entries[k] = e
 		}

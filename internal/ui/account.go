@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/service"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -112,6 +113,10 @@ func (u *UI) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := u.svc.ChangePassword(r.Context(), f.Get("current_password"), f.Get("new_password"))
 	if err != nil {
+		if e := service.AsError(err); e.Kind == service.KindRateLimited {
+			u.renderAccount(w, r, http.StatusTooManyRequests, accountData{Error: e.Message})
+			return
+		}
 		e := formErrors(err)
 		if e == nil {
 			u.fail(w, r, err)

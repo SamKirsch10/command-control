@@ -335,7 +335,7 @@ func (q *Queries) RevokeWorker(ctx context.Context, arg RevokeWorkerParams) (int
 }
 
 const touchWorker = `-- name: TouchWorker :execrows
-UPDATE workers SET last_seen_at = ?1 WHERE id = ?2
+UPDATE workers SET last_seen_at = ?1 WHERE id = ?2 AND revoked_at IS NULL
 `
 
 type TouchWorkerParams struct {

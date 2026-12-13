@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -296,4 +298,50 @@ func TestProjectAccess(t *testing.T) {
 	}
 	_, _, err := f.svc.ProjectAccess(outsider, "web")
 	wantKind(t, err, KindNotFound)
+}
+
+func TestAnsiblePluginInventoryRBAC(t *testing.T) {
+	f := newFixture(t)
+	_, pa, editor, _, _ := f.projectWithRoles()
+	ctx := context.Background()
+
+	src := inventory.Source{Plugin: "amazon.aws.aws_ec2", Config: map[string]any{"plugin": "amazon.aws.aws_ec2"}, Runtime: jobs.RuntimeHost}
+	_, err := f.svc.CreateInventory(editor, "web", InventoryInput{
+		Name: "aws", Kind: store.InventoryAnsiblePlugin, Source: src,
+	})
+	wantKind(t, err, KindForbidden)
+
+	inv, err := f.svc.CreateInventory(pa, "web", InventoryInput{
+		Name: "aws", Kind: store.InventoryAnsiblePlugin, Source: src,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	insecure := store.HostKeyInsecure
+	_, err = f.svc.UpdateInventory(editor, "web", "aws", InventoryUpdate{HostKeyPolicy: &insecure})
+	wantKind(t, err, KindForbidden)
+	wantKind(t, f.svc.DeleteInventory(editor, "web", "aws"), KindForbidden)
+
+	// Simulate a git-sourced plugin inventory to test DetachInventory.
+	p, _ := f.store.GetProjectByName(ctx, "web")
+	repo, _ := f.store.CreateRepository(ctx, store.NewRepository{
+		ID: store.NewID(), ProjectID: p.ID, Name: "infra", URL: "https://example.com/infra.git", Ref: "main", ResourceDir: ".command-control",
+	})
+	inv.Origin = store.Origin{RepositoryID: &repo.ID, Path: ".command-control/inv.yaml", Commit: "abc"}
+	if _, err := f.store.UpdateInventory(ctx, inv.Inventory); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.DetachInventory(editor, "web", "aws")
+	wantKind(t, err, KindForbidden)
+
+	if _, err := f.svc.DetachInventory(pa, "web", "aws"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.UpdateInventory(pa, "web", "aws", InventoryUpdate{HostKeyPolicy: &insecure}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteInventory(pa, "web", "aws"); err != nil {
+		t.Fatal(err)
+	}
 }

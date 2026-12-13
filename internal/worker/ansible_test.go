@@ -506,3 +506,72 @@ func TestInventoryPortsByConnection(t *testing.T) {
 		t.Fatalf("ports = %v, want %v\n%s", ports, want, b)
 	}
 }
+
+func TestHostEnvScrubsCommandControlVars(t *testing.T) {
+	t.Setenv("COMMAND_CONTROL_SECRETS_MASTER_KEY", "top-secret")
+	t.Setenv("KEEP_ME", "ok")
+	env := hostEnv()
+	var kept bool
+	for _, e := range env {
+		if strings.HasPrefix(e, "COMMAND_CONTROL_") {
+			t.Fatalf("hostEnv leaked %q", e)
+		}
+		if e == "KEEP_ME=ok" {
+			kept = true
+		}
+	}
+	if !kept {
+		t.Fatal("hostEnv dropped KEEP_ME")
+	}
+}
+
+func TestContainerCommandSecurity(t *testing.T) {
+	ws := workspace{dir: t.TempDir(), container: true}
+	x := &execution{
+		r: &Runner{},
+		plan: &workerapi.Plan{
+			Credentials: map[string]*workerapi.Credential{
+				"reg": {
+					Name:    "reg",
+					Type:    store.CredentialRegistry,
+					Fields:  map[string]string{"host": "registry.example.com", "username": "bot"},
+					Secrets: map[string]string{"password": "tok"},
+				},
+			},
+		},
+	}
+
+	if _, _, err := x.containerCommand(ws, containerRun{cli: "docker", bin: "/bin/true", image: "--env-file=/etc/passwd", pull: jobs.PullMissing, program: "ansible-playbook"}); err == nil {
+		t.Fatal("containerCommand accepted flag-like image")
+	}
+
+	cmd, cleanup, err := x.containerCommand(ws, containerRun{
+		cli: "docker", bin: "/bin/true", image: "registry.example.com/ee:1", pull: jobs.PullMissing,
+		program: "ansible-playbook", registryCredential: "reg",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var regDir string
+	for _, e := range cmd.Env {
+		if v, ok := strings.CutPrefix(e, "DOCKER_CONFIG="); ok {
+			regDir = v
+		}
+	}
+	if regDir == "" {
+		t.Fatal("DOCKER_CONFIG not set")
+	}
+	if strings.HasPrefix(regDir, ws.dir) {
+		t.Fatalf("registry config %q is inside ws.dir %q", regDir, ws.dir)
+	}
+	if _, err := os.Stat(filepath.Join(ws.dir, "registry")); !os.IsNotExist(err) {
+		t.Fatalf("ws.dir/registry exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(regDir, "config.json")); err != nil {
+		t.Fatalf("registry config missing: %v", err)
+	}
+	cleanup()
+	if _, err := os.Stat(regDir); !os.IsNotExist(err) {
+		t.Fatalf("cleanup did not remove %q: %v", regDir, err)
+	}
+}

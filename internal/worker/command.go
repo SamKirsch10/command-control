@@ -165,9 +165,13 @@ func commandStep(e stepEnv, sp jobs.Spec, st jobs.Step) (remoteCommand, error) {
 // Script steps take three execs: upload as the login user, run (maybe
 // escalated), and clean up as the login user.
 
-func uploadScript() remoteCommand {
+func uploadScript(worldReadable bool) remoteCommand {
+	mode := "0700"
+	if worldReadable {
+		mode = "0755"
+	}
 	return remoteCommand{Line: "sh -c " + subst.ShellQuote(
-		`umask 077; f=$(mktemp "${TMPDIR:-/tmp}/command-control.XXXXXXXX") && cat > "$f" && chmod 0755 "$f" && printf '%s' "$f"`)}
+		`umask 077; f=$(mktemp "${TMPDIR:-/tmp}/command-control.XXXXXXXX") && cat > "$f" && chmod `+mode+` "$f" && printf '%s' "$f"`)}
 }
 
 func runScript(e stepEnv, sp jobs.Spec, st jobs.Step, path string) (remoteCommand, error) {

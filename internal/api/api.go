@@ -84,6 +84,7 @@ var statusByKind = map[service.Kind]int{
 	service.KindForbidden:       http.StatusForbidden,
 	service.KindNotFound:        http.StatusNotFound,
 	service.KindConflict:        http.StatusConflict,
+	service.KindRateLimited:     http.StatusTooManyRequests,
 }
 
 // writeError writes the D-053 error envelope.

@@ -760,6 +760,9 @@ var (
 	imageRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$`)
 )
 
+// ValidImage reports whether image is a safe, syntactically valid container image reference.
+func ValidImage(image string) bool { return imageRe.MatchString(image) }
+
 func validateAnsible(p *problems, path string, a Ansible, order string, options, priorSteps map[string]bool) {
 	switch {
 	case a.Playbook == "":
@@ -781,7 +784,7 @@ func validateAnsible(p *problems, path string, a Ansible, order string, options,
 	if !slices.Contains([]string{PullMissing, PullAlways, PullNever}, a.Pull) {
 		p.add(path+".pull", "must be missing, always or never")
 	}
-	if a.Image != "" && !imageRe.MatchString(a.Image) {
+	if a.Image != "" && !ValidImage(a.Image) {
 		p.add(path+".image", "is not a valid image reference")
 	}
 	if a.Verbosity < 0 || a.Verbosity > 4 {

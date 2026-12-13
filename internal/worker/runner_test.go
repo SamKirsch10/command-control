@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samkirsch10/command-control/internal/executor"
 	"github.com/samkirsch10/command-control/internal/executor/ssh"
 	"github.com/samkirsch10/command-control/internal/executor/ssh/sshtest"
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -325,6 +326,51 @@ func TestMasker(t *testing.T) {
 	got := m.mask("pw=hunter2 key-line=AAAABBBBCCCCDDDD short=abc")
 	if got != "pw=**** key-line=**** short=abc" {
 		t.Fatalf("mask = %q", got)
+	}
+	m.add("-----BEGIN OPENSSH PRIVATE KEY-----\nDYNAMICKEYLINE1234\n-----END OPENSSH PRIVATE KEY-----")
+	got = m.mask("leaked DYNAMICKEYLINE1234 and hunter2")
+	if got != "leaked **** and ****" {
+		t.Fatalf("dynamic mask = %q", got)
+	}
+}
+
+func TestMaskErrorFields(t *testing.T) {
+	p := workerapi.Plan{
+		ExecutionID: "01TESTMASKERR",
+		Project:     "web",
+		JobName:     "test",
+		Trigger:     "manual",
+		Spec: jobs.Spec{
+			Targets: jobs.Targets{Inventory: "x"},
+			Steps:   []jobs.Step{{ID: "bad", Command: "true"}},
+		},
+		Masks: []string{"super-secret-value"},
+		Nodes: []workerapi.Node{{Name: "n1", Hostname: "127.0.0.1", Port: 22}},
+	}
+	rec := newRecorder()
+	r := &Runner{
+		Executor: errExecutor{err: fmt.Errorf("connect failed with token super-secret-value")},
+		Logger:   slog.New(slog.DiscardHandler),
+	}
+	r.Run(context.Background(), workerapi.Assignment{Plan: p}, rec)
+	sr := rec.step(0, "n1")
+	if strings.Contains(sr.Error, "super-secret-value") || !strings.Contains(sr.Error, "****") {
+		t.Fatalf("StepResult.Error leaked secret: %q", sr.Error)
+	}
+}
+
+type errExecutor struct{ err error }
+
+func (e errExecutor) Connect(context.Context, workerapi.Node, func(string)) (executor.Conn, error) {
+	return nil, e.err
+}
+
+func TestUploadScriptPermissions(t *testing.T) {
+	if got := uploadScript(false).Line; !strings.Contains(got, "chmod 0700") {
+		t.Fatalf("non-world-readable = %q", got)
+	}
+	if got := uploadScript(true).Line; !strings.Contains(got, "chmod 0755") {
+		t.Fatalf("world-readable = %q", got)
 	}
 }
 

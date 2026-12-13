@@ -21,6 +21,7 @@ const (
 	KindForbidden
 	KindNotFound
 	KindConflict
+	KindRateLimited
 )
 
 // FieldError describes one invalid input field.

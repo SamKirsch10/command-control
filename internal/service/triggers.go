@@ -116,6 +116,8 @@ func checkTriggerOptions(v *validator, path, jobName string, sp jobs.Spec, opts 
 			v.add(path+"."+k, "job %s has no option %q", jobName, k)
 		case o.Type == jobs.OptionSecret && !secretsAllowed:
 			v.add(path+"."+k, "schedules can't set secret options: the value would be stored unencrypted")
+		case o.Type == jobs.OptionSecret && len(subst.Refs(opts[k])) == 0 && strings.TrimSpace(opts[k]) != "":
+			v.add(path+"."+k, "secret options must reference a dynamic value such as ${payload.*} or ${parent.*}, not a fixed value")
 		case len(subst.Refs(opts[k])) == 0 && strings.TrimSpace(opts[k]) != "":
 			if _, err := o.Coerce([]string{opts[k]}); err != nil {
 				v.add(path+"."+k, "%v", err)

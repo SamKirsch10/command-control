@@ -242,6 +242,22 @@ func RewrapAll(ctx context.Context, st store.Store, k *Keyring) (int, error) {
 				n++
 			}
 		}
+		execs, err := q.ListExecutionSecretOptions(ctx)
+		if err != nil {
+			return err
+		}
+		for _, ex := range execs {
+			out, changed, err := k.Rewrap(ex.SecretOptions, ExecutionAAD(ex.ID))
+			if err != nil {
+				return fmt.Errorf("execution %s secret options: %w", ex.ID, err)
+			}
+			if changed {
+				if err := q.SetExecutionSecretOptions(ctx, ex.ID, out); err != nil {
+					return err
+				}
+				n++
+			}
+		}
 		return nil
 	})
 	return n, err

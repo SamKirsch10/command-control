@@ -629,3 +629,15 @@ spec:
 		t.Fatalf("inventory = %+v %v", inv, err)
 	}
 }
+
+func TestRepositoryRejectsPlaintextHTTP(t *testing.T) {
+	f := newFixture(t)
+	_, pa, _, _, _ := f.projectWithRoles()
+	mirrors, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrors, GitOptions{})
+	_, _, err = f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "plain", URL: "http://example.com/repo.git"})
+	wantKind(t, err, KindValidation)
+}

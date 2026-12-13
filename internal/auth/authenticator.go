@@ -141,10 +141,11 @@ func (a *Authenticator) Login(ctx context.Context, username, password, clientIP 
 		return store.User{}, ErrBadCredentials
 	}
 
-	a.limiter.Reset(userKey)
 	if a.adminsOnly.Load() && !u.IsAdmin {
+		a.limiter.Fail(now, ipKey, userKey)
 		return store.User{}, ErrPasswordLoginOff
 	}
+	a.limiter.Reset(userKey)
 	if err := a.q.RecordUserLogin(ctx, u.ID, store.Now()); err != nil {
 		a.logger.Warn("recording login time", "user", username, "error", err)
 	}

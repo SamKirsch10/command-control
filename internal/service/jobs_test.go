@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
@@ -297,4 +298,35 @@ func TestHostKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantKind(t, f.svc.ForgetHostKey(pa, "web", k.ID), KindNotFound)
+}
+
+func TestRefreshStepPluginInventoryRBAC(t *testing.T) {
+	f := newFixture(t)
+	_, pa, editor, _, _ := f.projectWithRoles()
+	f.inventoryWithNodes(editor)
+
+	if _, err := f.svc.CreateInventory(pa, "web", InventoryInput{
+		Name: "aws", Kind: store.InventoryAnsiblePlugin,
+		Source: inventory.Source{Plugin: "amazon.aws.aws_ec2", Config: map[string]any{"plugin": "amazon.aws.aws_ec2"}, Runtime: jobs.RuntimeHost},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	refreshSpec := jobs.Spec{
+		Targets: jobs.Targets{Inventory: "prod"},
+		Steps:   []jobs.Step{{ID: "r", Refresh: &jobs.RefreshAction{Inventory: "aws"}}},
+	}
+	_, err := f.svc.CreateJob(editor, "web", JobInput{Name: "refresh-plugin", Spec: refreshSpec})
+	wantKind(t, err, KindForbidden)
+
+	safeSpec := jobs.Spec{Targets: jobs.Targets{Inventory: "prod"}, Steps: []jobs.Step{{Command: "true"}}}
+	if _, err := f.svc.CreateJob(editor, "web", JobInput{Name: "refresh-plugin", Spec: safeSpec}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.UpdateJob(editor, "web", "refresh-plugin", JobUpdate{Spec: &refreshSpec})
+	wantKind(t, err, KindForbidden)
+
+	if _, err := f.svc.UpdateJob(pa, "web", "refresh-plugin", JobUpdate{Spec: &refreshSpec}); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -259,4 +260,54 @@ func TestProjectAuthorization(t *testing.T) {
 	if err := f.svc.DeleteProject(admin, "web"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestDisableAndDemoteBumpSessionEpoch(t *testing.T) {
+	f := newFixture(t)
+	root := f.as("root", true)
+	aliceCtx := f.as("alice", false)
+	aliceUser, _, _ := f.svc.Me(aliceCtx)
+	authn, err := auth.New(f.store, auth.Options{
+		SessionKey: []byte("0123456789abcdef0123456789abcdef"), SessionTTL: time.Hour, SessionMaxAge: 24 * time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := authn.SessionCookie(aliceUser)
+
+	// Disabling bumps session_epoch, so even if re-enabled the old cookie stays dead.
+	yes, no := true, false
+	u, err := f.svc.UpdateUser(root, aliceUser.ID, UpdateUserInput{Disabled: &yes})
+	if err != nil || u.SessionEpoch != aliceUser.SessionEpoch+1 {
+		t.Fatalf("disable: %+v, %v", u, err)
+	}
+	u, err = f.svc.UpdateUser(root, aliceUser.ID, UpdateUserInput{Disabled: &no})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(cookie)
+	if p, ck, err := authn.Authenticate(req); p != nil || err != nil || ck == nil || ck.MaxAge >= 0 {
+		t.Fatalf("stale cookie accepted after disable+reenable: %+v, %+v, %v", p, ck, err)
+	}
+
+	// Demoting an admin also bumps session_epoch.
+	if _, err := f.svc.UpdateUser(root, u.ID, UpdateUserInput{IsAdmin: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	u2, err := f.svc.UpdateUser(root, u.ID, UpdateUserInput{IsAdmin: &no})
+	if err != nil || u2.SessionEpoch != u.SessionEpoch+1 {
+		t.Fatalf("demote: %+v, %v", u2, err)
+	}
+}
+
+func TestChangePasswordRateLimit(t *testing.T) {
+	f := newFixture(t)
+	alice := f.as("alice", false)
+	for range 10 {
+		_, err := f.svc.ChangePassword(alice, "wrong-password", "brand-new-password")
+		wantKind(t, err, KindValidation)
+	}
+	_, err := f.svc.ChangePassword(alice, "alice-password-123", "brand-new-password")
+	wantKind(t, err, KindRateLimited)
 }

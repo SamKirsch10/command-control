@@ -178,6 +178,10 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 				s.engine.Wake()
 			case logstore.SignalCancel:
 				s.engine.CancelRequested(id)
+			case logstore.SignalWorkerRevoke:
+				if s.workers != nil {
+					s.workers.Disconnect(id)
+				}
 			}
 		}, s.logger.With("component", "relay"))
 	}

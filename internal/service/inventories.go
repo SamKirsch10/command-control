@@ -213,6 +213,9 @@ func (s *Service) UpdateInventory(ctx context.Context, project, name string, in 
 	if err != nil {
 		return InventoryView{}, err
 	}
+	if inv.Kind == store.InventoryAnsiblePlugin && !access.Can(auth.PermPluginInventoryEdit) {
+		return InventoryView{}, errForbidden
+	}
 	if err := s.writable(ctx, "inventory", inv.Name, inv.Origin); err != nil {
 		return InventoryView{}, err
 	}
@@ -264,13 +267,16 @@ func (s *Service) UpdateInventory(ctx context.Context, project, name string, in 
 
 // DeleteInventory deletes an inventory and its nodes (inventory:edit).
 func (s *Service) DeleteInventory(ctx context.Context, project, name string) error {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
 	if err != nil {
 		return err
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, name)
 	if err != nil {
 		return err
+	}
+	if inv.Kind == store.InventoryAnsiblePlugin && !access.Can(auth.PermPluginInventoryEdit) {
+		return errForbidden
 	}
 	if err := s.writable(ctx, "inventory", inv.Name, inv.Origin); err != nil {
 		return err
@@ -285,13 +291,16 @@ func (s *Service) DeleteInventory(ctx context.Context, project, name string) err
 // DetachInventory makes an inventory defined in a repository local
 // (GIT-11, inventory:edit).
 func (s *Service) DetachInventory(ctx context.Context, project, name string) (InventoryView, error) {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermInventoryEdit)
 	if err != nil {
 		return InventoryView{}, err
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, name)
 	if err != nil {
 		return InventoryView{}, err
+	}
+	if inv.Kind == store.InventoryAnsiblePlugin && !access.Can(auth.PermPluginInventoryEdit) {
+		return InventoryView{}, errForbidden
 	}
 	if !inv.Origin.FromGit() {
 		return InventoryView{}, conflict("not_from_git", "inventory "+name+" isn't defined in a repository")

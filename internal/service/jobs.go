@@ -206,10 +206,37 @@ func (s *Service) checkStepCredentials(ctx context.Context, p store.Project, sp 
 	return nil
 }
 
+// checkRefreshStepAccess ensures callers without inventory:plugin:edit cannot
+// create or update a job that refreshes an ansible-plugin inventory.
+func (s *Service) checkRefreshStepAccess(ctx context.Context, p store.Project, access Access, sp jobs.Spec) error {
+	if access.Can(auth.PermPluginInventoryEdit) {
+		return nil
+	}
+	for _, st := range sp.Steps {
+		if st.Refresh == nil || strings.TrimSpace(st.Refresh.Inventory) == "" {
+			continue
+		}
+		inv, err := s.store.GetInventoryByName(ctx, p.ID, strings.TrimSpace(st.Refresh.Inventory))
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if inv.Kind == store.InventoryAnsiblePlugin {
+			return errForbidden
+		}
+	}
+	return nil
+}
+
 // CreateJob creates a job (job:edit).
 func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (JobView, error) {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
 	if err != nil {
+		return JobView{}, err
+	}
+	if err := s.checkRefreshStepAccess(ctx, p, access, in.Spec); err != nil {
 		return JobView{}, err
 	}
 	name := strings.TrimSpace(in.Name)
@@ -244,7 +271,7 @@ func (s *Service) CreateJob(ctx context.Context, project string, in JobInput) (J
 // UpdateJob changes a job's description or spec (job:edit). Each change
 // increments the job's version.
 func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpdate) (JobView, error) {
-	p, _, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
+	p, access, err := s.authorizeProject(ctx, project, auth.PermJobEdit)
 	if err != nil {
 		return JobView{}, err
 	}
@@ -262,6 +289,9 @@ func (s *Service) UpdateJob(ctx context.Context, project, name string, in JobUpd
 		j.Description = strings.TrimSpace(*in.Description)
 	}
 	if in.Spec != nil {
+		if err := s.checkRefreshStepAccess(ctx, p, access, *in.Spec); err != nil {
+			return JobView{}, err
+		}
 		if err := s.ValidateJobSpec(ctx, p, in.Spec); err != nil {
 			return JobView{}, err
 		}

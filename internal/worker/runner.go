@@ -126,7 +126,7 @@ func (r *Runner) Run(parent context.Context, a workerapi.Assignment, rep workera
 			ns.conn.Close()
 		}
 	}
-	if err := rep.Finished(rctx, status, msg); err != nil {
+	if err := rep.Finished(rctx, status, x.out.masker.mask(msg)); err != nil {
 		r.Logger.Error("reporting finish", "execution", plan.ExecutionID, "error", err)
 	}
 }
@@ -307,7 +307,7 @@ func (x *execution) runStep(ctx context.Context, si int, nodeName string) bool {
 	x.mu.Unlock()
 	_ = x.rep.StepResult(x.rctx, workerapi.StepResult{
 		StepIndex: si, StepID: st.ID, Node: nodeName, Status: status, ExitCode: code, Attempts: used,
-		Outputs: outputs, Error: errMsg, StartedAt: &start, FinishedAt: &end,
+		Outputs: outputs, Error: x.out.masker.mask(errMsg), StartedAt: &start, FinishedAt: &end,
 	})
 
 	if status == store.ResultSucceeded {
@@ -403,7 +403,8 @@ func (x *execution) execStep(ctx context.Context, env stepEnv, st jobs.Step, con
 	}
 	var path strings.Builder
 	var uploadErr strings.Builder
-	up := uploadScript()
+	become, user := sp.BecomeFor(st)
+	up := uploadScript(become && user != "root" && user != env.node.Username)
 	if code, err := conn.Run(ctx, up.Line, strings.NewReader(body), &path, &uploadErr); err != nil || code != 0 {
 		if err == nil {
 			err = fmt.Errorf("uploading the script failed (exit %d): %s", code, strings.TrimSpace(uploadErr.String()))

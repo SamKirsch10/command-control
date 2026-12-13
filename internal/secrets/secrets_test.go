@@ -196,12 +196,18 @@ func TestCanaryAndRewrapAll(t *testing.T) {
 		Secret: hookSecret, Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
+	exID := store.NewID()
+	exSecret, _ := ring.Seal([]byte(`{"token":"s3cr3t"}`), ExecutionAAD(exID))
+	if _, err := st.CreateExecution(ctx, store.NewExecution{ID: exID, ProjectID: p.ID, JobID: &job.ID, Kind: store.KindJob,
+		JobName: "j", Spec: []byte(`{}`), SecretOptions: exSecret, Trigger: "manual"}); err != nil {
+		t.Fatal(err)
+	}
 
 	next := mustKey(t)
 	rotated := NewKeyring(next, old)
 	n, err := RewrapAll(ctx, st, rotated)
-	if err != nil || n != 5 {
-		t.Fatalf("RewrapAll = %d, %v (want canary, session key, credential, repository and job webhook secrets)", n, err)
+	if err != nil || n != 6 {
+		t.Fatalf("RewrapAll = %d, %v (want canary, session key, credential, repository, job webhook, and execution secret options)", n, err)
 	}
 	if n, _ := RewrapAll(ctx, st, rotated); n != 0 {
 		t.Fatalf("second RewrapAll changed %d values", n)
@@ -221,6 +227,11 @@ func TestCanaryAndRewrapAll(t *testing.T) {
 		t.Fatal("webhook secret wasn't rewrapped")
 	} else if pt, err := onlyNew.Open(w.Secret, WebhookAAD(hookID)); err != nil || string(pt) != "hook" {
 		t.Fatalf("webhook secret after rewrap: %q %v", pt, err)
+	}
+	if ex, _ := st.GetExecution(ctx, exID); ex.SecretOptions == exSecret {
+		t.Fatal("execution secret options weren't rewrapped")
+	} else if pt, err := onlyNew.Open(ex.SecretOptions, ExecutionAAD(exID)); err != nil || string(pt) != `{"token":"s3cr3t"}` {
+		t.Fatalf("execution secret options after rewrap: %q %v", pt, err)
 	}
 	c, _ := st.GetCredential(ctx, id)
 	if pt, err := onlyNew.Open(c.SecretData, CredentialAAD(id)); err != nil || string(pt) != `{"password":"x"}` {

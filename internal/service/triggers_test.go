@@ -332,3 +332,55 @@ func TestWebhookRateLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestTriggersRejectLiteralSecretOptions(t *testing.T) {
+	f := newFixture(t)
+	_, _, editor, _, _ := f.projectWithRoles()
+	f.withExecution(t)
+	f.inventoryWithNodes(editor)
+	f.triggerJobs(editor)
+
+	// Webhooks must not accept static literals for secret options.
+	_, _, err := f.svc.CreateWebhook(editor, "web", WebhookInput{
+		Name: "bad-hook",
+		Spec: triggers.WebhookSpec{
+			Job:     "build",
+			Auth:    triggers.WebhookAuth{Type: store.WebhookToken},
+			Options: map[string]string{"token": "hardcoded-secret"},
+		},
+	})
+	wantKind(t, err, KindValidation)
+
+	if _, _, err := f.svc.CreateWebhook(editor, "web", WebhookInput{
+		Name: "good-hook",
+		Spec: triggers.WebhookSpec{
+			Job:     "build",
+			Auth:    triggers.WebhookAuth{Type: store.WebhookToken},
+			Options: map[string]string{"token": "${payload.token}"},
+		},
+	}); err != nil {
+		t.Fatalf("dynamic secret option on webhook failed: %v", err)
+	}
+
+	// Chain rules must not accept static literals for secret options.
+	_, err = f.svc.CreateChainRule(editor, "web", ChainRuleInput{
+		Name: "bad-chain",
+		Spec: triggers.ChainRuleSpec{
+			From:    "deploy",
+			To:      "build",
+			Options: map[string]string{"token": "hardcoded-secret"},
+		},
+	})
+	wantKind(t, err, KindValidation)
+
+	if _, err := f.svc.CreateChainRule(editor, "web", ChainRuleInput{
+		Name: "good-chain",
+		Spec: triggers.ChainRuleSpec{
+			From:    "deploy",
+			To:      "build",
+			Options: map[string]string{"token": "${parent.option.version}"},
+		},
+	}); err != nil {
+		t.Fatalf("dynamic secret option on chain rule failed: %v", err)
+	}
+}

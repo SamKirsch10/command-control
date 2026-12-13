@@ -82,19 +82,32 @@ func (s *sink) close() {
 }
 
 // masker replaces known secret values with **** (SEC-H1).
-type masker struct{ values []string }
+type masker struct {
+	mu     sync.RWMutex
+	values []string
+}
 
 // minMaskLength skips very short secrets, which would mask ordinary text.
 const minMaskLength = 4
 
 func newMasker(secrets []string) *masker {
-	seen := map[string]bool{}
-	var vals []string
+	m := &masker{}
+	m.add(secrets...)
+	return m
+}
+
+func (m *masker) add(secrets ...string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := make(map[string]bool, len(m.values))
+	for _, v := range m.values {
+		seen[v] = true
+	}
 	add := func(v string) {
 		v = strings.TrimSpace(v)
 		if len(v) >= minMaskLength && !seen[v] {
 			seen[v] = true
-			vals = append(vals, v)
+			m.values = append(m.values, v)
 		}
 	}
 	for _, s := range secrets {
@@ -108,11 +121,12 @@ func newMasker(secrets []string) *masker {
 			}
 		}
 	}
-	sort.Slice(vals, func(i, j int) bool { return len(vals[i]) > len(vals[j]) })
-	return &masker{values: vals}
+	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
 }
 
 func (m *masker) mask(s string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	for _, v := range m.values {
 		if strings.Contains(s, v) {
 			s = strings.ReplaceAll(s, v, "****")

@@ -110,6 +110,9 @@ func (s Source) Validate(kind, path string) []Problem {
 	if s.Pull != jobs.PullMissing && s.Pull != jobs.PullAlways && s.Pull != jobs.PullNever {
 		add(".pull", "must be missing, always or never")
 	}
+	if s.Image != "" && !jobs.ValidImage(s.Image) {
+		add(".image", "is not a valid image reference")
+	}
 	for _, k := range slices.Sorted(maps.Keys(s.WorkerSelector)) {
 		if err := jobs.ValidLabel(k, s.WorkerSelector[k]); err != nil {
 			add(".worker_selector", "%v", err)
