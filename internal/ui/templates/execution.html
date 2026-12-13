@@ -34,7 +34,7 @@
         {{else if eq .Exec.Trigger "webhook"}}webhook <a href="/projects/{{.Project}}/webhooks/{{.Exec.TriggeredByName}}">{{.Exec.TriggeredByName}}</a>
         {{else}}chain <a href="/projects/{{.Project}}/chain-rules/{{.Exec.TriggeredByName}}/edit">{{.Exec.TriggeredByName}}</a>{{with .Chain.Parent}} after <a href="/projects/{{$.Project}}/executions/{{.ID}}"><span>{{.JobName}}</span> · {{short .ID}}</a>{{end}}{{end}}
         {{else}}{{.Exec.Trigger}} by {{if .Exec.TriggeredByName}}{{.Exec.TriggeredByName}}{{else}}unknown{{end}}{{end}} ·
-        queued {{ts .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
+        queued {{ts .Loc .Exec.QueuedAt}}{{if .Exec.StartedAt}} · ran {{dur .Exec.StartedAt .Exec.FinishedAt}}{{end}}{{with .Exec.Worker}} · worker {{.}}{{end}}
         {{if eq .Exec.Kind "job"}} · version {{.Exec.JobVersion}}{{end}}
         {{with .Exec.RetryOf}} · retry of <a class="mono" href="/projects/{{$.Project}}/executions/{{.}}">{{short .}}</a>{{end}}
       </p>

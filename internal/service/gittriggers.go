@@ -33,9 +33,13 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 	owner func(store.Origin) string, addProb func(resources.Problem)) (gitTriggers, error) {
 	t := gitTriggers{credIDs: map[string]*string{}, schedules: map[string]store.Schedule{}, webhooks: map[string]store.Webhook{}, chains: map[string]store.ChainRule{}}
 	defined := map[string]jobs.Spec{}
+	definedChains := map[string]bool{}
 	for _, res := range parsed {
-		if res.Kind == resources.KindJob {
-			defined[res.Name] = *res.Job
+		switch res.Kind {
+		case resources.KindJob:
+			defined[strings.ToLower(res.Name)] = *res.Job
+		case resources.KindChainRule:
+			definedChains[strings.ToLower(res.Name)] = true
 		}
 	}
 	stored, err := s.store.ListJobs(ctx, p.ID)
@@ -44,6 +48,7 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 	}
 	names := map[string]string{}
 	storedSpec := map[string]jobs.Spec{}
+	var edges []chainEdge
 	for _, j := range stored {
 		names[j.ID] = j.Name
 		// The repository's own jobs that it no longer defines go away.
@@ -51,14 +56,37 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 			continue
 		}
 		if v, err := toJobView(j); err == nil {
-			storedSpec[j.Name] = v.Spec
+			key := strings.ToLower(j.Name)
+			// Adopted local jobs redefined in this repo use the new spec.
+			if claims(j.Origin) {
+				if _, ok := defined[key]; ok {
+					continue
+				}
+			}
+			storedSpec[key] = v.Spec
+			for _, st := range v.Spec.Steps {
+				if st.Job != nil && st.Job.Name != "" {
+					edges = append(edges, chainEdge{from: j.Name, to: st.Job.Name})
+				}
+			}
+		}
+	}
+	for _, res := range parsed {
+		if res.Kind != resources.KindJob {
+			continue
+		}
+		for _, st := range res.Job.Steps {
+			if st.Job != nil && st.Job.Name != "" {
+				edges = append(edges, chainEdge{from: res.Name, to: st.Job.Name})
+			}
 		}
 	}
 	lookup := func(name string) (jobs.Spec, bool) {
-		if sp, ok := defined[name]; ok {
+		key := strings.ToLower(name)
+		if sp, ok := defined[key]; ok {
 			return sp, true
 		}
-		sp, ok := storedSpec[name]
+		sp, ok := storedSpec[key]
 		return sp, ok
 	}
 
@@ -83,11 +111,13 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 		existingHook[strings.ToLower(x.Name)] = x
 	}
 	existingChain := map[string]store.ChainRule{}
-	var edges []chainEdge
 	for _, x := range crs {
-		existingChain[strings.ToLower(x.Name)] = x
-		if !claims(x.Origin) {
-			edges = append(edges, chainEdge{names[x.FromJobID], names[x.ToJobID]})
+		key := strings.ToLower(x.Name)
+		existingChain[key] = x
+		// Only drop edges of rules that will be deleted (ours) or replaced in this sync (claims && definedChains).
+		willDeleteOrReplace := ours(x.Origin) || (claims(x.Origin) && definedChains[key])
+		if !willDeleteOrReplace {
+			edges = append(edges, chainEdge{id: x.ID, from: names[x.FromJobID], to: names[x.ToJobID]})
 		}
 	}
 
@@ -143,7 +173,9 @@ func (s *Service) planGitTriggers(ctx context.Context, p store.Project, parsed [
 				t.chains[res.Name] = cur
 			}
 			s.checkChainRule(&v, *res.ChainRule, lookup, edges)
-			edges = append(edges, chainEdge{res.ChainRule.From, res.ChainRule.To})
+			if (!exists || claims(o)) && len(v.errs) == 0 {
+				edges = append(edges, chainEdge{from: res.ChainRule.From, to: res.ChainRule.To})
+			}
 		default:
 			continue
 		}

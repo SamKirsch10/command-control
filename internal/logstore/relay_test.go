@@ -119,3 +119,68 @@ func TestRelay(t *testing.T) {
 		}
 	}
 }
+
+type slowReadStore struct {
+	Store
+	readStarted chan struct{}
+	releaseRead chan struct{}
+	once        sync.Once
+}
+
+func (s *slowReadStore) Read(ctx context.Context, id string, after int64, limit int) ([]Chunk, bool, error) {
+	if s.readStarted != nil {
+		s.once.Do(func() { close(s.readStarted) })
+		select {
+		case <-s.releaseRead:
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		}
+	}
+	return s.Store.Read(ctx, id, after, limit)
+}
+
+func TestRelaySignalNotBlockedBySlowCatchUp(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	base := NewShared(newTestStore(t), nil, "")
+	slow := &slowReadStore{Store: base, readStarted: make(chan struct{}), releaseRead: make(chan struct{})}
+	n := &memNotifier{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	signals := make(chan string, 4)
+
+	a, b := NewHub(), NewHub()
+	ra := a.Share(n, base, func(context.Context, string) (string, error) { return "running", nil }, nil, logger)
+	rb := b.Share(n, slow, func(context.Context, string) (string, error) { return "running", nil },
+		func(kind, id string) { signals <- kind + " " + id }, logger)
+	go ra.Run(ctx)
+	go rb.Run(ctx)
+	for {
+		n.mu.Lock()
+		l := len(n.listeners)
+		n.mu.Unlock()
+		if l == 2 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	id := "01HRELAYSLOWCATCHUP0000001"
+	_, unsub := b.Subscribe(id)
+	defer unsub()
+
+	// Send an output event whose catchUp blocks on slow.Read, then immediately send SignalCancel.
+	a.Publish(id, Event{Chunks: seqChunks(1, 1)})
+	<-slow.readStarted
+	a.Signal(SignalCancel, id)
+
+	select {
+	case s := <-signals:
+		if s != "cancel "+id {
+			t.Fatalf("signal = %q", s)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("SignalCancel blocked behind slow catchUp")
+	}
+	close(slow.releaseRead)
+}

@@ -24,7 +24,8 @@ type WorkerAdmin interface {
 type LiveWorkers interface {
 	Workers() []engine.LiveWorker
 	Connected(name string) bool
-	QueueReason(spec jobs.Spec) string
+	ClusterConnected(ctx context.Context, name string) bool
+	QueueReason(ctx context.Context, ex store.Execution, spec jobs.Spec) string
 }
 
 // UseWorkers connects the service to the worker gateway and the engine's
@@ -86,12 +87,12 @@ func (s *Service) ListWorkers(ctx context.Context) ([]WorkerView, error) {
 		}
 		out = append(out, v)
 	}
+	activeCounts, err := s.store.CountActiveExecutionsByWorker(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
-		active, err := s.store.ListActiveExecutionsForWorker(ctx, out[i].Name)
-		if err != nil {
-			return nil, err
-		}
-		out[i].Running = len(active)
+		out[i].Running = activeCounts[out[i].Name]
 	}
 	return out, nil
 }
@@ -205,14 +206,14 @@ func (s *Service) CAFingerprint() string {
 
 // executionNotes explains a queued execution's wait and flags a running
 // execution's disconnected worker.
-func (s *Service) executionNotes(v *ExecutionView) {
+func (s *Service) executionNotes(ctx context.Context, v *ExecutionView) {
 	if s.liveWorkers == nil {
 		return
 	}
 	switch v.Status {
 	case store.ExecQueued:
-		v.QueueReason = s.liveWorkers.QueueReason(v.Spec)
+		v.QueueReason = s.liveWorkers.QueueReason(ctx, v.Execution, v.Spec)
 	case store.ExecDispatched, store.ExecRunning:
-		v.WorkerDisconnected = v.Worker != "" && !s.liveWorkers.Connected(v.Worker)
+		v.WorkerDisconnected = v.Worker != "" && !s.liveWorkers.ClusterConnected(ctx, v.Worker)
 	}
 }

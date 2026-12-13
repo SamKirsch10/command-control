@@ -26,5 +26,11 @@ DELETE FROM nodes WHERE id = sqlc.arg(id);
 -- name: CountNodes :one
 SELECT count(*) FROM nodes WHERE inventory_id = sqlc.arg(inventory_id);
 
+-- name: CountNodesByProject :many
+SELECT i.id, count(n.id) AS cnt FROM inventories i
+LEFT JOIN nodes n ON n.inventory_id = i.id
+WHERE i.project_id = sqlc.arg(project_id)
+GROUP BY i.id;
+
 -- name: DeleteInventoryNodes :exec
 DELETE FROM nodes WHERE inventory_id = sqlc.arg(inventory_id);

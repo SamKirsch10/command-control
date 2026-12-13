@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -331,5 +332,93 @@ func TestFinalizeStaleLostDelay(t *testing.T) {
 	}
 	if _, err := st.GetLogState(ctx, recentLost.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("recent lost log state = %v, want ErrNotFound", err)
+	}
+}
+
+type countingBucket struct {
+	memBucket
+	failKey string
+	gets    atomic.Int32
+}
+
+func (b *countingBucket) Put(ctx context.Context, key string, data []byte) error {
+	if key == b.failKey {
+		return errors.New("put failed")
+	}
+	return b.memBucket.Put(ctx, key, data)
+}
+
+func (b *countingBucket) Get(ctx context.Context, key string) ([]byte, error) {
+	b.gets.Add(1)
+	time.Sleep(25 * time.Millisecond)
+	return b.memBucket.Get(ctx, key)
+}
+
+func TestSharedHardening(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	p, err := st.CreateProject(ctx, store.NewProject{Name: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, _ := st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: p.ID, Kind: store.KindAdhoc, JobName: "bad", Spec: []byte(`{}`), Trigger: "adhoc"})
+	good, _ := st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: p.ID, Kind: store.KindAdhoc, JobName: "good", Spec: []byte(`{}`), Trigger: "adhoc"})
+
+	b := &countingBucket{memBucket: memBucket{objects: map[string][]byte{}}, failKey: bad.ID + ".jsonl.gz"}
+	s := NewShared(st, b, "")
+
+	// Non-positive limit returns empty without panicking.
+	for _, lim := range []int{0, -5} {
+		got, more, err := s.Read(ctx, good.ID, 0, lim)
+		if err != nil || len(got) != 0 || more {
+			t.Fatalf("Read(limit=%d) = %+v, %v, %v", lim, got, more, err)
+		}
+	}
+
+	_ = s.Append(ctx, bad.ID, seqChunks(1, 2))
+	_ = s.Append(ctx, good.ID, seqChunks(1, 3))
+	old := time.Now().Add(-5 * time.Minute)
+	_, _ = st.FinishExecution(ctx, bad.ID, store.ExecSucceeded, "", old)
+	_, _ = st.FinishExecution(ctx, good.ID, store.ExecSucceeded, "", old)
+
+	// Ensure bad sorts before good or regardless of order, good still finalizes when bad fails.
+	n, err := s.FinalizeStale(ctx)
+	if err == nil || n != 1 {
+		t.Fatalf("FinalizeStale = %d, %v; want 1 finalized with error", n, err)
+	}
+	if _, err := st.GetLogState(ctx, good.ID); err != nil {
+		t.Fatalf("good execution not finalized: %v", err)
+	}
+
+	// Singleflight: concurrent cache misses for the same object coalesce to 1 bucket.Get.
+	b.gets.Store(0)
+	s.cache.drop(good.ID)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			got, _, err := s.Read(ctx, good.ID, 0, 10)
+			if err != nil || len(got) != 3 {
+				t.Errorf("concurrent read = %d, %v", len(got), err)
+			}
+		})
+	}
+	wg.Wait()
+	if b.gets.Load() != 1 {
+		t.Fatalf("bucket gets under concurrency = %d, want 1", b.gets.Load())
+	}
+
+	// Byte-bounded objectCache evicts oldest objects beyond maxBytes and skips oversized items.
+	c := newObjectCache(2048)
+	c.put("small-1", []Chunk{{Seq: 1, Data: strings.Repeat("a", 300)}})
+	c.put("small-2", []Chunk{{Seq: 1, Data: strings.Repeat("b", 300)}})
+	c.put("small-3", []Chunk{{Seq: 1, Data: strings.Repeat("c", 300)}})
+	c.put("small-4", []Chunk{{Seq: 1, Data: strings.Repeat("d", 300)}})
+	c.put("small-5", []Chunk{{Seq: 1, Data: strings.Repeat("e", 300)}})
+	c.put("huge", []Chunk{{Seq: 1, Data: strings.Repeat("z", 1024)}})
+	if _, ok := c.get("huge"); ok {
+		t.Fatal("oversized item should not be cached")
+	}
+	if c.curBytes > 2048 {
+		t.Fatalf("objectCache curBytes = %d > max 2048", c.curBytes)
 	}
 }

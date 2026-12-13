@@ -54,7 +54,7 @@
   {{if eq $d.Inventory.HostKeyPolicy "insecure"}}<p class="warn">The inventory doesn't verify host keys.</p>{{end}}
   {{with $n.HostKey}}<p>Pre-loaded key:</p><pre class="mono wrap">{{.}}</pre>{{end}}
   {{if $d.HostKeys}}
-  <dl class="kv">{{range $d.HostKeys}}<dt>Trusted {{ts .CreatedAt}}</dt><dd class="mono">{{.Fingerprint}}</dd>{{end}}</dl>
+  <dl class="kv">{{range $d.HostKeys}}<dt>Trusted {{ts $.Loc .CreatedAt}}</dt><dd class="mono">{{.Fingerprint}}</dd>{{end}}</dl>
   <p class="muted small">Manage them on the <a href="/projects/{{$d.Project}}/host-keys">Host keys</a> page.</p>
   {{else if not $n.HostKey}}<p class="muted">None trusted yet{{if eq $d.Inventory.HostKeyPolicy "tofu"}}; the first SSH connection stores it{{end}}.</p>{{end}}
 </section>

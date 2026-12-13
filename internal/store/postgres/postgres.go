@@ -34,8 +34,9 @@ func Migrations() fs.FS {
 type Store struct {
 	*store.Migrator
 	queries
-	db  *sql.DB
-	dsn string
+	db     *sql.DB
+	lockDB *sql.DB
+	dsn    string
 }
 
 var (
@@ -61,14 +62,21 @@ func Open(ctx context.Context, dsn string, logger *slog.Logger) (*Store, error) 
 		db.Close()
 		return nil, err
 	}
-	return &Store{Migrator: m, queries: queries{q: gen.New(db)}, db: db, dsn: dsn}, nil
+	lockDB, err := sql.Open("pgx", dsn)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open postgres lock pool: %w", err)
+	}
+	lockDB.SetMaxIdleConns(4)
+	lockDB.SetConnMaxIdleTime(2 * time.Minute)
+	return &Store{Migrator: m, queries: queries{q: gen.New(db)}, db: db, lockDB: lockDB, dsn: dsn}, nil
 }
 
 func (s *Store) Dialect() store.Dialect { return store.DialectPostgres }
 
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.db.Close(), s.lockDB.Close()) }
 
 func (s *Store) WithTx(ctx context.Context, fn func(store.Queries) error) error {
 	return store.RunInTx(ctx, s.db, func(tx *sql.Tx) error {

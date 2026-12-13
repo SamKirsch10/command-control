@@ -49,7 +49,8 @@ func toUser(u store.User) apigen.User {
 }
 
 func toProject(p store.Project) apigen.Project {
-	return apigen.Project{Id: p.ID, Name: p.Name, Description: p.Description, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+	mc := p.MaxConcurrent
+	return apigen.Project{Id: p.ID, Name: p.Name, Description: p.Description, MaxConcurrent: &mc, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
 func toRoleBinding(b store.RoleBinding) apigen.RoleBinding {
@@ -252,7 +253,11 @@ func (h *handlers) CreateProject(ctx context.Context, req apigen.CreateProjectRe
 	if req.Body.Description != nil {
 		desc = *req.Body.Description
 	}
-	p, err := h.svc.CreateProject(ctx, req.Body.Name, desc)
+	var mc int
+	if req.Body.MaxConcurrent != nil {
+		mc = *req.Body.MaxConcurrent
+	}
+	p, err := h.svc.CreateProject(ctx, req.Body.Name, desc, mc)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +273,7 @@ func (h *handlers) GetProject(ctx context.Context, req apigen.GetProjectRequestO
 }
 
 func (h *handlers) UpdateProject(ctx context.Context, req apigen.UpdateProjectRequestObject) (apigen.UpdateProjectResponseObject, error) {
-	p, err := h.svc.UpdateProject(ctx, req.Project, req.Body.Description)
+	p, err := h.svc.UpdateProject(ctx, req.Project, req.Body.Description, req.Body.MaxConcurrent)
 	if err != nil {
 		return nil, err
 	}

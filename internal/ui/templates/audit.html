@@ -26,7 +26,7 @@
   <tbody>
   {{range $d.Events}}
     <tr>
-      <td class="small nowrap">{{ts .At}}</td>
+      <td class="small nowrap">{{ts $.Loc .At}}</td>
       <td><a {{if or (eq .ActorType "user") (eq .ActorType "token")}}class="mono" {{end}}href="/admin/audit?actor={{.ActorName}}">{{.ActorName}}</a>{{if ne .ActorType "user"}} <span class="tag">{{.ActorType}}</span>{{end}}{{with .SourceIP}}<div class="muted small mono">{{.}}</div>{{end}}</td>
       <td class="mono"><a href="/admin/audit?action={{.Action}}">{{.Action}}</a></td>
       <td>{{if .ResourceName}}<span class="muted small">{{.ResourceType}}</span> <a href="/admin/audit?resource={{.ResourceName}}">{{.ResourceName}}</a>{{end}}</td>

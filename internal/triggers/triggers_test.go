@@ -114,7 +114,10 @@ func TestChainRuleSpec(t *testing.T) {
 	for _, tc := range []struct {
 		on, status string
 		want       bool
-	}{{"succeeded", "succeeded", true}, {"succeeded", "failed", false}, {"failed", "lost", true}, {"any", "canceled", false}, {"any", "failed", true}} {
+	}{
+		{"succeeded", "succeeded", true}, {"succeeded", "failed", false}, {"failed", "lost", true},
+		{"failed", "timed_out", true}, {"any", "timed_out", true}, {"any", "canceled", false}, {"any", "failed", true},
+	} {
 		if Fires(tc.on, tc.status) != tc.want {
 			t.Errorf("Fires(%s, %s) != %v", tc.on, tc.status, tc.want)
 		}

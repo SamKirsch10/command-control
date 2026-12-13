@@ -77,3 +77,26 @@ func TestWithLock(t *testing.T) {
 		t.Fatal("two holders at once")
 	}
 }
+
+func TestWithLockDoesNotExhaustPool(t *testing.T) {
+	s := openTest(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	// Exceed s.db's MaxOpenConns(20) concurrently while issuing DB queries inside fn.
+	const callers = 25
+	errs := make(chan error, callers)
+	for i := range callers {
+		go func(i int) {
+			key := time.Now().Format(time.RFC3339Nano) + "-" + string(rune('a'+i))
+			errs <- s.WithLock(ctx, key, func() error {
+				return s.Ping(ctx)
+			})
+		}(i)
+	}
+	for range callers {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}

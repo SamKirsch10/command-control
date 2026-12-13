@@ -194,11 +194,12 @@ type Node struct {
 }
 
 type Project struct {
-	ID          string
-	Name        string
-	Description string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            string
+	Name          string
+	Description   string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	MaxConcurrent int32
 }
 
 type Repository struct {

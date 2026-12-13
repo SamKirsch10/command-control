@@ -196,7 +196,7 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 		return nil, fmt.Errorf("git mirrors: %w", err)
 	}
 	svc.UseGit(mirrors, service.GitOptions{})
-	s.engine.UseSystem(svc, mirrors.Snapshot)
+	s.engine.UseSystem(svc, svc.SnapshotRepository)
 	s.svc = svc
 	apiHandler, err := api.Handler(svc, authn, s.logger)
 	if err != nil {
@@ -352,6 +352,9 @@ func (s *Server) closeAll() {
 	}
 	if c, ok := s.logs.(io.Closer); ok {
 		_ = c.Close()
+	}
+	if s.svc != nil {
+		s.svc.Close()
 	}
 	if s.store != nil {
 		if err := s.store.Close(); err != nil {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -45,12 +46,60 @@ func (e *Engine) Connected(name string) bool {
 	return lw != nil && lw.connected
 }
 
-// othersCanRun reports whether a connected worker other than name could run spec.
-func (e *Engine) othersCanRun(name string, spec jobs.Spec) bool {
+// ClusterConnected reports whether a worker is connected to this server or
+// was seen recently by another server in the cluster.
+func (e *Engine) ClusterConnected(ctx context.Context, name string) bool {
+	if e.Connected(name) {
+		return true
+	}
+	w, err := e.store.GetWorkerByName(ctx, name)
+	if err != nil || w.RevokedAt != nil || w.LastSeenAt == nil {
+		return false
+	}
+	return time.Since(*w.LastSeenAt) < e.LostAfter
+}
+
+func (e *Engine) liveWorkers(ctx context.Context) []workerapi.WorkerInfo {
 	e.workersMu.Lock()
-	defer e.workersMu.Unlock()
+	local := make(map[string]*liveWorker, len(e.workers))
+	var out []workerapi.WorkerInfo
 	for n, lw := range e.workers {
-		if n != name && lw.connected && lw.info.Ineligible(spec) == "" {
+		local[n] = lw
+		if lw.connected {
+			out = append(out, lw.info)
+		}
+	}
+	e.workersMu.Unlock()
+
+	dbWorkers, err := e.store.ListWorkers(ctx)
+	if err != nil {
+		return out
+	}
+	now := time.Now()
+	for _, w := range dbWorkers {
+		if w.RevokedAt != nil || w.LastSeenAt == nil || now.Sub(*w.LastSeenAt) >= e.LostAfter {
+			continue
+		}
+		if lw, exists := local[w.Name]; exists {
+			if lw.connected || !w.LastSeenAt.After(lw.since) {
+				continue
+			}
+		}
+		out = append(out, workerapi.WorkerInfo{
+			Name:         w.Name,
+			Labels:       w.EffectiveLabels(),
+			Capabilities: w.Capabilities,
+			Capacity:     w.Capacity,
+		})
+	}
+	return out
+}
+
+// othersCanRun reports whether a connected worker other than name (on this or
+// another HA server) could run spec.
+func (e *Engine) othersCanRun(ctx context.Context, name string, spec jobs.Spec) bool {
+	for _, wi := range e.liveWorkers(ctx) {
+		if wi.Name != name && wi.Ineligible(spec) == "" {
 			return true
 		}
 	}
@@ -154,15 +203,29 @@ func (e *Engine) Workers() []LiveWorker {
 	return out
 }
 
-// QueueReason explains why no connected worker can run spec, or returns ""
-// when one can (it may just be busy or held by a concurrency limit).
-func (e *Engine) QueueReason(spec jobs.Spec) string {
-	var reasons []string
-	for _, lw := range e.Workers() {
-		if !lw.Connected {
-			continue
+// QueueReason explains why a queued execution isn't starting yet, or returns ""
+// when an eligible worker exists and no concurrency limit is holding it.
+func (e *Engine) QueueReason(ctx context.Context, ex store.Execution, spec jobs.Spec) string {
+	if ex.Kind != store.KindSystem {
+		if proj, err := e.store.GetProject(ctx, ex.ProjectID); err == nil && proj.MaxConcurrent > 0 {
+			if cnt, err := e.store.CountProjectExecutions(ctx, ex.ProjectID); err == nil && cnt >= int64(proj.MaxConcurrent) {
+				return fmt.Sprintf("project limit %d/%d reached", cnt, proj.MaxConcurrent)
+			}
 		}
-		r := lw.Info.Ineligible(spec)
+	}
+	if ex.JobID != nil && (spec.Concurrency == jobs.ConcurrencyQueue || spec.MaxConcurrent > 0) {
+		if c, err := e.store.CountJobExecutions(ctx, *ex.JobID); err == nil {
+			if spec.Concurrency == jobs.ConcurrencyQueue && c.Active > 0 {
+				return "job concurrency limit reached"
+			}
+			if spec.MaxConcurrent > 0 && c.Active >= int64(spec.MaxConcurrent) {
+				return fmt.Sprintf("job limit %d/%d reached", c.Active, spec.MaxConcurrent)
+			}
+		}
+	}
+	var reasons []string
+	for _, wi := range e.liveWorkers(ctx) {
+		r := wi.Ineligible(spec)
 		if r == "" {
 			return ""
 		}

@@ -28,6 +28,9 @@ const maxBodyBytes = 1 << 20
 // Handler serves the API under BasePath. It expects auth.Authenticator's
 // middleware to have run, so the principal is in the request context.
 func Handler(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger) (http.Handler, error) {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
 	spec, err := specJSON()
 	if err != nil {
 		return nil, err
@@ -35,7 +38,7 @@ func Handler(svc *service.Service, authn *auth.Authenticator, logger *slog.Logge
 	h := &handlers{svc: svc, authn: authn}
 	strict := apigen.NewStrictHandlerWithOptions(h, nil, apigen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			writeError(w, logger, &service.Error{Kind: service.KindValidation, Code: "bad_request", Message: err.Error()})
+			writeRequestError(w, logger, err)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, logger, err)
@@ -47,7 +50,7 @@ func Handler(svc *service.Service, authn *auth.Authenticator, logger *slog.Logge
 		BaseURL:    BasePath,
 		BaseRouter: mux,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			writeError(w, logger, &service.Error{Kind: service.KindValidation, Code: "bad_request", Message: err.Error()})
+			writeRequestError(w, logger, err)
 		},
 	})
 	mux.HandleFunc("GET "+BasePath+"/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
@@ -87,12 +90,25 @@ var statusByKind = map[service.Kind]int{
 	service.KindRateLimited:     http.StatusTooManyRequests,
 }
 
+// writeRequestError preserves http.MaxBytesError and otherwise reports a
+// validation bad_request error.
+func writeRequestError(w http.ResponseWriter, logger *slog.Logger, err error) {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		writeError(w, logger, err)
+		return
+	}
+	writeError(w, logger, &service.Error{Kind: service.KindValidation, Code: "bad_request", Message: err.Error()})
+}
+
 // writeError writes the D-053 error envelope.
 func writeError(w http.ResponseWriter, logger *slog.Logger, err error) {
 	e := service.AsError(err)
+	status := statusByKind[e.Kind]
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
 		e = &service.Error{Kind: service.KindValidation, Code: "body_too_large", Message: "request body too large"}
+		status = http.StatusRequestEntityTooLarge
 	}
 	if e.Kind == service.KindInternal {
 		logger.Error("API request failed", "error", err)
@@ -113,7 +129,7 @@ func writeError(w http.ResponseWriter, logger *slog.Logger, err error) {
 		body.Error.Details = &details
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusByKind[e.Kind])
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
 

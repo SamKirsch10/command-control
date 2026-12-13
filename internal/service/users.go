@@ -113,37 +113,45 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 	}
 
 	var out store.User
-	err := s.store.WithTx(ctx, func(q store.Queries) error {
-		u, err := q.GetUser(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return notFound("user")
-		}
-		if err != nil {
-			return err
-		}
-		wasActiveAdmin := u.IsAdmin && !u.Disabled
-		wasDisabled := u.Disabled
-		wasAdmin := u.IsAdmin
-		if in.DisplayName != nil {
-			u.DisplayName = strings.TrimSpace(*in.DisplayName)
-		}
-		if in.IsAdmin != nil {
-			u.IsAdmin = *in.IsAdmin
-		}
-		if in.Disabled != nil {
-			u.Disabled = *in.Disabled
-		}
-		if wasActiveAdmin && !(u.IsAdmin && !u.Disabled) {
-			if err := ensureAnotherAdmin(ctx, q); err != nil {
+	runTx := func() error {
+		return s.store.WithTx(ctx, func(q store.Queries) error {
+			u, err := q.GetUser(ctx, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return notFound("user")
+			}
+			if err != nil {
 				return err
 			}
-		}
-		out, err = q.UpdateUser(ctx, u)
-		if err == nil && ((!wasDisabled && out.Disabled) || (wasAdmin && !out.IsAdmin)) {
-			out, err = q.BumpSessionEpoch(ctx, out.ID)
-		}
-		return err
-	})
+			wasActiveAdmin := u.IsAdmin && !u.Disabled
+			wasDisabled := u.Disabled
+			wasAdmin := u.IsAdmin
+			if in.DisplayName != nil {
+				u.DisplayName = strings.TrimSpace(*in.DisplayName)
+			}
+			if in.IsAdmin != nil {
+				u.IsAdmin = *in.IsAdmin
+			}
+			if in.Disabled != nil {
+				u.Disabled = *in.Disabled
+			}
+			if wasActiveAdmin && !(u.IsAdmin && !u.Disabled) {
+				if err := ensureAnotherAdmin(ctx, q); err != nil {
+					return err
+				}
+			}
+			out, err = q.UpdateUser(ctx, u)
+			if err == nil && ((!wasDisabled && out.Disabled) || (wasAdmin && !out.IsAdmin)) {
+				out, err = q.BumpSessionEpoch(ctx, out.ID)
+			}
+			return err
+		})
+	}
+	var err error
+	if in.IsAdmin != nil || in.Disabled != nil {
+		err = s.store.WithLock(ctx, "admins", runTx)
+	} else {
+		err = runTx()
+	}
 	if err == nil {
 		s.audit(ctx, "user.update", "user", out.Username, nil, map[string]any{"admin": out.IsAdmin, "disabled": out.Disabled})
 	}
@@ -160,21 +168,23 @@ func (s *Service) DeleteUser(ctx context.Context, id string) error {
 		return conflict("cannot_delete_self", "you cannot delete your own account")
 	}
 	var username string
-	err = s.store.WithTx(ctx, func(q store.Queries) error {
-		u, err := q.GetUser(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return notFound("user")
-		}
-		if err != nil {
-			return err
-		}
-		if u.IsAdmin && !u.Disabled {
-			if err := ensureAnotherAdmin(ctx, q); err != nil {
+	err = s.store.WithLock(ctx, "admins", func() error {
+		return s.store.WithTx(ctx, func(q store.Queries) error {
+			u, err := q.GetUser(ctx, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return notFound("user")
+			}
+			if err != nil {
 				return err
 			}
-		}
-		username = u.Username
-		return q.DeleteUser(ctx, id)
+			if u.IsAdmin && !u.Disabled {
+				if err := ensureAnotherAdmin(ctx, q); err != nil {
+					return err
+				}
+			}
+			username = u.Username
+			return q.DeleteUser(ctx, id)
+		})
 	})
 	if err == nil {
 		s.audit(ctx, "user.delete", "user", username, nil, nil)

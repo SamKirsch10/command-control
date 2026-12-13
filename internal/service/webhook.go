@@ -25,9 +25,30 @@ type WebhookResult struct {
 	Message string
 }
 
+type debouncedSync struct {
+	timer *time.Timer
+}
+
 type debouncer struct {
 	mu     sync.Mutex
-	timers map[string]*time.Timer
+	timers map[string]*debouncedSync
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+func (d *debouncer) close() {
+	d.mu.Lock()
+	for k, e := range d.timers {
+		e.timer.Stop()
+		delete(d.timers, k)
+	}
+	cancel := d.cancel
+	d.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	d.wg.Wait()
 }
 
 // RepositoryWebhook handles a push webhook for a repository (GIT-2). It
@@ -89,18 +110,36 @@ func (s *Service) scheduleWebhookSync(repositoryID string) {
 	d := &s.webhooks
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.timers == nil {
-		d.timers = map[string]*time.Timer{}
-	}
-	if t := d.timers[repositoryID]; t != nil {
-		t.Reset(webhookDebounce)
+	if d.ctx != nil && d.ctx.Err() != nil {
 		return
 	}
-	d.timers[repositoryID] = time.AfterFunc(webhookDebounce, func() {
+	if d.timers == nil {
+		d.timers = map[string]*debouncedSync{}
+	}
+	if cur := d.timers[repositoryID]; cur != nil {
+		cur.timer.Stop()
+	}
+	entry := &debouncedSync{}
+	d.timers[repositoryID] = entry
+	entry.timer = time.AfterFunc(webhookDebounce, func() {
 		d.mu.Lock()
+		if d.timers[repositoryID] != entry {
+			d.mu.Unlock()
+			return
+		}
 		delete(d.timers, repositoryID)
+		ctx := d.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if ctx.Err() != nil {
+			d.mu.Unlock()
+			return
+		}
+		d.wg.Add(1)
 		d.mu.Unlock()
-		ctx := context.Background()
+		defer d.wg.Done()
+
 		r, err := s.store.GetRepository(ctx, repositoryID)
 		if err != nil {
 			return
@@ -109,7 +148,7 @@ func (s *Service) scheduleWebhookSync(repositoryID string) {
 		if err != nil {
 			return
 		}
-		if _, err := s.syncRepository(ctx, p, r, SyncWebhook, false); err != nil {
+		if _, err := s.syncRepository(ctx, p, r, SyncWebhook, false); err != nil && ctx.Err() == nil {
 			s.logger.Warn("webhook sync", "repository", r.Name, "error", err)
 		}
 	})

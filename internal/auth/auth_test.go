@@ -584,3 +584,41 @@ func TestGroupAdminPrincipal(t *testing.T) {
 		t.Fatalf("after joining an admin group: %+v %v", p, err)
 	}
 }
+
+type missingUserQueries struct{ store.Store }
+
+func (missingUserQueries) GetUser(context.Context, string) (store.User, error) {
+	return store.User{}, store.ErrNotFound
+}
+
+func TestAuthenticateTokenClockAndMissingUser(t *testing.T) {
+	s := newStore(t)
+	a := newAuthenticator(t, s)
+	ctx := context.Background()
+	alice := createUser(t, s, "alice", "alice-password-1")
+	g, err := GenerateToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateAPIToken(ctx, store.NewAPIToken{ID: g.ID, UserID: alice.ID, Name: "ci", SecretHash: g.SecretHash}); err != nil {
+		t.Fatal(err)
+	}
+
+	fixed := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return fixed }
+	if _, err := a.authenticateToken(ctx, g.Token); err != nil {
+		t.Fatalf("authenticateToken: %v", err)
+	}
+	tok, err := s.GetAPIToken(ctx, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok.LastUsedAt == nil || !tok.LastUsedAt.Equal(fixed) {
+		t.Fatalf("LastUsedAt = %v, want %v", tok.LastUsedAt, fixed)
+	}
+
+	a2 := newAuthenticator(t, missingUserQueries{s})
+	if _, err := a2.authenticateToken(ctx, g.Token); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("missing user error = %v, want ErrInvalidToken", err)
+	}
+}

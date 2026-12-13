@@ -14,6 +14,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/inventory"
+	"github.com/samkirsch10/command-control/internal/jobs"
 	"github.com/samkirsch10/command-control/internal/names"
 	"github.com/samkirsch10/command-control/internal/resources"
 	"github.com/samkirsch10/command-control/internal/store"
@@ -72,17 +73,33 @@ func (s *Service) SyncDueRepositories(ctx context.Context, lastAttempt map[strin
 		s.logger.Error("listing repositories", "error", err)
 		return
 	}
+	seen := make(map[string]bool, len(repos))
+	projects := map[string]store.Project{}
 	for _, r := range repos {
+		seen[r.ID] = true
 		if r.SyncInterval <= 0 || time.Since(lastAttempt[r.ID]) < r.SyncInterval || ctx.Err() != nil {
 			continue
 		}
-		lastAttempt[r.ID] = time.Now()
-		p, err := s.store.GetProject(ctx, r.ProjectID)
-		if err != nil {
+		if r.LastSyncAt != nil && time.Since(*r.LastSyncAt) < r.SyncInterval {
+			lastAttempt[r.ID] = *r.LastSyncAt
 			continue
+		}
+		lastAttempt[r.ID] = time.Now()
+		p, ok := projects[r.ProjectID]
+		if !ok {
+			p, err = s.store.GetProject(ctx, r.ProjectID)
+			if err != nil {
+				continue
+			}
+			projects[r.ProjectID] = p
 		}
 		if _, err := s.syncRepository(ctx, p, r, SyncInterval, false); err != nil && ctx.Err() == nil {
 			s.logger.Warn("repository sync failed", "project", p.Name, "repository", r.Name, "error", err)
+		}
+	}
+	for id := range lastAttempt {
+		if !seen[id] {
+			delete(lastAttempt, id)
 		}
 	}
 }
@@ -94,66 +111,74 @@ func (s *Service) syncRepository(ctx context.Context, p store.Project, r store.R
 	if s.mirrors == nil {
 		return store.RepositorySync{}, conflict("git_unavailable", "Git sync is not available on this server")
 	}
-	defer s.syncLocks.lock(r.ID)()
-	// Re-read: a sync may have finished while this one waited.
-	if cur, err := s.store.GetRepository(ctx, r.ID); err == nil {
-		r = cur
-	}
-	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
-	defer cancel()
-	rec := store.RepositorySync{RepositoryID: r.ID, Trigger: trigger, PreviousCommit: r.LastCommit, StartedAt: store.Now()}
-	finish := func(err error) (store.RepositorySync, error) {
-		rec.FinishedAt = store.Now()
-		rec.Status = store.SyncSucceeded
-		if err != nil {
-			rec.Status, rec.Error = store.SyncFailed, err.Error()
+	var out store.RepositorySync
+	err := s.store.WithLock(ctx, "repo-sync:"+r.ID, func() error {
+		// Re-read: another server or request may have synced while waiting.
+		if cur, err := s.store.GetRepository(ctx, r.ID); err == nil {
+			r = cur
 		}
-		if rerr := s.store.RecordRepositorySync(context.WithoutCancel(ctx), rec); rerr != nil {
-			return rec, rerr
+		if trigger == SyncInterval && r.SyncInterval > 0 && r.LastSyncAt != nil && time.Since(*r.LastSyncAt) < r.SyncInterval {
+			return nil
 		}
-		if err != nil || len(rec.Summary.Created)+len(rec.Summary.Updated)+len(rec.Summary.Deleted) > 0 || trigger == SyncManual {
-			details := map[string]any{"trigger": trigger, "commit": rec.Commit, "status": rec.Status}
-			for k, v := range map[string][]string{"created": rec.Summary.Created, "updated": rec.Summary.Updated, "deleted": rec.Summary.Deleted, "adopted": rec.Summary.Adopted} {
-				if len(v) > 0 {
-					details[k] = v
-				}
+		sctx, cancel := context.WithTimeout(ctx, syncTimeout)
+		defer cancel()
+		rec := store.RepositorySync{RepositoryID: r.ID, Trigger: trigger, PreviousCommit: r.LastCommit, StartedAt: store.Now()}
+		finish := func(err error) error {
+			rec.FinishedAt = store.Now()
+			rec.Status = store.SyncSucceeded
+			if err != nil {
+				rec.Status, rec.Error = store.SyncFailed, err.Error()
 			}
-			s.audit(ctx, "repository.sync", "repository", r.Name, &p, details)
+			if rerr := s.store.RecordRepositorySync(context.WithoutCancel(sctx), rec); rerr != nil {
+				out = rec
+				return rerr
+			}
+			if err != nil || len(rec.Summary.Created)+len(rec.Summary.Updated)+len(rec.Summary.Deleted) > 0 || trigger == SyncManual {
+				details := map[string]any{"trigger": trigger, "commit": rec.Commit, "status": rec.Status}
+				for k, v := range map[string][]string{"created": rec.Summary.Created, "updated": rec.Summary.Updated, "deleted": rec.Summary.Deleted, "adopted": rec.Summary.Adopted} {
+					if len(v) > 0 {
+						details[k] = v
+					}
+				}
+				s.audit(sctx, "repository.sync", "repository", r.Name, &p, details)
+			}
+			out = rec
+			return nil
 		}
-		return rec, nil
-	}
 
-	auth, err := s.gitAuth(ctx, r)
-	if err != nil {
-		return finish(err)
-	}
-	c, err := s.mirrors.Fetch(ctx, r.ID, r.URL, r.Ref, auth)
-	if err != nil {
-		return finish(err)
-	}
-	rec.Commit, rec.Author, rec.Message = c.SHA, c.Author, firstLine(c.Message)
-	// Routine syncs that find nothing new aren't recorded (GIT-7 is about
-	// changes); a failed previous sync is retried in full.
-	if trigger == SyncInterval && c.SHA == r.LastCommit && r.LastSyncStatus == store.SyncSucceeded {
-		return rec, nil
-	}
-	files, err := s.mirrors.ResourceFiles(r.ID, c.SHA, r.ResourceDir)
-	if err != nil {
-		return finish(err)
-	}
-	summary, changedInventories, err := s.reconcile(ctx, p, r, c.SHA, files, adopt)
-	rec.Summary = summary
-	if err != nil {
-		return finish(err)
-	}
-	out, err := finish(nil)
-	if err != nil {
-		return out, err
-	}
-	// After a new commit, re-read the Ansible inventories that come from it
-	// (and those whose definition changed).
-	s.queueInventorySyncsAfter(ctx, p, r, c.SHA != r.LastCommit, changedInventories)
-	return out, nil
+		auth, err := s.gitAuth(sctx, r)
+		if err != nil {
+			return finish(err)
+		}
+		c, err := s.mirrors.Fetch(sctx, r.ID, r.URL, r.Ref, auth)
+		if err != nil {
+			return finish(err)
+		}
+		rec.Commit, rec.Author, rec.Message = c.SHA, c.Author, firstLine(c.Message)
+		// Routine syncs that find nothing new aren't recorded (GIT-7 is about
+		// changes); a failed previous sync is retried in full.
+		if trigger == SyncInterval && c.SHA == r.LastCommit && r.LastSyncStatus == store.SyncSucceeded {
+			out = rec
+			return nil
+		}
+		files, err := s.mirrors.ResourceFiles(r.ID, c.SHA, r.ResourceDir)
+		if err != nil {
+			return finish(err)
+		}
+		summary, changedInventories, err := s.reconcile(sctx, p, r, c.SHA, files, adopt)
+		rec.Summary = summary
+		if err != nil {
+			return finish(err)
+		}
+		if err := finish(nil); err != nil {
+			return err
+		}
+		// After a new commit, re-read the Ansible inventories that come from it
+		// (and those whose definition changed).
+		s.queueInventorySyncsAfter(sctx, p, r, c.SHA != r.LastCommit, changedInventories)
+		return nil
+	})
+	return out, err
 }
 
 func firstLine(s string) string {
@@ -239,11 +264,53 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 	for _, inv := range invsHere {
 		existingInv[strings.ToLower(inv.Name)] = inv
 	}
-	// Inventories the repository defines can be targets of its jobs.
+	// Inventories and jobs the repository defines can be targets of its jobs.
 	definedInv := map[string]bool{}
+	definedJobs := map[string]jobs.Spec{}
 	for _, res := range parsed {
-		if res.Kind == resources.KindInventory {
-			definedInv[res.Name] = true
+		switch res.Kind {
+		case resources.KindInventory:
+			definedInv[strings.ToLower(res.Name)] = true
+		case resources.KindJob:
+			definedJobs[strings.ToLower(res.Name)] = *res.Job
+		}
+	}
+	var actionEdges []chainEdge
+	for _, j := range jobsHere {
+		if ours(j.Origin) {
+			continue
+		}
+		if claims(j.Origin) {
+			if _, ok := definedJobs[strings.ToLower(j.Name)]; ok {
+				continue
+			}
+		}
+		if sp, err := jobs.DecodeJSON(j.Spec); err == nil {
+			for _, st := range sp.Steps {
+				if st.Job != nil && st.Job.Name != "" {
+					actionEdges = append(actionEdges, chainEdge{from: j.Name, to: st.Job.Name})
+				}
+			}
+		}
+	}
+	if ruleEdges, err := s.store.ListChainRules(ctx, p.ID); err == nil {
+		jobNamesByID := make(map[string]string, len(jobsHere))
+		for _, j := range jobsHere {
+			jobNamesByID[j.ID] = j.Name
+		}
+		for _, cr := range ruleEdges {
+			if !ours(cr.Origin) {
+				actionEdges = append(actionEdges, chainEdge{id: cr.ID, from: jobNamesByID[cr.FromJobID], to: jobNamesByID[cr.ToJobID]})
+			}
+		}
+	}
+	for _, res := range parsed {
+		if res.Kind == resources.KindJob {
+			for _, st := range res.Job.Steps {
+				if st.Job != nil && st.Job.Name != "" {
+					actionEdges = append(actionEdges, chainEdge{from: res.Name, to: st.Job.Name})
+				}
+			}
 		}
 	}
 
@@ -273,7 +340,7 @@ func (s *Service) reconcile(ctx context.Context, p store.Project, r store.Reposi
 				}
 				pl.job = &j
 			}
-			for _, fe := range s.validateGitJob(ctx, p, r, sha, res, definedInv) {
+			for _, fe := range s.validateGitJob(ctx, p, r, sha, res, definedInv, definedJobs, actionEdges) {
 				at.Message = fe
 				addProb(at)
 			}
@@ -396,7 +463,7 @@ func jsonEqual(a, b json.RawMessage) bool {
 
 // validateGitJob checks a job from a repository like one created in the UI,
 // plus the repository paths its steps use.
-func (s *Service) validateGitJob(ctx context.Context, p store.Project, r store.Repository, sha string, res resources.Resource, definedInv map[string]bool) []string {
+func (s *Service) validateGitJob(ctx context.Context, p store.Project, r store.Repository, sha string, res resources.Resource, definedInv map[string]bool, definedJobs map[string]jobs.Spec, actionEdges []chainEdge) []string {
 	var out []string
 	sp := *res.Job
 	if err := s.validateSpec(ctx, p, &sp, definedInv); err != nil {
@@ -407,6 +474,19 @@ func (s *Service) validateGitJob(ctx context.Context, p store.Project, r store.R
 		for _, d := range e.Details {
 			out = append(out, d.Field+": "+d.Message)
 		}
+	}
+	var av validator
+	jobEdges := make([]chainEdge, 0, len(actionEdges))
+	for _, e := range actionEdges {
+		if !strings.EqualFold(e.from, res.Name) {
+			jobEdges = append(jobEdges, e)
+		}
+	}
+	if err := s.validateJobActionStepsWith(ctx, p, res.Name, sp, &av, definedJobs, definedInv, jobEdges); err != nil {
+		return []string{err.Error()}
+	}
+	for _, d := range av.errs {
+		out = append(out, d.Field+": "+d.Message)
 	}
 	for i, st := range sp.Steps {
 		repo, path, field := "", "", ""
@@ -420,7 +500,7 @@ func (s *Service) validateGitJob(ctx context.Context, p store.Project, r store.R
 		}
 		// Paths in this repository are checked at this commit; paths in
 		// others when the job runs.
-		if repo != "" && repo != r.Name {
+		if repo != "" && !names.Equal(repo, r.Name) {
 			if _, err := s.repositoryByName(ctx, p.ID, repo); err != nil {
 				out = append(out, fmt.Sprintf("%s: no repository named %s in project %s", field, repo, p.Name))
 			}
@@ -472,10 +552,10 @@ func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r s
 			if nn.CredentialID, err = s.resolveCredential(ctx, &nv, p, "credential", n.Credential); err != nil {
 				nv.add("credential", "%v", err)
 			}
-			if names[nn.Name] {
+			if names[strings.ToLower(nn.Name)] {
 				nv.add("name", "duplicate node %s", nn.Name)
 			}
-			names[nn.Name] = true
+			names[strings.ToLower(nn.Name)] = true
 			for _, fe := range nv.errs {
 				v.add(fmt.Sprintf("spec.nodes[%d].%s", i, fe.Field), "%s", fe.Message)
 			}
@@ -486,11 +566,11 @@ func (s *Service) validateGitInventory(ctx context.Context, p store.Project, r s
 			v.add("spec.nodes", "only static inventories list nodes; %s inventories read them with Ansible", spec.Kind)
 		}
 		src := spec.Source
-		if src.Repository != "" && src.Repository != r.Name {
+		if src.Repository != "" && !names.Equal(src.Repository, r.Name) {
 			if _, err := s.repositoryByName(ctx, p.ID, src.Repository); err != nil {
 				v.add("spec.repository", "no repository named %s in project %s", src.Repository, p.Name)
 			}
-		} else if src.Path != "" {
+		} else if src.Path != "" && sha != "" && s.mirrors != nil && jobs.RepoPath(src.Path) {
 			if ok, _, err := s.mirrors.Stat(r.ID, sha, src.Path); err != nil || !ok {
 				v.add("spec.path", "no file or directory %s in the repository", src.Path)
 			}
@@ -589,11 +669,11 @@ func sameNodes(have []store.Node, want []store.NewNode) bool {
 	}
 	byName := map[string]store.Node{}
 	for _, n := range have {
-		byName[n.Name] = n
+		byName[strings.ToLower(n.Name)] = n
 	}
 	for _, w := range want {
-		h, ok := byName[w.Name]
-		if !ok || h.Hostname != w.Hostname || !reflect.DeepEqual(h.Port, w.Port) || h.Username != w.Username ||
+		h, ok := byName[strings.ToLower(w.Name)]
+		if !ok || h.Name != w.Name || h.Hostname != w.Hostname || !reflect.DeepEqual(h.Port, w.Port) || h.Username != w.Username ||
 			!slices.Equal(h.Tags, w.Tags) || !reflect.DeepEqual(nonNilMap(h.Attributes), nonNilMap(w.Attributes)) ||
 			!reflect.DeepEqual(h.CredentialID, w.CredentialID) || h.HostKey != w.HostKey {
 			return false

@@ -152,10 +152,10 @@ func (u *UI) userAction(w http.ResponseWriter, r *http.Request, act func(id stri
 	if err != nil {
 		e := service.AsError(err)
 		switch {
-		case formErrors(err) != nil:
-			u.renderUser(w, r, http.StatusBadRequest, formErrors(err))
 		case e.Kind == service.KindConflict:
 			u.renderUser(w, r, http.StatusConflict, []service.FieldError{{Message: e.Message}})
+		case formErrors(err) != nil:
+			u.renderUser(w, r, http.StatusBadRequest, formErrors(err))
 		default:
 			u.fail(w, r, err)
 		}

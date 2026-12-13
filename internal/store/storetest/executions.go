@@ -193,6 +193,44 @@ func testExecutions(t *testing.T, s store.Store) {
 	if got, err := s.GetExecution(ctx, e1.ID); err != nil || got.JobID != nil || got.JobName != "deploy" {
 		t.Fatalf("execution after job deletion = %+v, %v", got, err)
 	}
+
+	// Empty Spec is normalized cleanly on both SQLite and Postgres, and new
+	// queue/count helpers work consistently.
+	emptyEx, err := s.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: p.ID, Kind: store.KindAdhoc, JobName: "ad-hoc", Trigger: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(emptyEx.Spec) != "{}" {
+		t.Fatalf("empty Spec stored as %q, want {}", string(emptyEx.Spec))
+	}
+	after, err := s.ListQueuedExecutionsAfter(ctx, "", 1)
+	if err != nil || len(after) != 1 {
+		t.Fatalf("ListQueuedExecutionsAfter = %+v, %v", after, err)
+	}
+	after2, err := s.ListQueuedExecutionsAfter(ctx, after[0].ID, 10)
+	if err != nil || len(after2) == 0 {
+		t.Fatalf("ListQueuedExecutionsAfter(after) = %+v, %v", after2, err)
+	}
+	if projIDs, err := s.ListProjectExecutionIDs(ctx, p.ID); err != nil || len(projIDs) < 3 {
+		t.Fatalf("ListProjectExecutionIDs = %v, %v", projIDs, err)
+	}
+	if ok, err := s.MarkExecutionDispatched(ctx, emptyEx.ID, "w-count", at); err != nil || !ok {
+		t.Fatalf("dispatch emptyEx: %v %v", ok, err)
+	}
+	if ok, err := s.MarkExecutionRunning(ctx, emptyEx.ID, "w-count", at); err != nil || !ok {
+		t.Fatalf("run emptyEx: %v %v", ok, err)
+	}
+	if cnt, err := s.CountProjectExecutions(ctx, p.ID); err != nil || cnt != 1 {
+		t.Fatalf("CountProjectExecutions = %d, %v; want 1", cnt, err)
+	}
+	if runList, err := s.ListRunningExecutions(ctx, 10); err != nil || len(runList) != 1 || runList[0].ID != emptyEx.ID {
+		t.Fatalf("ListRunningExecutions = %+v, %v", runList, err)
+	}
+	if byW, err := s.CountActiveExecutionsByWorker(ctx); err != nil || byW["w-count"] != 1 {
+		t.Fatalf("CountActiveExecutionsByWorker = %v, %v", byW, err)
+	}
 }
 
 func testHostKeys(t *testing.T, s store.Store) {
