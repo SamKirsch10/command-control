@@ -289,3 +289,47 @@ func TestFinalizeStale(t *testing.T) {
 		t.Fatalf("output after upload = %d chunks", len(got))
 	}
 }
+
+func TestFinalizeStaleLostDelay(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	p, err := st.CreateProject(ctx, store.NewProject{Name: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recentLost, err := st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: p.ID, Kind: store.KindAdhoc, JobName: "ad-hoc",
+		Spec: []byte(`{}`), Trigger: "adhoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldLost, err := st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: p.ID, Kind: store.KindAdhoc, JobName: "ad-hoc",
+		Spec: []byte(`{}`), Trigger: "adhoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &memBucket{objects: map[string][]byte{}}
+	s := NewShared(st, b, "")
+	if err := s.Append(ctx, recentLost.ID, seqChunks(1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Append(ctx, oldLost.ID, seqChunks(1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := st.FinishExecution(ctx, recentLost.ID, store.ExecLost, "lost", now.Add(-10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.FinishExecution(ctx, oldLost.ID, store.ExecLost, "lost", now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.FinalizeStale(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("FinalizeStale = %d, %v; want 1, nil", n, err)
+	}
+	if _, err := st.GetLogState(ctx, oldLost.ID); err != nil {
+		t.Fatalf("old lost log state missing: %v", err)
+	}
+	if _, err := st.GetLogState(ctx, recentLost.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("recent lost log state = %v, want ErrNotFound", err)
+	}
+}

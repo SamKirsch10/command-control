@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 	"github.com/samkirsch10/command-control/internal/workerapi"
@@ -56,6 +57,21 @@ func (e *Engine) othersCanRun(name string, spec jobs.Spec) bool {
 	return false
 }
 
+// RequeueDispatched puts an unstarted dispatched execution back in the queue
+// if it is still dispatched to the same worker (EXE-2).
+func (e *Engine) RequeueDispatched(ctx context.Context, ex store.Execution, msg string) {
+	ok, err := e.store.RequeueExecution(ctx, ex.ID, ex.Worker)
+	if err != nil {
+		e.logger.Error("requeueing dispatched execution", "execution", ex.ID, "worker", ex.Worker, "error", err)
+		return
+	}
+	if ok {
+		e.systemMessage(ctx, ex.ID, msg)
+		e.publish(ex.ID, logstore.Event{Status: store.ExecQueued})
+		e.Notify()
+	}
+}
+
 // MarkLost marks an execution lost (EXE-3) and, if its job opts in with
 // idempotent and retry_lost, queues a retry that prefers another worker
 // (D-037).
@@ -65,10 +81,10 @@ func (e *Engine) MarkLost(ctx context.Context, ex store.Execution, msg string) {
 	if err == nil {
 		ex = cur
 	}
-	e.systemMessage(ctx, ex.ID, msg)
 	if !e.finish(ctx, ex.ID, store.ExecLost, msg) {
 		return
 	}
+	e.systemMessage(ctx, ex.ID, msg)
 	e.logger.Warn("marked execution lost", "execution", ex.ID, "worker", ex.Worker)
 	e.retryLost(ctx, ex)
 }
@@ -104,6 +120,8 @@ func (e *Engine) retryLost(ctx context.Context, ex store.Execution) {
 		ID: id, ProjectID: ex.ProjectID, JobID: ex.JobID, Kind: ex.Kind, JobName: ex.JobName, JobVersion: ex.JobVersion,
 		Spec: ex.Spec, Options: ex.Options, SecretOptions: sealed, Trigger: TriggerRetryLost,
 		TriggeredBy: ex.TriggeredBy, TriggeredByName: ex.TriggeredByName, RetryOf: &ex.ID, AvoidWorker: ex.Worker,
+		Repositories: ex.Repositories, ParentExecutionID: ex.ParentExecutionID, ParentStep: ex.ParentStep,
+		ChainDepth: ex.ChainDepth, TriggerID: ex.TriggerID,
 	})
 	if err != nil {
 		e.logger.Error("queuing lost retry", "execution", ex.ID, "error", err)

@@ -87,6 +87,9 @@ func (j *journal) append(r *pb.ReportRequest) error {
 	if _, ok := r.Event.(*pb.ReportRequest_Finished); ok {
 		j.finished = true
 	}
+	if j.f == nil {
+		return errors.New("report buffer closed")
+	}
 	if _, err := j.f.Write(b); err != nil {
 		return err
 	}
@@ -162,6 +165,7 @@ func (j *journal) deliver(ctx context.Context) {
 		line, err := readLine(j.f, off, end)
 		if err != nil {
 			j.logger.Error("reading the report buffer", "execution", j.id, "error", err)
+			j.closeFile()
 			return
 		}
 		var r pb.ReportRequest
@@ -196,7 +200,7 @@ func (j *journal) deliver(ctx context.Context) {
 func (j *journal) compact() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.acked != j.written || j.written == 0 || j.finished {
+	if j.f == nil || j.acked != j.written || j.written == 0 || j.finished {
 		return
 	}
 	if err := j.f.Truncate(0); err != nil {
@@ -206,10 +210,22 @@ func (j *journal) compact() {
 	_ = writeFile(filepath.Join(j.dir, "acked"), []byte("0"), 0o600)
 }
 
+func (j *journal) closeFile() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.f != nil {
+		_ = j.f.Close()
+		j.f = nil
+	}
+}
+
 func (j *journal) remove() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.f.Close()
+	if j.f != nil {
+		_ = j.f.Close()
+		j.f = nil
+	}
 	if err := os.RemoveAll(j.dir); err != nil {
 		j.logger.Error("removing a delivered report buffer", "execution", j.id, "error", err)
 	}

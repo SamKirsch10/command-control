@@ -182,7 +182,8 @@ func (s *Shared) Finalize(ctx context.Context, id string) error {
 // minute ago but whose finalize failed, such as an upload while the bucket
 // was unreachable. It returns how many it finalized.
 func (s *Shared) FinalizeStale(ctx context.Context) (int, error) {
-	ids, err := s.st.ListUnfinalizedLogs(ctx, time.Now().Add(-time.Minute), 100)
+	now := time.Now()
+	ids, err := s.st.ListUnfinalizedLogs(ctx, now.Add(-time.Minute), now.Add(-time.Hour), 100)
 	if err != nil {
 		return 0, err
 	}

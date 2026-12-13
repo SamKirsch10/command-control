@@ -401,8 +401,18 @@ func (s *Service) gitAuth(ctx context.Context, r store.Repository) (gitsync.Auth
 			known, err := s.store.GetHostKey(ctx, r.ProjectID, host, port)
 			if errors.Is(err, store.ErrNotFound) {
 				_, err = s.store.CreateHostKey(ctx, store.NewHostKey{ProjectID: r.ProjectID, Host: host, Port: port, PublicKey: got, Fingerprint: secrets.SSHFingerprint(got)})
-				if err == nil || errors.Is(err, store.ErrConflict) {
+				if err == nil {
 					s.logger.Info("trusting a Git host key on first use", "host", hostname, "fingerprint", secrets.SSHFingerprint(got))
+					return nil
+				}
+				if errors.Is(err, store.ErrConflict) {
+					known, gerr := s.store.GetHostKey(ctx, r.ProjectID, host, port)
+					if gerr != nil {
+						return gerr
+					}
+					if known.PublicKey != got {
+						return fmt.Errorf("the host key of %s changed (now %s); if that's expected, forget the old key under the project's trusted host keys", hostname, secrets.SSHFingerprint(got))
+					}
 					return nil
 				}
 				return err

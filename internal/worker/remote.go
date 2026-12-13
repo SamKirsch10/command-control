@@ -88,6 +88,8 @@ func newRemote(ctx context.Context, cfg config.Worker, name string, caps []strin
 	}, nil
 }
 
+var journalShutdownGrace = 10 * time.Second
+
 func (r *remote) bufferDir() string { return filepath.Join(r.cfg.DataDir, "buffer") }
 
 // run keeps a session with the server until ctx ends, then gives buffered
@@ -99,12 +101,17 @@ func (r *remote) run(ctx context.Context) {
 		go func() { r.journals.Wait(); close(done) }()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-time.After(journalShutdownGrace):
 			r.logger.Warn("stopping with undelivered reports; they are sent when the worker starts again")
 			r.jcancel()
 			<-done
 		}
 		r.jcancel()
+		r.mu.Lock()
+		for _, j := range r.running {
+			j.closeFile()
+		}
+		r.mu.Unlock()
 	}()
 	go r.renewLoop(ctx)
 	r.deliverLeftovers(ctx)
@@ -129,7 +136,6 @@ func (r *remote) run(ctx context.Context) {
 		}
 		backoff = min(backoff*2, 30*time.Second)
 	}
-	r.journals.Wait()
 }
 
 // deliverLeftovers delivers reports buffered before a restart, before the
@@ -279,6 +285,9 @@ func (r *remote) runningIDs() []string {
 
 // Next asks the server for an execution and waits for the lease.
 func (r *remote) Next(ctx context.Context) (workerapi.Assignment, workerapi.Reporter, error) {
+	if err := ctx.Err(); err != nil {
+		return workerapi.Assignment{}, nil, err
+	}
 	select {
 	case <-r.ready:
 	case <-ctx.Done():
@@ -299,7 +308,13 @@ func (r *remote) Next(ctx context.Context) (workerapi.Assignment, workerapi.Repo
 	case <-ctx.Done():
 		r.mu.Lock()
 		delete(r.waiters, reqID)
+		stream := r.stream
 		r.mu.Unlock()
+		if stream != nil {
+			_ = r.sendOn(stream, &pb.SessionRequest{Msg: &pb.SessionRequest_CancelWorkRequest{
+				CancelWorkRequest: &pb.CancelWorkRequest{RequestId: reqID},
+			}})
+		}
 		return workerapi.Assignment{}, nil, ctx.Err()
 	}
 
@@ -388,6 +403,9 @@ func (r *remote) report(ctx context.Context, req *pb.ReportRequest) error {
 
 // renewLoop renews the certificate at 2/3 of its lifetime.
 func (r *remote) renewLoop(ctx context.Context) {
+	if r.id == nil {
+		return
+	}
 	for {
 		_, leaf := r.id.current()
 		if renewDue(leaf, time.Now()) {

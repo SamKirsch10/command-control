@@ -29,6 +29,10 @@ func (s *Server) Revoke(ctx context.Context, id string) error {
 		return err
 	}
 	for _, ex := range active {
+		if ex.Status == store.ExecDispatched {
+			s.eng.RequeueDispatched(ctx, ex, fmt.Sprintf("queued again: worker %s was revoked before starting it", w.Name))
+			continue
+		}
 		s.eng.MarkLost(ctx, ex, fmt.Sprintf("lost: worker %s was revoked", w.Name))
 	}
 	s.logger.Warn("worker revoked", "name", w.Name, "id", id)

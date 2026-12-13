@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -170,4 +171,80 @@ func TestInventorySync(t *testing.T) {
 		t.Fatalf("broken file: %s %q", rec.status, rec.inventory)
 	}
 	_ = exec.ErrNotFound
+}
+
+func TestRepoCachePruneSkipsInUse(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	r := &Runner{}
+	r.SetRepoCache(t.TempDir())
+
+	// Populate keepSnapshots stale entries plus the one we hold open.
+	base := time.Now().Add(-24 * time.Hour)
+	for i := range keepSnapshots {
+		name := fmt.Sprintf("repo-stale-%02d", i)
+		d := filepath.Join(r.repos.dir, name)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, ".command-control-complete"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mt := base.Add(time.Duration(i+1) * time.Minute)
+		_ = os.Chtimes(d, mt, mt)
+	}
+
+	heldDir := filepath.Join(r.repos.dir, "repo-held")
+	if err := os.MkdirAll(heldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(heldDir, ".command-control-complete"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := newSink(ctx, newRecorder(), &masker{})
+	defer out.close()
+
+	x := &execution{
+		r:         r,
+		out:       out,
+		snapshots: &fakeSnapshots{files: map[string]string{"site.yml": "- hosts: all\n"}},
+		plan: &workerapi.Plan{
+			ExecutionID: "01REPOHOLD",
+			Repositories: map[string]workerapi.Repository{
+				"held": {ID: "repo", Commit: "held"},
+				"new":  {ID: "repo", Commit: "new"},
+			},
+		},
+	}
+
+	gotHeld, releaseHeld, err := x.repoDir(ctx, "held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Make heldDir the oldest entry so prune would target it if not ref-counted.
+	_ = os.Chtimes(gotHeld, base, base)
+
+	_, releaseNew, err := x.repoDir(ctx, "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseNew()
+
+	if _, err := os.Stat(gotHeld); err != nil {
+		t.Fatalf("in-use snapshot %q was pruned: %v", gotHeld, err)
+	}
+
+	releaseHeld()
+	r.repos.prune("repo-new")
+	if _, err := os.Stat(gotHeld); !os.IsNotExist(err) {
+		t.Fatalf("released oldest snapshot %q still exists: %v", gotHeld, err)
+	}
+
+	r.repos.mu.Lock()
+	locks := len(r.repos.locks)
+	r.repos.mu.Unlock()
+	if locks != 0 {
+		t.Fatalf("repoCache.locks len = %d, want 0", locks)
+	}
 }

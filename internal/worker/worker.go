@@ -90,6 +90,9 @@ func (w *Worker) Run(ctx context.Context) error {
 	loop := func(ctx context.Context) {
 		defer wg.Done()
 		for {
+			if ctx.Err() != nil {
+				return
+			}
 			a, rep, err := gateway.Next(ctx)
 			if err != nil {
 				if !errors.Is(err, context.Canceled) && ctx.Err() == nil {

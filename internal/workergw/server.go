@@ -267,6 +267,10 @@ func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.Reg
 	}
 	for _, ex := range active {
 		if !slices.Contains(req.Running, ex.ID) {
+			if ex.Status == store.ExecDispatched {
+				s.eng.RequeueDispatched(ctx, ex, fmt.Sprintf("queued again: worker %s restarted before starting it", w.Name))
+				continue
+			}
 			s.eng.MarkLost(ctx, ex, fmt.Sprintf("lost: worker %s restarted while this execution was running", w.Name))
 		}
 	}
@@ -282,9 +286,9 @@ type session struct {
 	out    chan *pb.SessionResponse
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	watched map[string]bool // executions whose cancel signal is forwarded
-	pending int             // outstanding work requests
+	mu       sync.Mutex
+	watched  map[string]bool               // executions whose cancel signal is forwarded
+	requests map[string]context.CancelFunc // outstanding work requests
 }
 
 func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
@@ -295,7 +299,10 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 		return status.Error(codes.Internal, "looking up the worker")
 	}
 	info := workerapi.WorkerInfo{Name: w.Name, Labels: w.EffectiveLabels(), Capabilities: w.Capabilities, Capacity: max(w.Capacity, 1)}
-	sess := &session{out: make(chan *pb.SessionResponse, 64), cancel: cancel, watched: map[string]bool{}}
+	sess := &session{
+		out: make(chan *pb.SessionResponse, 64), cancel: cancel,
+		watched: map[string]bool{}, requests: map[string]context.CancelFunc{},
+	}
 
 	s.mu.Lock()
 	if old := s.sessions[w.ID]; old != nil {
@@ -320,7 +327,9 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 	s.logger.Info("worker connected", "name", w.Name)
 	defer s.logger.Info("worker disconnected", "name", w.Name)
 
+	sendDone := make(chan struct{})
 	go func() {
+		defer close(sendDone)
 		for {
 			select {
 			case m := <-sess.out:
@@ -333,6 +342,8 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 			}
 		}
 	}()
+	// Ensure stream.Send has finished before Session returns (gRPC-Go stream contract).
+	defer func() { cancel(); <-sendDone }()
 
 	// Receive in the background so that closing the session (revocation, a
 	// replacing session, shutdown) ends the handler, and so the stream.
@@ -367,87 +378,130 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 				return status.Error(codes.PermissionDenied, "worker has been revoked")
 			}
 			for _, id := range m.Heartbeat.Running {
-				s.watchCancel(ctx, sess, id)
+				s.watchCancel(ctx, sess, w.Name, id)
 			}
 		case *pb.SessionRequest_WorkRequest:
+			reqID := m.WorkRequest.RequestId
+			var lctx context.Context
 			sess.mu.Lock()
-			ok := sess.pending < info.Capacity
+			_, dup := sess.requests[reqID]
+			ok := !dup && len(sess.requests) < info.Capacity
 			if ok {
-				sess.pending++
+				var lcancel context.CancelFunc
+				lctx, lcancel = context.WithCancel(ctx)
+				sess.requests[reqID] = lcancel
 			}
 			sess.mu.Unlock()
 			if ok {
-				go s.lease(ctx, sess, info, w.ID, w.Name, m.WorkRequest.RequestId)
+				go s.lease(ctx, lctx, sess, info, w.ID, w.Name, reqID)
 			}
+		case *pb.SessionRequest_CancelWorkRequest:
+			sess.mu.Lock()
+			if cancelReq := sess.requests[m.CancelWorkRequest.RequestId]; cancelReq != nil {
+				cancelReq()
+				delete(sess.requests, m.CancelWorkRequest.RequestId)
+			}
+			sess.mu.Unlock()
 		}
 	}
 }
 
 // lease waits for an execution the worker can run and sends it.
-func (s *Server) lease(ctx context.Context, sess *session, info workerapi.WorkerInfo, workerID, worker, requestID string) {
+// sessCtx is the Session stream lifetime (for cancel watchers); reqCtx is
+// scoped to this WorkRequest so CancelWorkRequest can abort waiting for work.
+func (s *Server) lease(sessCtx, reqCtx context.Context, sess *session, info workerapi.WorkerInfo, workerID, worker, requestID string) {
 	defer func() {
 		sess.mu.Lock()
-		sess.pending--
+		if cancelReq := sess.requests[requestID]; cancelReq != nil {
+			cancelReq()
+			delete(sess.requests, requestID)
+		}
 		sess.mu.Unlock()
 	}()
-	if cur, err := s.store.GetWorker(ctx, workerID); err != nil || cur.RevokedAt != nil {
-		sess.cancel()
+	if cur, err := s.store.GetWorker(reqCtx, workerID); err != nil || cur.RevokedAt != nil {
+		if reqCtx.Err() == nil {
+			sess.cancel()
+		}
 		return
 	}
-	a, _, err := s.eng.Next(ctx, info)
+	a, _, err := s.eng.Next(reqCtx, info)
 	if err != nil {
-		if ctx.Err() == nil {
+		if reqCtx.Err() == nil {
 			s.logger.Error("dispatching", "worker", worker, "error", err)
 		}
 		return
 	}
 	// Re-check revocation before sending decrypted credentials in the plan.
-	if cur, err := s.store.GetWorker(ctx, workerID); err != nil || cur.RevokedAt != nil {
-		sess.cancel()
+	if cur, err := s.store.GetWorker(reqCtx, workerID); err != nil || cur.RevokedAt != nil {
+		if reqCtx.Err() == nil {
+			sess.cancel()
+		}
 	} else if plan, err := json.Marshal(a.Plan); err == nil {
 		select {
 		case sess.out <- &pb.SessionResponse{Msg: &pb.SessionResponse_Lease{Lease: &pb.Lease{
 			RequestId: requestID, ExecutionId: a.Plan.ExecutionID, PlanJson: plan,
 		}}}:
-			s.watchCancel(ctx, sess, a.Plan.ExecutionID)
+			s.watchCancel(sessCtx, sess, worker, a.Plan.ExecutionID)
 			return
-		case <-ctx.Done():
+		case <-reqCtx.Done():
 		}
 	}
-	// The worker went away before it got the lease: queue it again now
-	// rather than waiting for the lease to expire.
-	rctx := context.WithoutCancel(ctx)
+	// The worker went away (or cancelled the WorkRequest) before it got the
+	// lease: queue it again now rather than waiting for the lease to expire.
+	rctx := context.WithoutCancel(sessCtx)
 	if ok, _ := s.store.RequeueExecution(rctx, a.Plan.ExecutionID, worker); ok {
 		s.eng.Notify()
 	}
 }
 
 // watchCancel forwards an execution's cancel signal to the worker, once.
-func (s *Server) watchCancel(ctx context.Context, sess *session, id string) {
+func (s *Server) watchCancel(ctx context.Context, sess *session, workerName, id string) {
 	sess.mu.Lock()
 	seen := sess.watched[id]
+	sess.mu.Unlock()
+	ex, err := s.store.GetExecution(ctx, id)
+	if err != nil || ex.Worker != workerName {
+		if seen {
+			sess.mu.Lock()
+			delete(sess.watched, id)
+			sess.mu.Unlock()
+		}
+		return
+	}
+	if store.ExecutionFinished(ex.Status) {
+		if seen {
+			sess.mu.Lock()
+			delete(sess.watched, id)
+			sess.mu.Unlock()
+		}
+		s.eng.UnregisterCancel(id)
+		return
+	}
+	if ex.CancelRequested {
+		s.eng.CancelRequested(id)
+		s.sendCancel(ctx, sess, id)
+		return
+	}
+	if seen {
+		return
+	}
+	sess.mu.Lock()
+	if sess.watched[id] {
+		sess.mu.Unlock()
+		return
+	}
 	sess.watched[id] = true
 	sess.mu.Unlock()
-	if seen {
-		// Heartbeats re-check: a cancel taken by another server reaches
-		// this one as a signal, which can be lost (D-102).
-		if ex, err := s.store.GetExecution(ctx, id); err == nil && ex.CancelRequested {
-			s.eng.CancelRequested(id)
-		}
-		return
-	}
 	signal := s.eng.CancelSignal(id)
-	if ex, err := s.store.GetExecution(ctx, id); err == nil && (ex.CancelRequested || store.ExecutionFinished(ex.Status)) {
-		// Cancelled while the worker was disconnected (or already over).
-		if ex.CancelRequested {
-			s.sendCancel(ctx, sess, id)
-		}
-		return
-	}
 	go func() {
+		defer func() {
+			sess.mu.Lock()
+			delete(sess.watched, id)
+			sess.mu.Unlock()
+		}()
 		select {
 		case <-signal:
-			if ex, err := s.store.GetExecution(context.WithoutCancel(ctx), id); err == nil && ex.CancelRequested {
+			if cur, err := s.store.GetExecution(context.WithoutCancel(ctx), id); err == nil && cur.CancelRequested && cur.Worker == workerName && !store.ExecutionFinished(cur.Status) {
 				s.sendCancel(ctx, sess, id)
 			}
 		case <-ctx.Done():
@@ -504,7 +558,22 @@ func (s *Server) Report(ctx context.Context, req *pb.ReportRequest) (*pb.ReportR
 	case *pb.ReportRequest_HostKey:
 		err = rep.HostKeyLearned(ctx, ev.HostKey.Host, int(ev.HostKey.Port), ev.HostKey.PublicKey)
 	case *pb.ReportRequest_Finished:
+		switch ev.Finished.Status {
+		case store.ExecSucceeded, store.ExecFailed, store.ExecCanceled, store.ExecTimedOut:
+		default:
+			return nil, status.Errorf(codes.InvalidArgument, "invalid finished status %q", ev.Finished.Status)
+		}
 		err = rep.Finished(ctx, ev.Finished.Status, ev.Finished.Error)
+		if err == nil {
+			s.mu.Lock()
+			sess := s.sessions[w.ID]
+			s.mu.Unlock()
+			if sess != nil {
+				sess.mu.Lock()
+				delete(sess.watched, req.ExecutionId)
+				sess.mu.Unlock()
+			}
+		}
 	case *pb.ReportRequest_InventoryResult:
 		err = rep.InventoryResult(ctx, ev.InventoryResult.Json)
 	default:

@@ -196,3 +196,74 @@ func TestLostWorkerAndRetry(t *testing.T) {
 		t.Fatalf("output:\n%s", text.String())
 	}
 }
+
+func TestRetryLostPreservesPinsAndChainFields(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, 0)
+	parent, _ := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, JobName: "parent", Spec: json.RawMessage(`{}`), Trigger: "manual",
+	})
+	spec := jobs.Spec{
+		Targets:    jobs.Targets{Inventory: "prod"},
+		Steps:      []jobs.Step{{Command: "true"}},
+		Idempotent: true,
+		RetryLost:  &jobs.RetryLost{Attempts: 1},
+	}
+	spec.Normalize()
+	raw, _ := json.Marshal(spec)
+	step := 2
+	ex, err := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, JobName: "child", Spec: raw, Trigger: "step",
+		Repositories:      map[string]store.PinnedRepository{"infra": {ID: "r1", Commit: "abc123"}},
+		ParentExecutionID: &parent.ID, ParentStep: &step, ChainDepth: 2, TriggerID: "trig-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.st.MarkExecutionDispatched(ctx, ex.ID, "w1", store.Now())
+	_, _ = e.st.MarkExecutionRunning(ctx, ex.ID, "w1", store.Now())
+	e.eng.MarkLost(ctx, e.status(ex.ID), "lost: test")
+
+	queued, _ := e.st.ListQueuedExecutions(ctx, 10)
+	var retry *store.Execution
+	for i := range queued {
+		if queued[i].RetryOf != nil && *queued[i].RetryOf == ex.ID {
+			retry = &queued[i]
+			break
+		}
+	}
+	if retry == nil {
+		t.Fatalf("no retry queued in %+v", queued)
+	}
+	if retry.Repositories["infra"].Commit != "abc123" ||
+		retry.ParentExecutionID == nil || *retry.ParentExecutionID != parent.ID ||
+		retry.ParentStep == nil || *retry.ParentStep != 2 ||
+		retry.ChainDepth != 2 || retry.TriggerID != "trig-1" {
+		t.Fatalf("retry lost fields: %+v", retry)
+	}
+}
+
+func TestRecoverRequeuesDispatchedAndMarksRunningLost(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, 0)
+	disp, _ := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, JobName: "d", Spec: json.RawMessage(`{}`), Trigger: "manual",
+	})
+	_, _ = e.st.MarkExecutionDispatched(ctx, disp.ID, "w1", store.Now())
+
+	run, _ := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: e.project.ID, Kind: store.KindJob, JobName: "r", Spec: json.RawMessage(`{}`), Trigger: "manual",
+	})
+	_, _ = e.st.MarkExecutionDispatched(ctx, run.ID, "w1", store.Now())
+	_, _ = e.st.MarkExecutionRunning(ctx, run.ID, "w1", store.Now())
+
+	if err := e.eng.Recover(ctx, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(disp.ID); got.Status != store.ExecQueued || got.Worker != "" {
+		t.Fatalf("dispatched after Recover = %+v", got)
+	}
+	if got := e.status(run.ID); got.Status != store.ExecLost {
+		t.Fatalf("running after Recover = %+v", got)
+	}
+}

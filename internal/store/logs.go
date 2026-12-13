@@ -37,7 +37,8 @@ type LogQueries interface {
 	DeleteLogChunks(ctx context.Context, executionID string) error
 	// DeleteLog deletes an execution's chunks and state.
 	DeleteLog(ctx context.Context, executionID string) error
-	// ListUnfinalizedLogs lists executions that finished before a time but
-	// whose output was never finalized (a failed upload).
-	ListUnfinalizedLogs(ctx context.Context, before time.Time, limit int) ([]string, error)
+	// ListUnfinalizedLogs lists executions that finished before a time (or lost
+	// executions that finished before lostBefore) whose output was never
+	// finalized (a failed upload).
+	ListUnfinalizedLogs(ctx context.Context, before, lostBefore time.Time, limit int) ([]string, error)
 }

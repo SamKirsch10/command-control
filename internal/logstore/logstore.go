@@ -58,8 +58,9 @@ type Store interface {
 type FS struct {
 	dir string
 
-	mu   sync.Mutex
-	open map[string]*appender
+	mu         sync.Mutex
+	open       map[string]*appender
+	finalizing map[string]chan struct{}
 }
 
 type appender struct {
@@ -72,7 +73,7 @@ func NewFS(dir string) (*FS, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create log directory: %w", err)
 	}
-	return &FS{dir: dir, open: map[string]*appender{}}, nil
+	return &FS{dir: dir, open: map[string]*appender{}, finalizing: map[string]chan struct{}{}}, nil
 }
 
 var idRe = regexp.MustCompile(`^[0-9A-Za-z]{1,64}$`)
@@ -92,6 +93,9 @@ func (s *FS) Append(_ context.Context, id string, chunks []Chunk) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.finalizing[id] != nil {
+		return fmt.Errorf("output of %s: %w", id, ErrFinalized)
+	}
 	a := s.open[id]
 	if a == nil {
 		if _, err := os.Stat(gz); err == nil {
@@ -182,11 +186,24 @@ func (s *FS) Finalize(_ context.Context, id string) error {
 		return err
 	}
 	s.mu.Lock()
+	if ch := s.finalizing[id]; ch != nil {
+		s.mu.Unlock()
+		<-ch
+		return nil
+	}
+	done := make(chan struct{})
+	s.finalizing[id] = done
 	if a := s.open[id]; a != nil {
 		a.f.Close()
 		delete(s.open, id)
 	}
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.finalizing, id)
+		close(done)
+		s.mu.Unlock()
+	}()
 
 	in, err := os.Open(plain)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -196,9 +213,19 @@ func (s *FS) Finalize(_ context.Context, id string) error {
 		return err
 	}
 	defer in.Close()
-	tmp := gz + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := os.CreateTemp(s.dir, id+".jsonl.gz.tmp-*")
 	if err != nil {
+		return err
+	}
+	tmp := out.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		out.Close()
 		return err
 	}
 	zw := gzip.NewWriter(out)
@@ -216,6 +243,7 @@ func (s *FS) Finalize(_ context.Context, id string) error {
 	if err := os.Rename(tmp, gz); err != nil {
 		return err
 	}
+	cleanupTmp = false
 	return os.Remove(plain)
 }
 
@@ -225,6 +253,12 @@ func (s *FS) Delete(_ context.Context, id string) error {
 		return err
 	}
 	s.mu.Lock()
+	for s.finalizing[id] != nil {
+		ch := s.finalizing[id]
+		s.mu.Unlock()
+		<-ch
+		s.mu.Lock()
+	}
 	if a := s.open[id]; a != nil {
 		a.f.Close()
 		delete(s.open, id)

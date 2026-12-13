@@ -114,6 +114,30 @@ func TestCancel(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second || !strings.Contains(out.String(), "started") {
 		t.Fatalf("cancel: err %v after %s, output %q", err, time.Since(start), out.String())
 	}
+
+	// Process trapping SIGTERM still finishes within 2*KillGrace.
+	c2, err := x.Connect(context.Background(), node(s, store.HostKeyInsecure), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel2()
+	start2 := time.Now()
+	_, err = c2.Run(ctx2, "trap '' TERM; while true; do sleep 1; done", nil, &out, &out)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start2) > 4*x.KillGrace {
+		t.Fatalf("sigterm-ignoring cancel: err %v after %s", err, time.Since(start2))
+	}
+}
+
+func TestHostKeyAlgorithms(t *testing.T) {
+	s := sshtest.Start(t)
+	if algos := hostKeyAlgorithms(node(s, store.HostKeyStrict, s.HostKey)); len(algos) != 1 || algos[0] != "ssh-ed25519" {
+		t.Fatalf("ed25519 algos = %v", algos)
+	}
+	if algos := hostKeyAlgorithms(node(s, store.HostKeyInsecure, s.HostKey)); algos != nil {
+		t.Fatalf("insecure algos = %v", algos)
+	}
 }
 
 type lockedBuffer struct {

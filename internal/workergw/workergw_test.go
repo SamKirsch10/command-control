@@ -176,7 +176,9 @@ func (e *env) startWorker(cfg config.Worker) (stop func(), errc <-chan error) {
 		cfg.DataDir = e.t.TempDir()
 	}
 	cfg.Server = e.addr
-	cfg.Capacity = max(cfg.Capacity, 2)
+	if cfg.Capacity <= 0 {
+		cfg.Capacity = 2
+	}
 	cfg.DrainTimeout = 5 * time.Second
 	w, err := worker.New(cfg, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
@@ -523,5 +525,50 @@ func TestRemoteServerRevocationClosesOpenSession(t *testing.T) {
 	}
 	if got, _ := e.st.GetExecution(ctx, ex.ID); got.Status != store.ExecQueued {
 		t.Fatalf("revoked worker kept execution: status=%s worker=%q", got.Status, got.Worker)
+	}
+}
+
+func TestReportRejectsNonTerminalFinishedStatus(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	stop, _ := e.startWorker(config.Worker{Name: "w-status", DataDir: dir, JoinToken: e.joinToken(1, nil)})
+	deadline := time.Now().Add(10 * time.Second)
+	for !e.eng.Connected("w-status") && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	stop()
+
+	pair, err := os.ReadFile(filepath.Join(dir, "worker.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(pair, pair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := grpc.NewClient(e.addr, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert},
+		InsecureSkipVerify: true, VerifyPeerCertificate: pki.VerifyServer(e.ca.Pool()),
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	client := pb.NewWorkerServiceClient(conn)
+
+	ex := e.queue(jobs.Spec{Targets: target, Steps: []jobs.Step{{Command: "true"}}})
+	_, _ = e.st.MarkExecutionDispatched(ctx, ex.ID, "w-status", store.Now())
+	_, _ = e.st.MarkExecutionRunning(ctx, ex.ID, "w-status", store.Now())
+
+	_, err = client.Report(ctx, &pb.ReportRequest{
+		ExecutionId: ex.ID,
+		Event:       &pb.ReportRequest_Finished{Finished: &pb.Finished{Status: store.ExecQueued}},
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument, got %v", err)
+	}
+	if got, _ := e.st.GetExecution(ctx, ex.ID); got.Status != store.ExecRunning {
+		t.Fatalf("execution status changed to %s", got.Status)
 	}
 }

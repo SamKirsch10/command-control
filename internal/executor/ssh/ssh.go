@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -24,8 +26,11 @@ type Executor struct {
 	// DialTimeout bounds connection setup (default 15s).
 	DialTimeout time.Duration
 	// KillGrace is how long a cancelled command gets after SIGTERM before
-	// the session is closed (default 5s).
+	// SIGKILL and closing the session (default 5s).
 	KillGrace time.Duration
+	// KeepaliveInterval probes idle/blackholed SSH connections
+	// (default 30s; negative disables).
+	KeepaliveInterval time.Duration
 }
 
 var _ executor.Executor = (*Executor)(nil)
@@ -49,10 +54,11 @@ func (x *Executor) Connect(ctx context.Context, node workerapi.Node, learned fun
 	}
 	addr := net.JoinHostPort(node.Hostname, strconv.Itoa(node.Port))
 	cfg := &ssh.ClientConfig{
-		User:            node.Username,
-		Auth:            auth,
-		HostKeyCallback: hostKeyCallback(node, learned),
-		Timeout:         timeout,
+		User:              node.Username,
+		Auth:              auth,
+		HostKeyCallback:   hostKeyCallback(node, learned),
+		HostKeyAlgorithms: hostKeyAlgorithms(node),
+		Timeout:           timeout,
 	}
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -77,7 +83,33 @@ func (x *Executor) Connect(ctx context.Context, node workerapi.Node, learned fun
 	if grace == 0 {
 		grace = 5 * time.Second
 	}
-	return &conn{client: ssh.NewClient(c, chans, reqs), grace: grace}, nil
+	return newConn(ssh.NewClient(c, chans, reqs), grace, x.KeepaliveInterval), nil
+}
+
+func hostKeyAlgorithms(node workerapi.Node) []string {
+	if node.HostKeyPolicy == store.HostKeyInsecure || len(node.HostKeys) == 0 {
+		return nil
+	}
+	var algos []string
+	add := func(a string) {
+		if !slices.Contains(algos, a) {
+			algos = append(algos, a)
+		}
+	}
+	for _, k := range node.HostKeys {
+		trusted, _, _, _, err := ssh.ParseAuthorizedKey([]byte(k))
+		if err != nil {
+			continue
+		}
+		if trusted.Type() == ssh.KeyAlgoRSA {
+			add(ssh.KeyAlgoRSASHA512)
+			add(ssh.KeyAlgoRSASHA256)
+			add(ssh.KeyAlgoRSA)
+		} else {
+			add(trusted.Type())
+		}
+	}
+	return algos
 }
 
 func authMethods(c *workerapi.Credential) ([]ssh.AuthMethod, error) {
@@ -149,8 +181,44 @@ func hostKeyCallback(node workerapi.Node, learned func(string)) ssh.HostKeyCallb
 }
 
 type conn struct {
-	client *ssh.Client
-	grace  time.Duration
+	client    *ssh.Client
+	grace     time.Duration
+	stop      chan struct{}
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func newConn(client *ssh.Client, grace, keepalive time.Duration) *conn {
+	c := &conn{client: client, grace: grace, stop: make(chan struct{})}
+	if keepalive == 0 {
+		keepalive = 30 * time.Second
+	}
+	if keepalive > 0 {
+		go c.keepaliveLoop(keepalive)
+	}
+	return c
+}
+
+func (c *conn) keepaliveLoop(interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	missed := 0
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-t.C:
+			if _, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+				missed++
+				if missed >= 3 {
+					_ = c.Close()
+					return
+				}
+			} else {
+				missed = 0
+			}
+		}
+	}
 }
 
 func (c *conn) Run(ctx context.Context, cmd string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
@@ -173,16 +241,21 @@ func (c *conn) Run(ctx context.Context, cmd string, stdin io.Reader, stdout, std
 	case err := <-done:
 		return exitCode(err)
 	case <-ctx.Done():
-		// Ask nicely, then close the channel. Servers that don't support
-		// signal requests (older OpenSSH) only see the close.
+		// Ask nicely, then escalate to SIGKILL and close the channel/client.
 		_ = s.Signal(ssh.SIGTERM)
 		select {
 		case err := <-done:
 			code, _ := exitCode(err)
 			return code, ctx.Err()
 		case <-time.After(c.grace):
-			s.Close()
-			<-done
+			_ = s.Signal(ssh.SIGKILL)
+			_ = s.Close()
+			select {
+			case <-done:
+			case <-time.After(c.grace):
+				_ = c.Close()
+				<-done
+			}
 			return -1, ctx.Err()
 		}
 	}
@@ -206,4 +279,10 @@ func exitCode(err error) (int, error) {
 	return -1, err
 }
 
-func (c *conn) Close() error { return c.client.Close() }
+func (c *conn) Close() error {
+	c.closeOnce.Do(func() {
+		close(c.stop)
+		c.closeErr = c.client.Close()
+	})
+	return c.closeErr
+}

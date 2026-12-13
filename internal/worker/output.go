@@ -19,11 +19,12 @@ type sink struct {
 	ctx    context.Context
 	masker *masker
 
-	mu    sync.Mutex
-	seq   int64
-	buf   []logstore.Chunk
-	done  chan struct{}
-	ended chan struct{}
+	sendMu sync.Mutex // serializes Output deliveries so Seq stays monotonic
+	mu     sync.Mutex
+	seq    int64
+	buf    []logstore.Chunk
+	done   chan struct{}
+	ended  chan struct{}
 }
 
 const (
@@ -67,6 +68,8 @@ func (s *sink) system(step int, node, format string, args ...any) {
 }
 
 func (s *sink) flush() {
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
 	s.mu.Lock()
 	batch := s.buf
 	s.buf = nil
@@ -156,6 +159,8 @@ type lineWriter struct {
 type heredoc struct {
 	key, delim string
 	lines      []string
+	bytes      int
+	overflow   bool
 }
 
 // maxLine bounds buffering of output without newlines.
@@ -219,10 +224,20 @@ func (w *lineWriter) line(l string) {
 		text := strings.TrimRight(l, "\r\n")
 		if h := w.heredoc; h != nil {
 			if text == h.delim {
-				w.setOutput(h.key, strings.Join(h.lines, "\n"))
+				if h.overflow {
+					w.sink.system(w.step, w.node, "ignored output %s: larger than %d bytes", h.key, maxOutputBytes)
+				} else {
+					w.setOutput(h.key, strings.Join(h.lines, "\n"))
+				}
 				w.heredoc = nil
-			} else {
-				h.lines = append(h.lines, text)
+			} else if !h.overflow {
+				h.bytes += len(text) + 1
+				if h.bytes > maxOutputBytes {
+					h.overflow = true
+					h.lines = nil
+				} else {
+					h.lines = append(h.lines, text)
+				}
 			}
 			return
 		}
