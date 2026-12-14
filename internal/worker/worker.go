@@ -10,10 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/executor/ssh"
+	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/workerapi"
 )
 
@@ -24,6 +28,8 @@ type Worker struct {
 	logger  *slog.Logger
 	gateway workerapi.Gateway
 	runner  *Runner
+	rem     atomic.Pointer[remote]
+	running atomic.Int64
 }
 
 // New creates a worker. The name defaults to the hostname. A nil gateway
@@ -51,6 +57,45 @@ func New(cfg config.Worker, logger *slog.Logger, gw workerapi.Gateway) (*Worker,
 // Name is the worker's name as it registers with the server.
 func (w *Worker) Name() string { return w.name }
 
+// Connected reports whether the worker has an active server connection.
+func (w *Worker) Connected() bool {
+	if w.gateway != nil {
+		return true
+	}
+	rem := w.rem.Load()
+	return rem != nil && rem.connected()
+}
+
+// UseMetrics registers worker Prometheus metrics on reg.
+func (w *Worker) UseMetrics(reg prometheus.Registerer) {
+	if reg == nil {
+		return
+	}
+	reg.MustRegister(
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Namespace: obs.MetricsNamespace, Name: "worker_connected",
+			Help: "1 when the worker has an active server connection, 0 otherwise.",
+		}, func() float64 {
+			if w.Connected() {
+				return 1
+			}
+			return 0
+		}),
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Namespace: obs.MetricsNamespace, Name: "worker_running",
+			Help: "Number of executions currently running on this worker.",
+		}, func() float64 {
+			return float64(w.running.Load())
+		}),
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Namespace: obs.MetricsNamespace, Name: "worker_capacity",
+			Help: "Configured execution capacity of this worker.",
+		}, func() float64 {
+			return float64(max(w.cfg.Capacity, 1))
+		}),
+	)
+}
+
 // Run executes assignments, up to capacity at once, until ctx is cancelled.
 // Running executions finish before Run returns.
 func (w *Worker) Run(ctx context.Context) error {
@@ -61,12 +106,13 @@ func (w *Worker) Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		w.rem.Store(rem)
 		// The connection stays up until running executions have drained,
 		// so their reports and cancel signals still get through.
 		rctx, stopRemote := context.WithCancel(context.WithoutCancel(ctx))
 		remoteDone := make(chan struct{})
 		go func() { rem.run(rctx); close(remoteDone) }()
-		defer func() { stopRemote(); <-remoteDone }()
+		defer func() { w.rem.Store(nil); stopRemote(); <-remoteDone }()
 		gateway = rem
 		w.logger.Info("worker capabilities", "capabilities", caps)
 	}
@@ -104,7 +150,9 @@ func (w *Worker) Run(ctx context.Context) error {
 				continue
 			}
 			w.logger.Info("running execution", "execution", a.Plan.ExecutionID, "job", a.Plan.JobName, "nodes", len(a.Plan.Nodes))
+			w.running.Add(1)
 			w.runner.Run(drainCtx, a, rep)
+			w.running.Add(-1)
 		}
 	}
 	// An action step that waits lends its slot to one more loop (D-111).

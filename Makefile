@@ -16,7 +16,7 @@ HUGO         ?= bin/hugo-$(HUGO_VERSION)
 # Postgres store tests read their DSN from the environment, or from .env.test.
 PG_TEST_DSN ?= $(COMMAND_CONTROL_TEST_POSTGRES_DSN)
 
-.PHONY: all build test test-postgres test-s3 test-ansible docs docs-serve screenshots demo ee generate check-generated vendor-assets vet fmt fmt-check run clean
+.PHONY: all build test test-postgres test-s3 test-ansible docs docs-serve screenshots demo ee image generate check-generated vendor-assets vet fmt fmt-check run clean
 
 all: fmt-check vet test build
 
@@ -46,16 +46,24 @@ test-s3: ## Log store tests against S3 (a throwaway SeaweedFS container, needs D
 EE_IMAGE ?= command-control-ee:dev
 CONTAINER_CLI ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || ls $(HOME)/.docker/bin/docker 2>/dev/null)
 
+IMAGE ?= command-control:dev
+
+image: ## Build the command-control container image (IMAGE)
+	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
+	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(IMAGE) -f Dockerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) .
+
 ee: ## Build the default execution environment image (EE_IMAGE)
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
 
 ee-localdev:## Build the localdev execution environment image (EE_IMAGE)
+	@if [ ! -f ee/Dockerfile.dev ]; then echo "missing ee/Dockerfile.dev"; exit 1; fi
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile .
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build -t $(EE_IMAGE) -f ee/Dockerfile.dev .
 
 ee-localdev-linux:## Build the localdev execution environment image (EE_IMAGE)
+	@if [ ! -f ee/Dockerfile.dev ]; then echo "missing ee/Dockerfile.dev"; exit 1; fi
 	@if [ -z "$(CONTAINER_CLI)" ]; then echo "install podman or docker to build the image"; exit 1; fi
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build --platform=linux/amd64 -t $(EE_IMAGE) -f ee/Dockerfile .
 	PATH="$$(dirname $(CONTAINER_CLI)):$$PATH" $(CONTAINER_CLI) build --platform=linux/amd64 -t $(EE_IMAGE) -f ee/Dockerfile.dev .
@@ -81,6 +89,7 @@ generate: ## Regenerate sqlc, OpenAPI and protobuf code
 
 check-generated: ## Fail if generated code is stale
 	go tool sqlc diff
+	go tool buf lint
 	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; stale=; \
 	for cfg in $(OAPI_SERVER) $(OAPI_CLIENT); do \
 		out="$$(sed -n 's/^output: *//p' "$$cfg")"; \

@@ -134,3 +134,58 @@ func TestJoinToken(t *testing.T) {
 		}
 	}
 }
+
+func TestServerTLSRotation(t *testing.T) {
+	ca, err := NewCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	srvTLS, err := ca.serverTLS(func() time.Time { return now }, serverCertRenewBefore)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c1, err := srvTLS.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil || c1 == nil || c1.Leaf == nil {
+		t.Fatalf("initial GetCertificate: %v", err)
+	}
+	// Before the renewal window, the cached certificate is reused.
+	now = now.Add(300 * 24 * time.Hour)
+	c2, err := srvTLS.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil || c2.Leaf.SerialNumber.Cmp(c1.Leaf.SerialNumber) != 0 {
+		t.Fatalf("expected cached cert reuse before threshold, err=%v", err)
+	}
+	// Inside the renewal window, a new certificate is minted and accepted by VerifyServer.
+	now = c1.Leaf.NotAfter.Add(-serverCertRenewBefore + time.Minute)
+	c3, err := srvTLS.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil || c3.Leaf.SerialNumber.Cmp(c1.Leaf.SerialNumber) == 0 {
+		t.Fatalf("expected rotated cert inside renewal window, err=%v", err)
+	}
+
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", srvTLS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		_ = conn.(*tls.Conn).Handshake()
+		conn.Close()
+	}()
+	clientConn, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{
+		InsecureSkipVerify: true, MinVersion: tls.VersionTLS13,
+		VerifyPeerCertificate: VerifyServer(ca.Pool()),
+	})
+	if err != nil {
+		t.Fatalf("TLS handshake with rotated cert failed: %v", err)
+	}
+	if len(clientConn.ConnectionState().PeerCertificates) == 0 ||
+		clientConn.ConnectionState().PeerCertificates[0].SerialNumber.Cmp(c3.Leaf.SerialNumber) != 0 {
+		t.Fatalf("client did not receive rotated certificate")
+	}
+	clientConn.Close()
+}

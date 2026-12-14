@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/samkirsch10/command-control/internal/config"
 	"github.com/samkirsch10/command-control/internal/executor/ssh/sshtest"
 	"github.com/samkirsch10/command-control/internal/jobs"
@@ -295,5 +298,59 @@ func TestRecoverMarksLost(t *testing.T) {
 	}
 	if got, _ := e.st.GetExecution(ctx, orphan.ID); got.Status != store.ExecLost || !strings.Contains(e.output(orphan.ID), "lost") {
 		t.Fatalf("orphan = %+v", got)
+	}
+}
+
+func TestEngineWorkersAndStepMetrics(t *testing.T) {
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "cc.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := logstore.NewFS(filepath.Join(t.TempDir(), "logs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewRegistry()
+	eng := New(st, secrets.EphemeralKeyring(), logs, logstore.NewHub(), slog.New(slog.DiscardHandler), reg)
+
+	disc1 := eng.Connect(workerapi.WorkerInfo{Name: "w1", Capacity: 2})
+	disc2 := eng.Connect(workerapi.WorkerInfo{Name: "w2", Capacity: 2})
+	if v := testutil.ToFloat64(eng.metrics.workersConnected); v != 2 {
+		t.Fatalf("workers_connected = %v, want 2", v)
+	}
+	disc1()
+	if v := testutil.ToFloat64(eng.metrics.workersConnected); v != 1 {
+		t.Fatalf("workers_connected after disconnect = %v, want 1", v)
+	}
+	disc2()
+	if v := testutil.ToFloat64(eng.metrics.workersConnected); v != 0 {
+		t.Fatalf("workers_connected after all disconnected = %v, want 0", v)
+	}
+
+	proj, _ := st.CreateProject(ctx, store.NewProject{Name: "web"})
+	ex, _ := st.CreateExecution(ctx, store.NewExecution{ID: store.NewID(), ProjectID: proj.ID, Kind: store.KindAdhoc, Spec: json.RawMessage(`{}`), Trigger: "manual"})
+	rep := &reporter{e: eng, ex: ex, start: time.Now()}
+	start := time.Now().Add(-2 * time.Second)
+	end := time.Now()
+	if err := rep.StepResult(ctx, workerapi.StepResult{StepIndex: 0, StepID: "s0", Node: "n1", Status: store.ResultSucceeded, StartedAt: &start, FinishedAt: &end}); err != nil {
+		t.Fatal(err)
+	}
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundStep := false
+	for _, mf := range mfs {
+		if mf.GetName() == "command_control_step_duration_seconds" && mf.GetMetric()[0].GetHistogram().GetSampleCount() == 1 {
+			foundStep = true
+		}
+	}
+	if !foundStep {
+		t.Fatal("command_control_step_duration_seconds sample count != 1")
 	}
 }

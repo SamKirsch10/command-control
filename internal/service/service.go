@@ -10,10 +10,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/samkirsch10/command-control/internal/auth"
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/names"
+	"github.com/samkirsch10/command-control/internal/obs"
 	"github.com/samkirsch10/command-control/internal/secrets"
 	"github.com/samkirsch10/command-control/internal/store"
 )
@@ -49,6 +52,21 @@ type Service struct {
 	hookNoise *rateLimiter
 	// pwLimit throttles failed ChangePassword attempts per user ID.
 	pwLimit *auth.LoginLimiter
+
+	gitSyncFailures prometheus.Counter
+}
+
+// UseMetrics registers service Prometheus metrics on reg.
+func (s *Service) UseMetrics(reg prometheus.Registerer) {
+	if reg == nil {
+		return
+	}
+	c := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: obs.MetricsNamespace, Name: "git_sync_failures_total",
+		Help: "Failed repository syncs.",
+	})
+	reg.MustRegister(c)
+	s.gitSyncFailures = c
 }
 
 // New creates a Service. keyring encrypts credential secrets.

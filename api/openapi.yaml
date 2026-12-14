@@ -2932,7 +2932,7 @@ components:
         name: { type: string }
         labels: { $ref: "#/components/schemas/StringMap" }
         pinned_labels: { $ref: "#/components/schemas/StringMap" }
-        capabilities: { type: array, items: { type: string, enum: [ssh, ansible-host, ansible-container] } }
+        capabilities: { type: array, items: { type: string, enum: [ssh, ansible-host, ansible-container, actions] } }
         capacity: { type: integer }
         version: { type: string }
         embedded: { type: boolean }

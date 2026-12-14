@@ -154,6 +154,7 @@ func (s *Server) appHandler(ctx context.Context, reg prometheus.Registerer) (htt
 	}
 
 	svc := service.New(s.store, keyring, s.logger)
+	svc.UseMetrics(reg)
 	svc.SetWebhookRateLimit(s.cfg.Webhooks.RateLimit, s.cfg.Webhooks.Burst)
 	// Single sign-on settings live in the database (D-099).
 	svc.UseSSO(s.cfg.HTTP.PublicURL, authn)

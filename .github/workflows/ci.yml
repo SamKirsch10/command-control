@@ -42,8 +42,22 @@ jobs:
       - name: build
         run: make build
 
+  s3:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: S3 logstore tests
+        run: make test-s3
+
   ansible:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ansible_core: ["~=2.20.0", "==2.22.0"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -55,7 +69,7 @@ jobs:
       - name: install ansible-core
         run: |
           python -m venv "$RUNNER_TEMP/ansible"
-          "$RUNNER_TEMP/ansible/bin/pip" install --quiet "ansible-core==2.22.0"
+          "$RUNNER_TEMP/ansible/bin/pip" install --quiet "ansible-core${{ matrix.ansible_core }}"
       - name: Ansible tests (host runtime and the EE image)
         run: make test-ansible
         env:

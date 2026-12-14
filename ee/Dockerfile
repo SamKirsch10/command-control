@@ -14,12 +14,13 @@
 FROM python:3.13-slim-bookworm
 
 ARG ANSIBLE_CORE_VERSION=2.22.0
+ARG REQUESTS_VERSION=2.32.3
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-client sshpass git rsync tini \
  && rm -rf /var/lib/apt/lists/* \
  # requests is what most inventory plugins and cloud modules need.
- && pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" requests \
+ && pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" "requests==${REQUESTS_VERSION}" \
  && mkdir -p /runner && chgrp 0 /runner && chmod 2775 /runner \
  # Workers run the container as their own UID with group 0; let the
  # entrypoint add that UID to /etc/passwd, which OpenSSH requires.

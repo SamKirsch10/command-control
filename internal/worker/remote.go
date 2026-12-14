@@ -95,6 +95,12 @@ var journalShutdownGrace = 10 * time.Second
 
 func (r *remote) bufferDir() string { return filepath.Join(r.cfg.DataDir, "buffer") }
 
+func (r *remote) connected() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.stream != nil
+}
+
 // run keeps a session with the server until ctx ends, then gives buffered
 // reports a few seconds to go out.
 func (r *remote) run(ctx context.Context) {
