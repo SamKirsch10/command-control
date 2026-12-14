@@ -914,7 +914,8 @@ type CreateNodeRequest struct {
 
 // CreateProjectRequest defines model for CreateProjectRequest.
 type CreateProjectRequest struct {
-	Description *string `json:"description,omitempty"`
+	Description   *string `json:"description,omitempty"`
+	MaxConcurrent *int    `json:"max_concurrent,omitempty"`
 
 	// Name Example: web
 	Name string `json:"name"`
@@ -1568,7 +1569,8 @@ type NodeEffective struct {
 
 // NodeList defines model for NodeList.
 type NodeList struct {
-	Items []Node `json:"items"`
+	Items      []Node  `json:"items"`
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // Origin Where a resource defined in a repository comes from. Such resources are read-only (D-018).
@@ -1601,11 +1603,12 @@ type OutputPage struct {
 
 // Project defines model for Project.
 type Project struct {
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
-	Id          string    `json:"id"`
-	Name        string    `json:"name"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CreatedAt     time.Time `json:"created_at"`
+	Description   string    `json:"description"`
+	Id            string    `json:"id"`
+	MaxConcurrent *int      `json:"max_concurrent,omitempty"`
+	Name          string    `json:"name"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // ProjectList defines model for ProjectList.
@@ -1899,7 +1902,8 @@ type UpdateNodeRequest struct {
 
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
-	Description *string `json:"description,omitempty"`
+	Description   *string `json:"description,omitempty"`
+	MaxConcurrent *int    `json:"max_concurrent,omitempty"`
 }
 
 // UpdateRepositoryRequest defines model for UpdateRepositoryRequest.
@@ -2178,6 +2182,12 @@ type ExportResourcesParams struct {
 type ListNodesParams struct {
 	// Filter Node filter (D-044), e.g. `tags:web && env=prod`. Empty matches all.
 	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// Limit Maximum items to return (default 100, max 500).
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // SyncRepositoryParams defines parameters for SyncRepository.
@@ -8212,6 +8222,30 @@ func NewListNodesRequest(server string, project ProjectName, inventory Inventory
 		if params.Filter != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "filter", *params.Filter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

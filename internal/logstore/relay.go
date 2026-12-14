@@ -49,6 +49,10 @@ type Relay struct {
 	watched map[string]*watch
 	// onSignal handles signals from other servers.
 	onSignal func(kind, executionID string)
+
+	catchMu   sync.Mutex
+	pending   map[string]string
+	catchWake chan struct{}
 }
 
 type watch struct {
@@ -66,15 +70,21 @@ func (h *Hub) Share(n store.Notifier, logs Store, status func(ctx context.Contex
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	r := &Relay{hub: h, notifier: n, logs: logs, status: status, logger: logger, self: hex.EncodeToString(b),
-		out: make(chan string, 4096), watched: map[string]*watch{}, onSignal: onSignal}
+		out: make(chan string, 4096), watched: map[string]*watch{}, onSignal: onSignal,
+		pending: map[string]string{}, catchWake: make(chan struct{}, 1)}
 	h.relay = r
 	return r
 }
+
+const relayCatchUpWorkers = 4
 
 // Run relays events until ctx ends.
 func (r *Relay) Run(ctx context.Context) {
 	go r.send(ctx)
 	go r.poll(ctx)
+	for range relayCatchUpWorkers {
+		go r.catchUpWorker(ctx)
+	}
 	r.listen(ctx)
 }
 
@@ -133,7 +143,7 @@ func (r *Relay) listen(ctx context.Context) {
 	}
 }
 
-func (r *Relay) received(ctx context.Context, payload string) {
+func (r *Relay) received(_ context.Context, payload string) {
 	f := strings.SplitN(payload, " ", 4)
 	if len(f) != 4 || f[0] == r.self {
 		return
@@ -141,13 +151,52 @@ func (r *Relay) received(ctx context.Context, payload string) {
 	kind, id, arg := f[1], f[2], f[3]
 	switch kind {
 	case "o":
-		r.catchUp(ctx, id, "")
+		r.scheduleCatchUp(id, "")
 	case "s":
-		r.catchUp(ctx, id, arg)
+		r.scheduleCatchUp(id, arg)
 	default:
 		if r.onSignal != nil {
 			r.onSignal(kind, id)
 		}
+	}
+}
+
+func (r *Relay) scheduleCatchUp(id, status string) {
+	r.catchMu.Lock()
+	if prev, ok := r.pending[id]; !ok || status != "" {
+		if status != "" {
+			r.pending[id] = status
+		} else if !ok && prev == "" {
+			r.pending[id] = ""
+		}
+	}
+	r.catchMu.Unlock()
+	select {
+	case r.catchWake <- struct{}{}:
+	default:
+	}
+}
+
+func (r *Relay) catchUpWorker(ctx context.Context) {
+	for {
+		r.catchMu.Lock()
+		var id, status string
+		var has bool
+		for k, v := range r.pending {
+			id, status, has = k, v, true
+			delete(r.pending, k)
+			break
+		}
+		r.catchMu.Unlock()
+		if !has {
+			select {
+			case <-ctx.Done():
+				return
+			case <-r.catchWake:
+				continue
+			}
+		}
+		r.catchUp(ctx, id, status)
 	}
 }
 
@@ -159,12 +208,13 @@ func (r *Relay) watch(id string) {
 		return
 	}
 	w := &watch{}
+	w.mu.Lock()
 	r.watched[id] = w
 	r.mu.Unlock()
+	defer w.mu.Unlock()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.cursor, _ = r.logs.LastSeq(ctx, id)
 	w.status, _ = r.status(ctx, id)
 }

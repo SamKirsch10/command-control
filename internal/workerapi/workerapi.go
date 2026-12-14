@@ -12,6 +12,10 @@ import (
 	"github.com/samkirsch10/command-control/internal/logstore"
 )
 
+// MaxMessageSize bounds one gRPC message (e.g., large execution plans or
+// inventory results) sent between the server gateway and remote workers.
+const MaxMessageSize = 64 << 20
+
 // Plan is everything a worker needs to run an execution. It contains
 // decrypted secrets: it must only travel in memory or over mTLS, and is
 // never written to disk.

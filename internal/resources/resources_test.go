@@ -130,3 +130,26 @@ spec:
 		t.Fatalf("chain rule = %+v", rs[2].ChainRule)
 	}
 }
+
+func TestSplitDocumentsPreservesIndentedMarkers(t *testing.T) {
+	data := `apiVersion: command-control/v1
+kind: Job
+metadata: {name: script-with-dashes}
+spec:
+  targets: {inventory: prod}
+  steps:
+    - id: s1
+      command: |
+        echo "---"
+        ---
+        ...
+        echo done
+`
+	rs, probs := ParseFile("job.yaml", []byte(data))
+	if len(probs) != 0 || len(rs) != 1 || rs[0].Job == nil {
+		t.Fatalf("resources=%+v probs=%v", rs, probs)
+	}
+	if !strings.Contains(rs[0].Job.Steps[0].Command, "\n---\n") || !strings.Contains(rs[0].Job.Steps[0].Command, "\n...\n") {
+		t.Fatalf("command lost indented markers: %q", rs[0].Job.Steps[0].Command)
+	}
+}

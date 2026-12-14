@@ -208,8 +208,7 @@ func splitDocuments(data []byte) []docText {
 	var cur bytes.Buffer
 	start := 1
 	for i, line := range strings.SplitAfter(string(data), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "---" || strings.HasPrefix(trimmed, "--- ") || trimmed == "..." {
+		if isDocMarker(line, "---") || isDocMarker(line, "...") {
 			out = append(out, docText{text: cur.String(), line: start})
 			cur.Reset()
 			start = i + 2
@@ -218,6 +217,18 @@ func splitDocuments(data []byte) []docText {
 		cur.WriteString(line)
 	}
 	return append(out, docText{text: cur.String(), line: start})
+}
+
+func isDocMarker(line, marker string) bool {
+	rest, ok := strings.CutPrefix(line, marker)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimRight(rest, "\r\n \t")
+	if rest == "" {
+		return true
+	}
+	return marker == "---" && (rest[0] == ' ' || rest[0] == '\t')
 }
 
 func stripComments(s string) string {

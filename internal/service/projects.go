@@ -33,20 +33,26 @@ func (s *Service) ListProjects(ctx context.Context, page store.Page) ([]store.Pr
 	return projects, nextCursor(last, len(projects), page.Limit), nil
 }
 
-// CreateProject creates a project (admin only).
-func (s *Service) CreateProject(ctx context.Context, name, description string) (store.Project, error) {
+// CreateProject creates a project (admin only). Optional maxConcurrent
+// limits active non-system executions in the project (D-033).
+func (s *Service) CreateProject(ctx context.Context, name, description string, maxConcurrent ...int) (store.Project, error) {
 	if _, err := requireAdmin(ctx); err != nil {
 		return store.Project{}, err
+	}
+	mc := 0
+	if len(maxConcurrent) > 0 {
+		mc = maxConcurrent[0]
 	}
 	name = strings.TrimSpace(name)
 	var v validator
 	v.check(projectNameRe.MatchString(name), "name",
 		"must be 1-63 lowercase letters, digits or '-', starting and ending with a letter or digit")
 	v.check(utf8.RuneCountInString(description) <= maxDescription, "description", "must be at most %d characters", maxDescription)
+	v.check(mc >= 0, "max_concurrent", "must be zero or positive")
 	if err := v.err(); err != nil {
 		return store.Project{}, err
 	}
-	p, err := s.store.CreateProject(ctx, store.NewProject{Name: name, Description: strings.TrimSpace(description)})
+	p, err := s.store.CreateProject(ctx, store.NewProject{Name: name, Description: strings.TrimSpace(description), MaxConcurrent: mc})
 	if errors.Is(err, store.ErrConflict) {
 		return store.Project{}, conflict("project_exists", "project "+name+" already exists")
 	}
@@ -62,19 +68,31 @@ func (s *Service) GetProject(ctx context.Context, name string) (store.Project, e
 	return p, err
 }
 
-// UpdateProject changes a project's description (project-admin).
-func (s *Service) UpdateProject(ctx context.Context, name string, description *string) (store.Project, error) {
+// UpdateProject changes a project's description and/or concurrency limit (project-admin).
+func (s *Service) UpdateProject(ctx context.Context, name string, description *string, maxConcurrent ...*int) (store.Project, error) {
 	p, _, err := s.authorizeProject(ctx, name, auth.PermProjectEdit)
 	if err != nil {
 		return store.Project{}, err
 	}
-	if description == nil {
+	var mc *int
+	if len(maxConcurrent) > 0 {
+		mc = maxConcurrent[0]
+	}
+	if description == nil && mc == nil {
 		return p, nil
 	}
-	if utf8.RuneCountInString(*description) > maxDescription {
-		return store.Project{}, invalid("description", "must be at most %d characters", maxDescription)
+	if description != nil {
+		if utf8.RuneCountInString(*description) > maxDescription {
+			return store.Project{}, invalid("description", "must be at most %d characters", maxDescription)
+		}
+		p.Description = strings.TrimSpace(*description)
 	}
-	p.Description = strings.TrimSpace(*description)
+	if mc != nil {
+		if *mc < 0 {
+			return store.Project{}, invalid("max_concurrent", "must be zero or positive")
+		}
+		p.MaxConcurrent = *mc
+	}
 	p, err = s.store.UpdateProject(ctx, p)
 	if err == nil {
 		s.audit(ctx, "project.update", "project", p.Name, &p, nil)
@@ -94,8 +112,26 @@ func (s *Service) DeleteProject(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	repos, _ := s.store.ListRepositories(ctx, p.ID)
+	execIDs, _ := s.store.ListProjectExecutionIDs(ctx, p.ID)
 	if err := s.store.DeleteProject(ctx, p.ID); err != nil {
 		return err
+	}
+	for _, id := range execIDs {
+		if s.logs != nil {
+			if err := s.logs.Delete(ctx, id); err != nil {
+				s.logger.Warn("deleting project execution logs", "project", p.Name, "execution", id, "error", err)
+			}
+		} else {
+			_ = s.store.DeleteLog(ctx, id)
+		}
+	}
+	if s.mirrors != nil {
+		for _, r := range repos {
+			if err := s.mirrors.Remove(r.ID); err != nil {
+				s.logger.Warn("removing project repository mirror", "project", p.Name, "repository", r.Name, "error", err)
+			}
+		}
 	}
 	s.audit(ctx, "project.delete", "project", p.Name, &p, nil)
 	return nil

@@ -75,7 +75,10 @@ func newRemote(ctx context.Context, cfg config.Worker, name string, caps []strin
 	conn, err := grpc.NewClient(cfg.Server,
 		grpc.WithTransportCredentials(credentials.NewTLS(id.tlsConfig())),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 20 * time.Second, Timeout: 10 * time.Second, PermitWithoutStream: true}),
-		grpc.WithDefaultCallOptions(grpc.MaxCallSendMsgSize(64<<20)), // inventory results can be large
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallSendMsgSize(workerapi.MaxMessageSize),
+			grpc.MaxCallRecvMsgSize(workerapi.MaxMessageSize),
+		), // execution plans and inventory results can exceed gRPC's 4 MiB default
 	)
 	if err != nil {
 		return nil, err

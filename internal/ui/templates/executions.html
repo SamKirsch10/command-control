@@ -11,6 +11,6 @@
   <input name="job" value="{{$d.Job}}" placeholder="Job name" aria-label="Job">
   <button type="submit" class="secondary">Filter</button>
 </form>
-{{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions)}}
+{{template "executions-table" (dict "Project" $d.Project "Executions" $d.Executions "Loc" $.Loc)}}
 {{if $d.Next}}<p><a href="?status={{$d.Status}}&amp;job={{$d.Job}}&amp;before={{$d.Next}}">Older →</a></p>{{end}}
 {{end}}

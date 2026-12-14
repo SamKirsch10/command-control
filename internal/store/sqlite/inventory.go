@@ -346,3 +346,15 @@ func (q queries) CountNodes(ctx context.Context, inventoryID string) (int64, err
 	n, err := q.q.CountNodes(ctx, inventoryID)
 	return n, mapErr(err, "count nodes")
 }
+
+func (q queries) CountNodesByProject(ctx context.Context, projectID string) (map[string]int, error) {
+	rows, err := q.q.CountNodesByProject(ctx, projectID)
+	if err != nil {
+		return nil, mapErr(err, "count project nodes")
+	}
+	out := make(map[string]int, len(rows))
+	for _, r := range rows {
+		out[r.ID] = int(r.Cnt)
+	}
+	return out, nil
+}

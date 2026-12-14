@@ -10,11 +10,11 @@
 | Workers | ~1–20 |
 | Projects | ~100 |
 | Execution history | ≥ 1M executions (with retention) |
-| Log throughput | ≥ 5 MB/s aggregate ingest on a modest server *(proposed)* |
+| Log throughput | ≥ 5 MB/s aggregate ingest on a modest server |
 
 ## Performance (D-054)
 
-These are v1 release gates, checked by a load test (scripted standalone and Postgres setups at the D-012 scale) before each minor release.
+These are target v1 release gates *(scripted load tests at the D-012 scale are not yet implemented)*:
 
 - UI pages render in under 300 ms at p95 for typical lists.
 - Live output latency from worker to browser is under 1 s at p95.
@@ -37,9 +37,9 @@ These are v1 release gates, checked by a load test (scripted standalone and Post
 ## Compatibility
 
 - Target OS for nodes: anything with SSH and a POSIX shell. Windows targets are out of scope for v1. Windows is planned for v2 through both OpenSSH + PowerShell and a native WinRM executor (D-035). Windows hosts can already be managed in v1 through Ansible steps (`ansible_connection: winrm`/`psrp`).
-- Ansible (D-036): the ansible-core versions upstream currently maintains, typically the latest three minor releases. CI runs the Ansible integration tests against the oldest and the newest in that window. The default EE image ships the newest. When upstream ends support for a version, it is dropped in the next minor release of command-control, with a release-note warning. A worker reports its host `ansible-core` version, and the UI warns when it is unsupported.
+- Ansible (D-036): the ansible-core versions upstream currently maintains, typically the latest three minor releases. The default EE image ships the newest; CI currently tests `ansible-core==2.22.0` *(multi-version matrix and worker `ansible-core` version reporting / UI warnings are planned)*.
 
 ## Quality
 
-- Unit tests for core logic. Integration tests run against both SQLite and Postgres, with SSH targets in containers.
+- Unit tests for core logic. Integration tests run against both SQLite and Postgres, with an in-process Go SSH server (`internal/executor/ssh/sshtest`).
 - Testing an end-to-end standalone setup in CI.

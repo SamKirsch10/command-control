@@ -21,12 +21,12 @@
         {{if .RevokedAt}}<span class="status status-failed">revoked</span>
         {{else if .Connected}}<span class="status status-succeeded">connected</span>
         {{else}}<span class="status status-lost">disconnected</span>{{end}}
-        {{if .RevokedAt}}<div class="muted small">{{ts .RevokedAt}}</div>{{else if and (not .Connected) .LastSeen}}<div class="muted small">last seen {{ts .LastSeen}}</div>{{end}}
+        {{if .RevokedAt}}<div class="muted small">{{ts $.Loc .RevokedAt}}</div>{{else if and (not .Connected) .LastSeen}}<div class="muted small">last seen {{ts $.Loc .LastSeen}}</div>{{end}}
       </td>
       <td>{{$pinned := .PinnedLabels}}{{range $k, $v := .Labels}}<span class="tag" {{if index $pinned $k}}title="pinned by its join token"{{end}}>{{$k}}={{$v}}{{if index $pinned $k}} ·pinned{{end}}</span> {{else}}<span class="muted">none</span>{{end}}</td>
       <td class="small">{{range .Capabilities}}<span class="tag">{{.}}</span> {{else}}<span class="muted">not registered yet</span>{{end}}</td>
       <td>{{.Running}}{{if .Capacity}} / {{.Capacity}}{{end}}</td>
-      <td class="small">{{if .Embedded}}<span class="muted">n/a</span>{{else if .CertExpiresAt}}expires {{ts .CertExpiresAt}}{{end}}</td>
+      <td class="small">{{if .Embedded}}<span class="muted">n/a</span>{{else if .CertExpiresAt}}expires {{ts $.Loc .CertExpiresAt}}{{end}}</td>
       <td class="actions">{{if not .Embedded}}
         {{if not .RevokedAt}}<a href="/admin/workers/{{.Name}}/revoke">Revoke</a> · {{end}}<a href="/admin/workers/{{.Name}}/delete" class="danger-text">Delete</a>
       {{end}}</td>
@@ -63,7 +63,7 @@
         <td>{{.Description}}</td>
         <td>{{range $k, $v := .Labels}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</td>
         <td>{{.Uses}} of {{if .MaxUses}}{{.MaxUses}}{{else}}unlimited{{end}}</td>
-        <td class="small">{{if .RevokedAt}}revoked{{else}}{{ts .ExpiresAt}}{{end}}</td>
+        <td class="small">{{if .RevokedAt}}revoked{{else}}{{ts $.Loc .ExpiresAt}}{{end}}</td>
         <td class="small">{{.CreatedByName}}</td>
         <td class="actions">{{if $usable}}<form method="post" action="/admin/worker-tokens/{{.ID}}/revoke"><button type="submit" class="link-button danger-text">Revoke</button></form>{{end}}</td>
       </tr>

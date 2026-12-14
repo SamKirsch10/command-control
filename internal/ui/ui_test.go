@@ -73,7 +73,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	svc.UseGit(mirrors, service.GitOptions{AllowLocalURLs: true})
-	eng.UseSystem(svc, mirrors.Snapshot)
+	eng.UseSystem(svc, svc.SnapshotRepository)
 	w, err := worker.New(config.Worker{Name: "test", Capacity: 2, DataDir: t.TempDir()}, slog.New(slog.DiscardHandler), eng.Gateway(workerapi.WorkerInfo{Name: "test", Capabilities: []string{"ssh", "ansible-host", "ansible-container", "actions"}}))
 	if err != nil {
 		t.Fatal(err)
@@ -247,4 +247,77 @@ func withUser(t *testing.T, st store.Store, username string) context.Context {
 		t.Fatal(err)
 	}
 	return auth.WithPrincipal(context.Background(), &auth.Principal{User: u, Admin: u.IsAdmin, Method: "session"})
+}
+
+func TestUIHardening(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	utcUser := e.signIn("u-utc", store.RoleProjectAdmin, false)
+	jstUser := e.signIn("u-jst", store.RoleOperator, false)
+	e.do(jstUser, "POST", "/account/timezone", url.Values{"timezone": {"Asia/Tokyo"}})
+
+	proj, err := e.st.GetProjectByName(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := e.st.CreateInventory(ctx, store.NewInventory{
+		ProjectID: proj.ID, Name: "ansible-inv", Kind: store.InventoryAnsibleFile, HostKeyPolicy: store.HostKeyTOFU,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateNode(ctx, store.NewNode{InventoryID: inv.ID, Name: "web-01", Hostname: "10.0.0.1"}); err != nil {
+		t.Fatal(err)
+	}
+	execID := store.NewID()
+	if _, err := e.st.CreateExecution(ctx, store.NewExecution{
+		ID: execID, ProjectID: proj.ID, Kind: store.KindAdhoc, JobName: "ad-hoc", Trigger: "manual",
+		Spec: []byte(`{"targets":{"inventory":"ansible-inv"},"steps":[{"command":"echo hi"}]}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Timezone formatting works across users without a per-timezone template cache.
+	_, utcTable := e.do(utcUser, "GET", "/projects/web/executions", nil)
+	_, jstTable := e.do(jstUser, "GET", "/projects/web/executions", nil)
+	if !strings.Contains(utcTable, " UTC</td>") || !strings.Contains(jstTable, " JST</td>") {
+		t.Fatalf("executions timezone mismatch:\nUTC=%s\nJST=%s", utcTable, jstTable)
+	}
+	_, utcSummary := e.do(utcUser, "GET", "/projects/web/executions/"+execID+"/summary", nil)
+	_, jstSummary := e.do(jstUser, "GET", "/projects/web/executions/"+execID+"/summary", nil)
+	if !strings.Contains(utcSummary, " UTC") || !strings.Contains(jstSummary, " JST") {
+		t.Fatalf("summary timezone mismatch:\nUTC=%s\nJST=%s", utcSummary, jstSummary)
+	}
+
+	// Unauthenticated htmx request to executionSummary returns 401 + HX-Redirect.
+	anon := e.browser()
+	req, _ := http.NewRequest("GET", e.srv.URL+"/projects/web/executions/"+execID+"/summary", nil)
+	req.Header.Set("HX-Request", "true")
+	resp, err := anon.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Redirect") != "/login" {
+		t.Fatalf("unauth htmx summary = %d HX-Redirect=%q", resp.StatusCode, resp.Header.Get("HX-Redirect"))
+	}
+
+	// Raw output sets Cache-Control: no-store.
+	txtResp, _ := e.do(utcUser, "GET", "/projects/web/executions/"+execID+"/output.txt", nil)
+	if txtResp.StatusCode != http.StatusOK || txtResp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("output.txt = %d Cache-Control=%q", txtResp.StatusCode, txtResp.Header.Get("Cache-Control"))
+	}
+
+	// nodesPartial keeps non-static inventories read-only (no Edit action link).
+	nreq, _ := http.NewRequest("GET", e.srv.URL+"/projects/web/inventories/ansible-inv/nodes", nil)
+	nreq.Header.Set("HX-Request", "true")
+	nresp, err := utcUser.Do(nreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nresp.Body.Close()
+	nbody, _ := io.ReadAll(nresp.Body)
+	if nresp.StatusCode != http.StatusOK || !strings.Contains(string(nbody), "web-01") || strings.Contains(string(nbody), "/nodes/web-01/edit") {
+		t.Fatalf("nodesPartial non-static = %d\n%s", nresp.StatusCode, nbody)
+	}
 }

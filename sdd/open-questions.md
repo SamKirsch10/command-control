@@ -8,7 +8,7 @@ All questions raised so far have been answered. New questions get the next ID (`
 
 ## Review backlog: proposed defaults
 
-R-01 to R-11 have been reviewed and are recorded as D-041 to D-055. Smaller defaults that are still marked *(proposed)* inline are intentionally left to be settled during implementation. They include ULID ids, argon2id, the token TTL and certificate lifetime, the EE image contents, the inventory plugin refresh interval, the `su` PTY handling, and the late-result annotation. Anything that turns out to matter gets a `Q-` entry.
+R-01 to R-11 have been reviewed and are recorded as D-041 to D-055. The smaller implementation defaults (ULID ids, argon2id parameters, token TTL and certificate lifetime, EE image contents, inventory plugin refresh interval, rejecting `su` PTY handling, and late-result annotation) have now been settled in the implementation. Anything that turns out to matter gets a `Q-` entry.
 
 | ID | Theme | Resolution |
 |----|-------|------------|

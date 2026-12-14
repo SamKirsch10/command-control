@@ -44,7 +44,7 @@
     <h2>Recent executions</h2>
     <a href="/projects/{{.Data.Project.Name}}/executions">All executions</a>
   </div>
-  {{template "executions-table" (dict "Project" .Data.Project.Name "Executions" .Data.Executions)}}
+  {{template "executions-table" (dict "Project" .Data.Project.Name "Executions" .Data.Executions "Loc" $.Loc)}}
 </section>
 {{else if eq $d.Section "inventories"}}
 <div class="page-head">
@@ -83,7 +83,7 @@
         <td><a href="/projects/{{$.Data.Project.Name}}/repositories/{{.Name}}">{{.Name}}</a></td>
         <td class="mono small">{{.URL}}</td>
         <td class="mono">{{.Ref}}</td>
-        <td class="small">{{if .LastSyncStatus}}<span class="status status-{{.LastSyncStatus}}">{{.LastSyncStatus}}</span> {{ts .LastSyncAt}}{{with .LastCommit}} · <span class="mono">{{sha .}}</span>{{end}}{{else}}<span class="muted">not yet</span>{{end}}</td>
+        <td class="small">{{if .LastSyncStatus}}<span class="status status-{{.LastSyncStatus}}">{{.LastSyncStatus}}</span> {{ts $.Loc .LastSyncAt}}{{with .LastCommit}} · <span class="mono">{{sha .}}</span>{{end}}{{else}}<span class="muted">not yet</span>{{end}}</td>
       </tr>
     {{end}}
     </tbody>
@@ -126,7 +126,7 @@
       <tr>
         <td class="mono">{{.Host}}:{{.Port}}</td>
         <td class="mono small">{{.Fingerprint}}</td>
-        <td class="small">{{ts .CreatedAt}}</td>
+        <td class="small">{{ts $.Loc .CreatedAt}}</td>
         {{if $.Data.CanForgetKeys}}<td class="actions"><form method="post" action="/projects/{{$.Data.Project.Name}}/host-keys/{{.ID}}/forget"><button type="submit" class="link-button danger-text" title="Trust the host's current key on the next connection">Forget</button></form></td>{{end}}
       </tr>
     {{end}}

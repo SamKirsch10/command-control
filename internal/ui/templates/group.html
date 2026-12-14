@@ -29,7 +29,7 @@
     {{range $g.Members}}
       <tr>
         <td><a href="/admin/users/{{.ID}}">{{or .DisplayName .Username}}</a>{{if .DisplayName}} <span class="muted small mono">{{.Username}}</span>{{end}}</td>
-        <td class="small">{{if .LastLoginAt}}{{ts .LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+        <td class="small">{{if .LastLoginAt}}{{ts $.Loc .LastLoginAt}}{{else}}<span class="muted">never</span>{{end}}</td>
         {{if $d.Local}}<td class="actions"><form method="post" action="/admin/groups/{{$g.ID}}/members/{{.Username}}/remove"><button type="submit" class="link-button danger-text">Remove</button></form></td>{{end}}
       </tr>
     {{end}}

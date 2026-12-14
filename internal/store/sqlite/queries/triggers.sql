@@ -47,6 +47,11 @@ INSERT INTO schedule_events (id, schedule_id, fire_at, status, execution_id, mes
 VALUES (sqlc.arg(id), sqlc.arg(schedule_id), sqlc.arg(fire_at), sqlc.arg(status), sqlc.arg(execution_id), sqlc.arg(message),
         sqlc.arg(created_at));
 
+-- name: PruneScheduleEvents :exec
+DELETE FROM schedule_events
+WHERE schedule_events.schedule_id = sqlc.arg(schedule_id) AND schedule_events.id NOT IN (
+    SELECT e.id FROM schedule_events e WHERE e.schedule_id = sqlc.arg(schedule_id) ORDER BY e.id DESC LIMIT sqlc.arg(keep_rows));
+
 -- name: ListScheduleEvents :many
 SELECT * FROM schedule_events WHERE schedule_id = sqlc.arg(schedule_id) ORDER BY id DESC LIMIT sqlc.arg(max_rows);
 

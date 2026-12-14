@@ -33,7 +33,7 @@
     <dt>Runtime</dt><dd>{{.Source.Runtime}}{{with .Source.Image}} · image <span class="mono">{{.}}</span>{{end}}</dd>
     {{with .Source.WorkerSelector}}<dt>Workers</dt><dd>{{range $k, $v := .}}<span class="tag">{{$k}}={{$v}}</span> {{end}}</dd>{{end}}
     <dt>Last sync</dt><dd>
-      {{if .SyncStatus}}<span class="status status-{{.SyncStatus}}">{{.SyncStatus}}</span> {{ts .SyncedAt}}{{with .SyncedCommit}} · <span class="mono">{{sha .}}</span>{{end}}
+      {{if .SyncStatus}}<span class="status status-{{.SyncStatus}}">{{.SyncStatus}}</span> {{ts $.Loc .SyncedAt}}{{with .SyncedCommit}} · <span class="mono">{{sha .}}</span>{{end}}
       {{with .SyncExecutionID}} · <a href="/projects/{{$.Data.Project.Name}}/executions/{{.}}">output</a>{{end}}
       {{else}}<span class="muted">not yet</span>{{end}}</dd>
   </dl>

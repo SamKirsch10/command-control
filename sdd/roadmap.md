@@ -2,7 +2,7 @@
 
 ## v1 (MVP)
 
-The milestones are ordered so that each one is usable on its own *(proposed)*. Ansible and remote workers swapped places after milestone 4.
+The milestones are ordered so that each one is usable on its own. Ansible and remote workers swapped places after milestone 4.
 
 1. ✅ **Skeleton:** the binary with run modes, config, the store layer (SQLite and Postgres), migrations, slog, `/healthz`, `/metrics`. *(done: the worker has a lifecycle only, with the protocol arriving in milestone 5. The only table is `settings`.)*
 2. ✅ **Auth:** local users, bootstrap admin, sessions, API tokens, project RBAC. *(done: also pulled in the spec-first OpenAPI setup (D-056), projects, and the UI shell with login (D-062). Groups and service accounts are deferred.)*
@@ -19,7 +19,7 @@ The milestones are ordered so that each one is usable on its own *(proposed)*. A
 - Notifications (Slack, email, webhook).
 - HashiCorp Vault secret provider.
 - OpenTelemetry tracing.
-- Candidate step types (D-046): worker-local commands, HTTP request steps, inline sub-job steps.
+- Candidate step types (D-046, D-111): worker-local commands, HTTP request steps (`job`, `sync`, and `refresh` server-side action steps shipped in D-111).
 - CLI named contexts for multiple servers, and `apply --prune` (D-053).
 - Typed cloud credential types (D-049).
 

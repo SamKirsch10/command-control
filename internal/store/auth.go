@@ -84,17 +84,19 @@ type NewAPIToken struct {
 
 // Project is the top-level namespace and RBAC boundary.
 type Project struct {
-	ID          string
-	Name        string
-	Description string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            string
+	Name          string
+	Description   string
+	MaxConcurrent int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // NewProject holds the fields for creating a project.
 type NewProject struct {
-	Name        string
-	Description string
+	Name          string
+	Description   string
+	MaxConcurrent int
 }
 
 // RoleBinding grants a user a role in a project. Username and ProjectName are
@@ -159,7 +161,7 @@ type ProjectQueries interface {
 	ListProjects(ctx context.Context, page Page) ([]Project, error)
 	// ListProjectsForUser lists projects the user has a role binding in.
 	ListProjectsForUser(ctx context.Context, userID string, page Page) ([]Project, error)
-	// UpdateProject saves Description.
+	// UpdateProject saves Description and MaxConcurrent.
 	UpdateProject(ctx context.Context, p Project) (Project, error)
 	DeleteProject(ctx context.Context, id string) error
 }

@@ -22,7 +22,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/samkirsch10/command-control/internal/auth"
@@ -43,15 +42,10 @@ type UI struct {
 	logger       *slog.Logger
 	publicURL    string
 	assetVersion string
-
-	// zones holds a set of parsed pages for each time zone users have
-	// chosen, since ts formats in the zone (D-116). html/template can't
-	// change a function once a template has run.
-	zonesMu sync.Mutex
-	zones   map[string]pageSet
+	pages        pageSet
 }
 
-// pageSet is every page, parsed with ts formatting in loc.
+// pageSet is every page template set parsed at startup.
 type pageSet map[string]*template.Template
 
 var pageNames = []string{
@@ -62,11 +56,10 @@ var pageNames = []string{
 	"users", "user", "group",
 }
 
-func parsePages(loc *time.Location) (pageSet, error) {
-	zoned := template.FuncMap{"ts": func(v any) string { return formatTS(v, loc) }}
+func parsePages() (pageSet, error) {
 	pages := pageSet{}
 	for _, name := range pageNames {
-		t, err := template.New(name).Funcs(funcs).Funcs(zoned).ParseFS(templateFiles,
+		t, err := template.New(name).Funcs(funcs).ParseFS(templateFiles,
 			"templates/layout.html", "templates/partials.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
@@ -76,30 +69,17 @@ func parsePages(loc *time.Location) (pageSet, error) {
 	return pages, nil
 }
 
-// pagesFor returns the pages for the signed-in user's time zone, parsing
-// them on first use; UTC when no one is signed in or the zone won't load.
-func (u *UI) pagesFor(r *http.Request) pageSet {
-	zone := "UTC"
-	if p, _ := auth.FromContext(r.Context()); p != nil && p.User.Timezone != "" {
-		zone = p.User.Timezone
+// locationFor returns the signed-in user's configured time zone, or UTC.
+func locationFor(r *http.Request) *time.Location {
+	p, _ := auth.FromContext(r.Context())
+	if p == nil || p.User.Timezone == "" {
+		return time.UTC
 	}
-	u.zonesMu.Lock()
-	defer u.zonesMu.Unlock()
-	if pages, ok := u.zones[zone]; ok {
-		return pages
-	}
-	loc, err := time.LoadLocation(zone)
+	loc, err := time.LoadLocation(p.User.Timezone)
 	if err != nil {
-		u.logger.Warn("loading a user's time zone", "timezone", zone, "error", err)
-		return u.zones["UTC"]
+		return time.UTC
 	}
-	pages, err := parsePages(loc)
-	if err != nil { // the same templates parsed for UTC in New
-		u.logger.Error("parsing pages", "timezone", zone, "error", err)
-		return u.zones["UTC"]
-	}
-	u.zones[zone] = pages
-	return pages
+	return loc
 }
 
 // New parses the templates. publicURL (http.public_url) is used in hints
@@ -108,7 +88,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	pages, err := parsePages(time.UTC)
+	pages, err := parsePages()
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +98,7 @@ func New(svc *service.Service, authn *auth.Authenticator, logger *slog.Logger, p
 	}
 	return &UI{
 		svc: svc, authn: authn, logger: logger, publicURL: strings.TrimRight(publicURL, "/"),
-		assetVersion: version, zones: map[string]pageSet{"UTC": pages},
+		assetVersion: version, pages: pages,
 	}, nil
 }
 
@@ -321,6 +301,8 @@ type page struct {
 	Theme string
 	// Flash confirms what the previous request did (D-109).
 	Flash string
+	// Loc formats timestamps in the viewer's time zone.
+	Loc *time.Location
 }
 
 // themeOf is the color scheme a user chose, or "" to follow the browser.
@@ -339,7 +321,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 	if p, _ := auth.FromContext(r.Context()); p != nil {
 		user, admin = &p.User, p.Admin
 	}
-	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion, Theme: themeOf(user)}
+	pg := page{User: user, Admin: admin, Data: data, AssetVersion: u.assetVersion, Theme: themeOf(user), Loc: locationFor(r)}
 	if u.authn != nil {
 		pg.Flash = u.authn.TakeFlash(w, r)
 	}
@@ -347,7 +329,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 		pg.Nav = navFor(r) // error pages may be for a project the user can't see
 	}
 	var buf bytes.Buffer
-	if err := u.pagesFor(r)[name].ExecuteTemplate(&buf, "layout", pg); err != nil {
+	if err := u.pages[name].ExecuteTemplate(&buf, "layout", pg); err != nil {
 		u.logger.Error("rendering page", "page", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -362,7 +344,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, status int, name str
 // layout, for htmx swaps.
 func (u *UI) renderPartial(w http.ResponseWriter, r *http.Request, page, name string, data any) {
 	var buf bytes.Buffer
-	if err := u.pagesFor(r)[page].ExecuteTemplate(&buf, name, data); err != nil {
+	if err := u.pages[page].ExecuteTemplate(&buf, name, data); err != nil {
 		u.logger.Error("rendering partial", "page", page, "partial", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -482,9 +464,8 @@ var funcs = template.FuncMap{
 		}
 		return t.Format("Mon Jan 2 2006 15:04 MST")
 	},
-	// ts formats a time compactly in the user's time zone; parsePages
-	// replaces this UTC one.
-	"ts": func(v any) string { return formatTS(v, time.UTC) },
+	// ts formats a time compactly in loc (or UTC if nil).
+	"ts": func(loc *time.Location, v any) string { return formatTS(v, loc) },
 	// dur is the time between start and end (or now, while running).
 	"dur": func(start, end *time.Time) string {
 		if start == nil {
@@ -722,6 +703,9 @@ func prettyValue(v string) string {
 // formatTS formats a time (or *time.Time) compactly in loc, with the zone's
 // abbreviation.
 func formatTS(v any, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
 	var t time.Time
 	switch x := v.(type) {
 	case time.Time:

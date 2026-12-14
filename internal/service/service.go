@@ -37,10 +37,9 @@ type Service struct {
 	liveWorkers LiveWorkers
 
 	// Set by UseGit.
-	mirrors   *gitsync.Mirrors
-	gitOpts   GitOptions
-	syncLocks repoLocks
-	webhooks  debouncer
+	mirrors  *gitsync.Mirrors
+	gitOpts  GitOptions
+	webhooks debouncer
 
 	// Set by UseSSO.
 	authn     *auth.Authenticator
@@ -75,9 +74,16 @@ func New(st store.Store, keyring *secrets.Keyring, logger *slog.Logger) *Service
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Service{store: st, keyring: keyring, logger: logger,
+		webhooks:  debouncer{ctx: ctx, cancel: cancel},
 		hookLimit: newRateLimiter(60, 20), hookNoise: newRateLimiter(noisePerMinute, noisePerMinute),
 		pwLimit: auth.NewLoginLimiter(10, 10*time.Minute)}
+}
+
+// Close cancels background debounced webhook syncs and waits for in-flight ones.
+func (s *Service) Close() {
+	s.webhooks.close()
 }
 
 // SetWebhookRateLimit sets how many requests a minute each job webhook

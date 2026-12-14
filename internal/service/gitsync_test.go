@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/samkirsch10/command-control/internal/gitsync"
 	"github.com/samkirsch10/command-control/internal/inventory"
 	"github.com/samkirsch10/command-control/internal/jobs"
+	"github.com/samkirsch10/command-control/internal/logstore"
 	"github.com/samkirsch10/command-control/internal/store"
 )
 
@@ -663,5 +665,93 @@ func TestGitSyncFailuresMetric(t *testing.T) {
 	}
 	if v := testutil.ToFloat64(f.svc.gitSyncFailures); v != 1 {
 		t.Fatalf("git_sync_failures_total = %v, want 1", v)
+	}
+}
+
+func TestHAMirrorCatchUpStaleSyncGuardAndProjectCleanup(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	admin, pa, editor, _, _ := f.projectWithRoles()
+	ctx := context.Background()
+
+	src := newGitSource(t)
+	src.write(".command-control/inv.yaml", `apiVersion: command-control/v1
+kind: Inventory
+metadata: {name: lab}
+spec:
+  kind: ansible-file
+  repository: infra
+  path: hosts
+`)
+	src.write("hosts", "[web]\nweb-01 ansible_host=10.0.0.1\n")
+	commit := src.commit("init")
+
+	mirrorsA, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrorsA, GitOptions{AllowLocalURLs: true})
+	repo, _, err := f.svc.CreateRepository(pa, "web", RepositoryInput{Name: "infra", URL: src.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := f.svc.SyncRepository(editor, "web", "infra")
+	if err != nil || rec.Status != store.SyncSucceeded {
+		t.Fatalf("sync = %+v, %v", rec, err)
+	}
+
+	// Simulate a second HA server with an empty local mirror directory fetching on miss.
+	mirrorsB, err := gitsync.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UseGit(mirrorsB, GitOptions{AllowLocalURLs: true})
+	snapPath, err := f.svc.SnapshotRepository(ctx, repo.ID, commit)
+	if err != nil {
+		t.Fatalf("SnapshotRepository on cold replica: %v", err)
+	}
+	if _, err := os.Stat(snapPath); err != nil {
+		t.Fatalf("snapshot missing: %v", err)
+	}
+
+	// Stale InventoryResult (SyncExecutionID superseded) must be ignored.
+	inv, err := f.svc.GetInventory(pa, "web", "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.store.UpdateInventorySync(ctx, inv.ID, store.InventorySync{
+		Status: store.InventorySyncQueued, At: store.Now(), ExecutionID: "01NEWERSYNC000000000000000",
+	})
+	rawSpec, _ := json.Marshal(jobs.Spec{InventorySync: &jobs.InventorySync{InventoryID: inv.ID, Kind: store.InventoryAnsibleFile}})
+	notes := f.svc.InventoryResult(ctx, store.Execution{ID: "01OLDERSYNC000000000000000", Spec: rawSpec}, []byte(`{"all":{"hosts":["stale-host"]}}`))
+	if len(notes) == 0 || !strings.Contains(notes[0], "ignoring stale sync result") {
+		t.Fatalf("stale InventoryResult notes = %v", notes)
+	}
+	if got, _ := f.store.ListNodes(ctx, inv.ID); len(got) != 0 {
+		t.Fatalf("stale sync wrote nodes: %+v", got)
+	}
+
+	// DeleteProject removes both execution logs (via Shared logstore) and git mirrors.
+	sharedLogs := logstore.NewShared(f.store, nil, "")
+	f.svc.UseExecution(&fakeDispatcher{}, sharedLogs, logstore.NewHub())
+	proj, _ := f.store.GetProjectByName(ctx, "web")
+	ex, err := f.store.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: proj.ID, Kind: store.KindAdhoc, JobName: "ad-hoc", Spec: []byte(`{}`), Trigger: "adhoc",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.store.FinishExecution(ctx, ex.ID, store.ExecSucceeded, "", store.Now())
+	if err := sharedLogs.Append(ctx, ex.ID, []logstore.Chunk{{Seq: 1, Time: store.Now(), Stream: logstore.Stdout, Data: "hi\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteProject(admin, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if chunks, err := f.store.ReadLogChunks(ctx, ex.ID, 0, 10); err != nil || len(chunks) != 0 {
+		t.Fatalf("project log chunks survived DeleteProject: %+v, %v", chunks, err)
+	}
+	if _, err := os.Stat(snapPath); !os.IsNotExist(err) {
+		t.Fatalf("project mirror snapshot survived DeleteProject: %v", err)
 	}
 }

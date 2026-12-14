@@ -57,7 +57,7 @@ func (s *Service) StartStepChild(ctx context.Context, ex store.Execution, step i
 // repository pins with that repository at the synced commit.
 func (s *Service) SyncStep(ctx context.Context, ex store.Execution, st jobs.Step) (map[string]store.PinnedRepository, store.RepositorySync, error) {
 	ctx = context.WithoutCancel(ctx)
-	pin, ok := ex.Repositories[st.Sync.Repository]
+	pin, ok := lookupPinnedRepo(ex.Repositories, st.Sync.Repository)
 	if !ok {
 		return nil, store.RepositorySync{}, fmt.Errorf("the execution doesn't use repository %q", st.Sync.Repository)
 	}

@@ -37,8 +37,8 @@ import (
 // HeartbeatInterval is how often workers send heartbeats.
 const HeartbeatInterval = 10 * time.Second
 
-// MaxMessageSize bounds one message, such as an inventory result.
-const MaxMessageSize = 64 << 20
+// MaxMessageSize bounds one message, such as an execution plan or inventory result.
+const MaxMessageSize = workerapi.MaxMessageSize
 
 // Server serves the worker protocol.
 type Server struct {
@@ -91,6 +91,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 		grpc.MaxRecvMsgSize(MaxMessageSize), // inventory results can be large
+		grpc.MaxSendMsgSize(MaxMessageSize), // large execution plans can exceed gRPC's 4 MiB default
 	)
 	pb.RegisterWorkerServiceServer(g, s)
 	go func() {
@@ -342,8 +343,10 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 			}
 		}
 	}()
-	// Ensure stream.Send has finished before Session returns (gRPC-Go stream contract).
-	defer func() { cancel(); <-sendDone }()
+	var leases sync.WaitGroup
+	// Ensure stream.Send and in-flight lease handlers have finished before
+	// disconnect() runs and Session returns (gRPC-Go stream contract).
+	defer func() { cancel(); leases.Wait(); <-sendDone }()
 
 	// Receive in the background so that closing the session (revocation, a
 	// replacing session, shutdown) ends the handler, and so the stream.
@@ -393,7 +396,11 @@ func (s *Server) Session(stream pb.WorkerService_SessionServer) error {
 			}
 			sess.mu.Unlock()
 			if ok {
-				go s.lease(ctx, lctx, sess, info, w.ID, w.Name, reqID)
+				leases.Add(1)
+				go func() {
+					defer leases.Done()
+					s.lease(ctx, lctx, sess, info, w.ID, w.Name, reqID)
+				}()
 			}
 		case *pb.SessionRequest_CancelWorkRequest:
 			sess.mu.Lock()
@@ -432,10 +439,9 @@ func (s *Server) lease(sessCtx, reqCtx context.Context, sess *session, info work
 		return
 	}
 	// Re-check revocation before sending decrypted credentials in the plan.
+	revoked := false
 	if cur, err := s.store.GetWorker(reqCtx, workerID); err != nil || cur.RevokedAt != nil {
-		if reqCtx.Err() == nil {
-			sess.cancel()
-		}
+		revoked = reqCtx.Err() == nil
 	} else if plan, err := json.Marshal(a.Plan); err == nil {
 		select {
 		case sess.out <- &pb.SessionResponse{Msg: &pb.SessionResponse_Lease{Lease: &pb.Lease{
@@ -451,6 +457,9 @@ func (s *Server) lease(sessCtx, reqCtx context.Context, sess *session, info work
 	rctx := context.WithoutCancel(sessCtx)
 	if ok, _ := s.store.RequeueExecution(rctx, a.Plan.ExecutionID, worker); ok {
 		s.eng.Notify()
+	}
+	if revoked {
+		sess.cancel()
 	}
 }
 

@@ -121,13 +121,17 @@ func (s *Service) ListInventories(ctx context.Context, project string) ([]Invent
 	if err != nil {
 		return nil, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.store.CountNodesByProject(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]InventoryView, 0, len(invs))
 	for _, inv := range invs {
-		v, err := s.inventoryView(ctx, inv, names)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
+		out = append(out, s.inventoryViewFrom(inv, int64(counts[inv.ID]), names, repos))
 	}
 	return out, nil
 }
@@ -342,6 +346,7 @@ func (s *Service) validateSource(ctx context.Context, v *validator, p store.Proj
 			return nil, err
 		case r.LastCommit != "" && s.mirrors != nil && jobs.RepoPath(src.Path):
 			// Check against the synced commit (a later sync may add it).
+			_ = s.ensureMirrorCommit(ctx, r, r.LastCommit)
 			if ok, _, err := s.mirrors.Stat(r.ID, r.LastCommit, src.Path); err == nil && !ok {
 				v.add("source.path", "no file or directory %s in repository %s (at %.10s)", src.Path, r.Name, r.LastCommit)
 			}
@@ -395,6 +400,17 @@ func (s *Service) inventoryView(ctx context.Context, inv store.Inventory, credNa
 	return v, nil
 }
 
+func (s *Service) inventoryViewFrom(inv store.Inventory, count int64, credNames, repoNames map[string]string) InventoryView {
+	v := InventoryView{Inventory: inv, NodeCount: count, OriginRepository: originNameFrom(inv.Origin, repoNames)}
+	if inv.DefaultCredentialID != nil {
+		v.DefaultCredential = credNames[*inv.DefaultCredentialID]
+	}
+	if inv.Kind != store.InventoryStatic {
+		v.Source, _ = parseSource(inv)
+	}
+	return v
+}
+
 // credentialNames maps a project's credential IDs to names.
 func (s *Service) credentialNames(ctx context.Context, projectID string) (map[string]string, error) {
 	creds, err := s.store.ListCredentials(ctx, projectID)
@@ -445,33 +461,58 @@ func (s *Service) resolveCredential(ctx context.Context, v *validator, p store.P
 // ListNodes lists an inventory's nodes matching a node filter (D-044); an
 // empty filter matches all.
 func (s *Service) ListNodes(ctx context.Context, project, inventory, filterExpr string) ([]NodeView, error) {
+	nodes, _, err := s.listNodes(ctx, project, inventory, filterExpr, store.Page{}, false)
+	return nodes, err
+}
+
+// ListNodesPage returns one page of an inventory's filtered nodes ordered by
+// name, with an opaque next cursor when more nodes exist (API-5).
+func (s *Service) ListNodesPage(ctx context.Context, project, inventory, filterExpr string, page store.Page) ([]NodeView, string, error) {
+	return s.listNodes(ctx, project, inventory, filterExpr, page, true)
+}
+
+func (s *Service) listNodes(ctx context.Context, project, inventory, filterExpr string, page store.Page, paginate bool) ([]NodeView, string, error) {
 	p, _, err := s.authorizeProject(ctx, project, auth.PermProjectView)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	expr, err := filter.Parse(filterExpr)
 	if err != nil {
-		return nil, invalid("filter", "%s", err)
+		return nil, "", invalid("filter", "%s", err)
 	}
 	inv, err := s.inventoryByName(ctx, p.ID, inventory)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	nodes, err := s.store.ListNodes(ctx, inv.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	creds, err := s.store.ListCredentials(ctx, p.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	byID := make(map[string]store.Credential, len(creds))
+	for _, c := range creds {
+		byID[c.ID] = c
+	}
+	limit := store.NormalizeLimit(page.Limit)
 	out := []NodeView{}
+	next := ""
 	for _, n := range nodes {
-		if expr.Match(filter.Target{Name: n.Name, Hostname: n.Hostname, Tags: n.Tags, Attributes: n.Attributes}) {
-			out = append(out, nodeView(n, inv, creds))
+		if paginate && page.After != "" && n.Name <= page.After {
+			continue
 		}
+		if !expr.Match(filter.Target{Name: n.Name, Hostname: n.Hostname, Tags: n.Tags, Attributes: n.Attributes}) {
+			continue
+		}
+		if paginate && len(out) == limit {
+			next = out[len(out)-1].Name
+			break
+		}
+		out = append(out, nodeViewFrom(n, inv, byID))
 	}
-	return out, nil
+	return out, next, nil
 }
 
 // GetNode returns a node.
@@ -636,6 +677,10 @@ func nodeView(n store.Node, inv store.Inventory, creds []store.Credential) NodeV
 	for _, c := range creds {
 		byID[c.ID] = c
 	}
+	return nodeViewFrom(n, inv, byID)
+}
+
+func nodeViewFrom(n store.Node, inv store.Inventory, byID map[string]store.Credential) NodeView {
 	v := NodeView{Node: n}
 	if n.CredentialID != nil {
 		v.Credential = byID[*n.CredentialID].Name

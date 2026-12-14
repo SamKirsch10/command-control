@@ -318,6 +318,22 @@ func (q *Queries) ListRepositorySyncs(ctx context.Context, arg ListRepositorySyn
 	return items, nil
 }
 
+const pruneRepositorySyncs = `-- name: PruneRepositorySyncs :exec
+DELETE FROM repository_syncs
+WHERE repository_syncs.repository_id = ?1 AND repository_syncs.id NOT IN (
+    SELECT s.id FROM repository_syncs s WHERE s.repository_id = ?1 ORDER BY s.id DESC LIMIT ?2)
+`
+
+type PruneRepositorySyncsParams struct {
+	RepositoryID string
+	KeepRows     int64
+}
+
+func (q *Queries) PruneRepositorySyncs(ctx context.Context, arg PruneRepositorySyncsParams) error {
+	_, err := q.db.ExecContext(ctx, pruneRepositorySyncs, arg.RepositoryID, arg.KeepRows)
+	return err
+}
+
 const setRepositorySyncState = `-- name: SetRepositorySyncState :execrows
 UPDATE repositories
 SET last_sync_at = ?1, last_sync_status = ?2,

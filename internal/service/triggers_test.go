@@ -384,3 +384,95 @@ func TestTriggersRejectLiteralSecretOptions(t *testing.T) {
 		t.Fatalf("dynamic secret option on chain rule failed: %v", err)
 	}
 }
+
+func TestReliabilityValidationAndConcurrency(t *testing.T) {
+	f := newFixture(t)
+	f.withExecution(t)
+	_, pa, editor, op, _ := f.projectWithRoles()
+	f.inventoryWithNodes(editor)
+	f.triggerJobs(editor)
+	ctx := context.Background()
+
+	// 1. rateLimiter caps map size at maxBuckets under active flood.
+	rl := newRateLimiter(60, 1)
+	for i := range maxBuckets + 50 {
+		rl.allow(string(rune(i)))
+	}
+	if len(rl.buckets) > maxBuckets {
+		t.Fatalf("rateLimiter buckets = %d > %d", len(rl.buckets), maxBuckets)
+	}
+
+	// 2. fireSchedule catches up beyond 10,000 elapsed ticks.
+	enabled := true
+	sv, err := f.svc.CreateSchedule(editor, "web", ScheduleInput{
+		Name: "catchup-many",
+		Spec: triggers.ScheduleSpec{Job: "deploy", Cron: "* * * * *", Enabled: &enabled, Options: map[string]string{"version": "1.0"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _ := f.store.GetSchedule(ctx, sv.ID)
+	now := time.Now().UTC().Truncate(time.Minute)
+	oldFire := now.Add(-14 * 24 * time.Hour) // >20,000 minute fires ago
+	if ok, err := f.store.AdvanceSchedule(ctx, sc.ID, *sc.NextFireAt, &oldFire, oldFire); err != nil || !ok {
+		t.Fatalf("AdvanceSchedule setup = %v, %v", ok, err)
+	}
+	sc.NextFireAt = &oldFire
+	f.svc.fireSchedule(ctx, sc, now.Add(5*time.Second))
+	updatedSc, _ := f.store.GetSchedule(ctx, sc.ID)
+	if updatedSc.LastFireAt == nil || !updatedSc.LastFireAt.Equal(now) {
+		t.Fatalf("LastFireAt after >20k ticks = %v, want %v", updatedSc.LastFireAt, now)
+	}
+
+	// 3. chainCycle ignores case, and step.job validation catches cycles/bad options.
+	if cyc := chainCycle([]chainEdge{{from: "Build", to: "Deploy"}}, chainEdge{from: "deploy", to: "build"}); len(cyc) == 0 {
+		t.Fatal("chainCycle missed case-insensitive cycle")
+	}
+	_, err = f.svc.CreateJob(editor, "web", JobInput{Name: "bad-step-opt", Spec: jobs.Spec{
+		Targets: jobs.Targets{Inventory: "prod"},
+		Steps:   []jobs.Step{{Job: &jobs.JobAction{Name: "build", Options: map[string]string{"unknown": "x"}}}},
+	}})
+	wantKind(t, err, KindValidation)
+
+	_, err = f.svc.CreateJob(editor, "web", JobInput{Name: "self-cycle", Spec: jobs.Spec{
+		Targets: jobs.Targets{Inventory: "prod"},
+		Steps:   []jobs.Step{{Job: &jobs.JobAction{Name: "self-cycle"}}},
+	}})
+	wantKind(t, err, KindValidation)
+
+	// 4. evalOutputs includes empty non-skipped node results (ambiguity) and omits secret options.
+	ex, err := f.store.CreateExecution(ctx, store.NewExecution{
+		ID: store.NewID(), ProjectID: sv.ProjectID, Kind: store.KindJob, JobName: "build", Trigger: "manual",
+		Options: map[string]string{"version": "1.2", "token": "****"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.store.UpsertStepResult(ctx, store.StepResult{ExecutionID: ex.ID, StepIndex: 0, StepID: "s1", NodeName: "web-01", Status: store.ResultSucceeded, Outputs: map[string]string{"v": "x"}, StartedAt: &now})
+	_ = f.store.UpsertStepResult(ctx, store.StepResult{ExecutionID: ex.ID, StepIndex: 0, StepID: "s1", NodeName: "web-02", Status: store.ResultSucceeded, Outputs: map[string]string{}, StartedAt: &now})
+	outs, warns := f.svc.evalOutputs(ctx, ex, jobs.Spec{
+		Options: []jobs.Option{{Name: "token", Type: jobs.OptionSecret}},
+		Outputs: map[string]string{"a": "${steps.s1.outputs.v}", "sec": "${option.token}"},
+	})
+	if _, ok := outs["a"]; ok {
+		t.Fatalf("expected multi-node output ambiguity, got %v", outs)
+	}
+	if _, ok := outs["sec"]; ok || len(warns) != 2 {
+		t.Fatalf("expected secret option omitted and 2 warnings, got outs=%v warns=%v", outs, warns)
+	}
+
+	// 5. disjoint node-list + node-filter fails RunJob validation.
+	_, err = f.svc.CreateJob(pa, "web", JobInput{Name: "filtered", Spec: jobs.Spec{
+		Targets: jobs.Targets{Inventory: "prod"},
+		Options: []jobs.Option{
+			{Name: "nodes", Type: jobs.OptionNodeList},
+			{Name: "filt", Type: jobs.OptionNodeFilter},
+		},
+		Steps: []jobs.Step{{Command: "true"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.RunJob(op, "web", "filtered", RunInput{Options: map[string][]string{"nodes": {"web-01"}, "filt": {"tags:db"}}})
+	wantKind(t, err, KindValidation)
+}

@@ -47,6 +47,7 @@ type executionData struct {
 	BaseURL     string
 	NodeList    []string
 	Chain       service.ChainLinks
+	Loc         *time.Location
 }
 
 type outputRow struct {
@@ -71,7 +72,7 @@ func (u *UI) executionData(r *http.Request) (executionData, error) {
 	d := executionData{
 		Crumbs:  []crumb{{Label: pname, URL: projectURL(pname)}, {Label: "Executions", URL: projectURL(pname) + "/executions"}, {Label: label + " · " + shortID(id)}},
 		Project: pname, Exec: v, Finished: store.ExecutionFinished(v.Status), CanRun: access.Can(auth.PermExecutionRun),
-		CanAdhoc: access.Can(auth.PermAdhocRun), BaseURL: executionURL(pname, id),
+		CanAdhoc: access.Can(auth.PermAdhocRun), BaseURL: executionURL(pname, id), Loc: locationFor(r),
 	}
 	for _, n := range v.Nodes {
 		if n.Status == store.ResultFailed {
@@ -126,6 +127,15 @@ func (u *UI) executionPage(w http.ResponseWriter, r *http.Request) {
 // executionSummary is the status header and grid, re-fetched by htmx while
 // the execution runs.
 func (u *UI) executionSummary(w http.ResponseWriter, r *http.Request) {
+	if p, _ := auth.FromContext(r.Context()); p == nil {
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Redirect", "/login")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		requireUser(w, r)
+		return
+	}
 	d, err := u.executionData(r)
 	if err != nil {
 		u.fail(w, r, err)
@@ -164,6 +174,7 @@ func (u *UI) executionText(w http.ResponseWriter, r *http.Request) {
 	timestamps := !isOff(r.URL.Query().Get("timestamps"))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s.log"`, id))
+	w.Header().Set("Cache-Control", "no-store")
 	var after int64
 	for {
 		chunks, more, err := u.svc.ReadOutput(r.Context(), pname, id, after, 1000)
@@ -171,7 +182,9 @@ func (u *UI) executionText(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, c := range chunks {
-			_, _ = io.WriteString(w, rawLine(timestamps, c.Time, c.Stream == logstore.System, c.Data))
+			if _, err := io.WriteString(w, rawLine(timestamps, c.Time, c.Stream == logstore.System, c.Data)); err != nil {
+				return
+			}
 			after = c.Seq
 		}
 		if !more {

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -37,11 +38,19 @@ func Migrations() fs.FS {
 	return sub
 }
 
+type keyLock struct {
+	ch   chan struct{}
+	refs int
+}
+
 // Store is a SQLite-backed store.Store.
 type Store struct {
 	*store.Migrator
 	queries
 	db *sql.DB
+
+	locksMu sync.Mutex
+	locks   map[string]*keyLock
 }
 
 var _ store.Store = (*Store)(nil)
@@ -168,6 +177,41 @@ func toSetting(r gen.Setting) (store.Setting, error) {
 	return store.Setting{Key: r.Key, Value: r.Value, UpdatedAt: t}, nil
 }
 
-// WithLock just runs fn: a SQLite database has one server, whose callers
-// lock in process.
-func (s *Store) WithLock(_ context.Context, _ string, fn func() error) error { return fn() }
+// WithLock serializes callers on key within this process while honoring ctx.
+func (s *Store) WithLock(ctx context.Context, key string, fn func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.locksMu.Lock()
+	if s.locks == nil {
+		s.locks = map[string]*keyLock{}
+	}
+	kl := s.locks[key]
+	if kl == nil {
+		kl = &keyLock{ch: make(chan struct{}, 1)}
+		s.locks[key] = kl
+	}
+	kl.refs++
+	s.locksMu.Unlock()
+
+	releaseRef := func() {
+		s.locksMu.Lock()
+		kl.refs--
+		if kl.refs == 0 && s.locks[key] == kl {
+			delete(s.locks, key)
+		}
+		s.locksMu.Unlock()
+	}
+
+	select {
+	case kl.ch <- struct{}{}:
+	case <-ctx.Done():
+		releaseRef()
+		return ctx.Err()
+	}
+	defer func() {
+		<-kl.ch
+		releaseRef()
+	}()
+	return fn()
+}

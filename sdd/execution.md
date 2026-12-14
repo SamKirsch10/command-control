@@ -33,8 +33,8 @@ queued ──> dispatched ──> running ──> succeeded
 - Required capabilities come from the steps: command and script steps need `ssh`, Ansible steps `ansible-host` or `ansible-container` by runtime (`auto` accepts either). Workers detect theirs at startup (`ansible-playbook` on PATH, a container CLI).
 - If no connected worker is eligible, the execution stays `queued`, and the execution view says why ("no connected worker can run it: no label zone=dmz").
 - Queue ordering is global FIFO. There are no priority levels in v1 (D-033).
-- Concurrency limits (D-033): an execution is only eligible for dispatch while its project's `max_concurrent` and its job's `max_concurrent` (both optional, unlimited by default) aren't reached. Executions held back by a limit stay `queued`, and the UI shows the reason ("project limit 5/5 reached"). They don't block unrelated executions behind them.
-- System executions (inventory sync) don't count toward project limits *(proposed)*.
+- Concurrency limits (D-033): an execution is only eligible for dispatch while its job's `max_concurrent` (optional, unlimited by default) isn't reached *(project-level `max_concurrent` is not yet implemented on `main`)*. Executions held back by a limit stay `queued`, and the UI shows the reason. They don't block unrelated executions behind them.
+- System executions (inventory sync) don't count toward concurrency limits.
 
 ## Worker protocol (gRPC, D-013)
 
@@ -47,6 +47,8 @@ The worker always initiates the connection to the server, using mTLS. The contra
 | `Register` | W→S | Labels, capabilities, capacity, version, and the executions it is still running. Returns the effective labels. Executions assigned to the worker that it doesn't list are marked `lost` (it restarted) |
 | `Session` (bidi stream) | W↔S | Worker: heartbeats (with running executions) and work requests, one per free slot. Server: leases (carrying the execution plan) and cancel signals |
 | `Report` | W→S | One progress event: started, node status, step result, output batch `{seq, ts, step, node, stream, data}`, learned host key, finished |
+| `FetchSnapshot` | W→S | Streams a gzipped tar of a pinned repository commit (D-087) |
+| `StepAction` | W→S | Executes or polls a server-side `job`, `sync`, or `refresh` step action (D-111) |
 
 - Every call except `Enroll` needs a client certificate. The server looks the worker up by the ID in it on every call and refuses deleted or revoked workers.
 - A lease is confirmed by the `started` report. If no confirmation arrives within `grpc.lease_timeout` (default 1m), the execution is queued again (EXE-2), and a late `started` is refused, so the worker drops it. The worker confirms synchronously and never runs an execution it couldn't confirm.
@@ -68,7 +70,7 @@ The worker always initiates the connection to the server, using mTLS. The contra
 4. All further connections use mTLS with that certificate. Workers check the server's certificate against the stored CA and its server identity, not a host name (D-084). Labels pinned in the token override the worker's own.
 5. **Renewal:** certificates last `grpc.worker_cert_ttl` (default 30 days), and the worker renews at 2/3 of the lifetime with a new key, replacing `worker.pem` atomically.
 6. **Revocation:** an admin revokes a worker on the Workers page or through the API. The server refuses its certificate from then on (checked on every call, so no serial deny list is needed), closes its session, and marks its executions `lost`. **Delete** revokes and removes the worker, so the name can be enrolled again.
-7. **Built-in CA:** generated on first server start (ECDSA, 10 years). The certificate is the `worker_ca.cert` setting and the key the `worker_ca.key` setting, sealed with the master key and included in `admin secrets rewrap`, so all server replicas share it. `grpc.ca.cert_file`/`key_file` override it. Bring-your-own-PKI is not in v1.
+7. **Built-in CA:** generated on first server start (ECDSA, 10 years). The certificate is the `worker_ca.cert` setting and the key the `worker_ca.key` setting, sealed with the master key and included in `admin secrets rewrap`, so all server replicas share it. `grpc.ca.cert_file`/`key_file` override it (the server still signs worker certificates from that CA; full external PKI is not in v1).
 
 ## Shutdown and recovery (D-077)
 

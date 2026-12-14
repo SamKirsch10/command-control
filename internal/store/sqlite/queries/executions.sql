@@ -24,11 +24,29 @@ LIMIT sqlc.arg(max_rows);
 -- name: ListQueuedExecutions :many
 SELECT * FROM executions WHERE status = 'queued' ORDER BY id LIMIT sqlc.arg(max_rows);
 
+-- name: ListQueuedExecutionsAfter :many
+SELECT * FROM executions WHERE status = 'queued' AND id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(max_rows);
+
 -- name: CountJobExecutions :one
 SELECT
     count(CASE WHEN status IN ('dispatched', 'running') THEN 1 END) AS active,
     count(CASE WHEN status IN ('queued', 'dispatched', 'running') THEN 1 END) AS pending
 FROM executions WHERE job_id = sqlc.arg(job_id);
+
+-- name: CountProjectExecutions :one
+SELECT count(*) FROM executions
+WHERE project_id = sqlc.arg(project_id) AND kind != 'system' AND status IN ('dispatched', 'running');
+
+-- name: ListRunningExecutions :many
+SELECT * FROM executions WHERE status = 'running' ORDER BY id LIMIT sqlc.arg(max_rows);
+
+-- name: CountActiveExecutionsByWorker :many
+SELECT worker, count(*) AS cnt FROM executions
+WHERE status IN ('dispatched', 'running') AND worker != ''
+GROUP BY worker;
+
+-- name: ListProjectExecutionIDs :many
+SELECT id FROM executions WHERE project_id = sqlc.arg(project_id) ORDER BY id;
 
 -- name: MarkExecutionDispatched :execrows
 UPDATE executions SET status = 'dispatched', worker = sqlc.arg(worker), dispatched_at = sqlc.arg(dispatched_at)
@@ -98,18 +116,17 @@ SELECT id FROM executions
 WHERE status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost') AND finished_at IS NOT NULL AND finished_at < sqlc.arg(cutoff)
 ORDER BY id LIMIT sqlc.arg(max_rows);
 
--- name: ListExecutionGroupsOver :many
--- Jobs (and inventories, for syncs) with more than keep_rows executions.
-SELECT kind, COALESCE(job_id, job_name) AS group_key FROM executions
-WHERE kind IN ('job', 'system')
-GROUP BY kind, COALESCE(job_id, job_name)
-HAVING count(*) > CAST(sqlc.arg(keep_rows) AS INTEGER);
-
--- name: ListGroupExecutionsAfter :many
--- A job's executions after its newest skip_rows, newest first.
-SELECT id, status FROM executions
-WHERE kind = sqlc.arg(kind) AND COALESCE(job_id, job_name) = CAST(sqlc.arg(group_key) AS TEXT)
-ORDER BY id DESC LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
+-- name: ListExcessExecutions :many
+-- Finished executions beyond each (project, kind, job) group's newest keep_rows.
+SELECT id FROM (
+    SELECT id, status,
+           ROW_NUMBER() OVER (PARTITION BY project_id, kind, COALESCE(job_id, job_name) ORDER BY id DESC) AS rn
+    FROM executions
+    WHERE kind IN ('job', 'system')
+) ranked
+WHERE rn > CAST(sqlc.arg(keep_rows) AS INTEGER)
+  AND status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost')
+ORDER BY id LIMIT sqlc.arg(max_rows);
 
 -- name: DeleteFinishedExecution :execrows
 DELETE FROM executions WHERE id = sqlc.arg(id) AND status IN ('succeeded', 'failed', 'canceled', 'timed_out', 'lost');

@@ -43,5 +43,10 @@ VALUES (sqlc.arg(id), sqlc.arg(repository_id), sqlc.arg(trigger), sqlc.arg(statu
         sqlc.arg(previous_commit), sqlc.arg(author), sqlc.arg(message), sqlc.arg(summary), sqlc.arg(error),
         sqlc.arg(started_at), sqlc.arg(finished_at));
 
+-- name: PruneRepositorySyncs :exec
+DELETE FROM repository_syncs
+WHERE repository_syncs.repository_id = sqlc.arg(repository_id) AND repository_syncs.id NOT IN (
+    SELECT s.id FROM repository_syncs s WHERE s.repository_id = sqlc.arg(repository_id) ORDER BY s.id DESC LIMIT sqlc.arg(keep_rows));
+
 -- name: ListRepositorySyncs :many
 SELECT * FROM repository_syncs WHERE repository_id = sqlc.arg(repository_id) ORDER BY id DESC LIMIT sqlc.arg(max_rows);

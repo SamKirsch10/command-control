@@ -54,9 +54,11 @@ type Engine struct {
 
 	// LeaseTimeout requeues dispatched executions their worker never
 	// started (EXE-2); LostAfter marks a disconnected worker's executions
-	// lost (D-052). Set them before Run.
+	// lost (D-052); TimeoutGrace is the buffer past Spec.Timeout before the
+	// server requests cancellation (2*TimeoutGrace finishes as timed_out).
 	LeaseTimeout time.Duration
 	LostAfter    time.Duration
+	TimeoutGrace time.Duration
 
 	startedAt time.Time
 
@@ -75,7 +77,7 @@ func New(st store.Store, keyring *secrets.Keyring, logs logstore.Store, hub *log
 	return &Engine{
 		store: st, keyring: keyring, logs: logs, hub: hub, logger: logger, metrics: newMetrics(reg),
 		wake: make(chan struct{}), cancels: map[string]chan struct{}{}, workers: map[string]*liveWorker{},
-		LeaseTimeout: time.Minute, LostAfter: 5 * time.Minute, startedAt: time.Now(),
+		LeaseTimeout: time.Minute, LostAfter: 5 * time.Minute, TimeoutGrace: 30 * time.Second, startedAt: time.Now(),
 	}
 }
 
@@ -151,39 +153,10 @@ const avoidFor = 30 * time.Second
 // claim dispatches the oldest execution the worker can run, if any.
 func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerapi.Assignment, workerapi.Reporter, error) {
 	worker := info.Name
-	e.claimMu.Lock()
-	defer e.claimMu.Unlock()
-	queued, err := e.store.ListQueuedExecutions(ctx, 100)
-	if err != nil {
-		return workerapi.Assignment{}, nil, err
-	}
-	e.metrics.queueDepth.Set(float64(len(queued)))
-	held := map[string]bool{} // jobs at their concurrency limit this round
-	for _, ex := range queued {
-		if ex.JobID != nil && held[*ex.JobID] {
-			continue
-		}
-		spec, err := jobs.DecodeJSON(ex.Spec)
-		if err != nil {
-			e.failEarly(ctx, ex, fmt.Errorf("stored job spec is invalid: %w", err))
-			continue
-		}
-		if info.Ineligible(spec) != "" {
-			continue
-		}
-		if ex.AvoidWorker == worker && time.Since(ex.QueuedAt) < avoidFor && e.othersCanRun(worker, spec) {
-			continue
-		}
-		ok, limited, err := e.dispatchWithinLimits(ctx, ex, spec, worker)
-		if err != nil {
+	for {
+		ex, spec, ok, err := e.claimNext(ctx, info)
+		if err != nil || !ok {
 			return workerapi.Assignment{}, nil, err
-		}
-		if limited {
-			held[*ex.JobID] = true
-			continue
-		}
-		if !ok {
-			continue // claimed or cancelled meanwhile
 		}
 		plan, err := e.buildPlan(ctx, ex, spec)
 		if err != nil {
@@ -199,30 +172,135 @@ func (e *Engine) claim(ctx context.Context, info workerapi.WorkerInfo) (workerap
 		ex.Worker = worker
 		return workerapi.Assignment{Plan: plan, Cancel: cancel, Snapshots: e, Actions: e}, &reporter{e: e, ex: ex, worker: worker, start: time.Now()}, nil
 	}
-	return workerapi.Assignment{}, nil, nil
+}
+
+// claimNext holds claimMu across queue selection, limit checks, and
+// MarkExecutionDispatched, releasing claimMu before buildPlan runs.
+func (e *Engine) claimNext(ctx context.Context, info workerapi.WorkerInfo) (store.Execution, jobs.Spec, bool, error) {
+	const pageSize = 100
+	worker := info.Name
+	e.claimMu.Lock()
+	defer e.claimMu.Unlock()
+
+	heldJobs := map[string]bool{}
+	heldProjects := map[string]bool{}
+	projects := map[string]store.Project{}
+	afterID := ""
+	totalQueued := 0
+
+	for {
+		queued, err := e.store.ListQueuedExecutionsAfter(ctx, afterID, pageSize)
+		if err != nil {
+			return store.Execution{}, jobs.Spec{}, false, err
+		}
+		totalQueued += len(queued)
+		e.metrics.queueDepth.Set(float64(totalQueued))
+		for _, ex := range queued {
+			if ex.Kind != store.KindSystem && heldProjects[ex.ProjectID] {
+				continue
+			}
+			if ex.JobID != nil && heldJobs[*ex.JobID] {
+				continue
+			}
+			spec, err := jobs.DecodeJSON(ex.Spec)
+			if err != nil {
+				e.failEarly(ctx, ex, fmt.Errorf("stored job spec is invalid: %w", err))
+				continue
+			}
+			if info.Ineligible(spec) != "" {
+				continue
+			}
+			if ex.AvoidWorker == worker && time.Since(ex.QueuedAt) < avoidFor && e.othersCanRun(ctx, worker, spec) {
+				continue
+			}
+			proj, ok := projects[ex.ProjectID]
+			if !ok {
+				proj, err = e.store.GetProject(ctx, ex.ProjectID)
+				if err != nil {
+					if errors.Is(err, store.ErrNotFound) {
+						e.failEarly(ctx, ex, err)
+						continue
+					}
+					return store.Execution{}, jobs.Spec{}, false, err
+				}
+				projects[ex.ProjectID] = proj
+			}
+			dispatched, limitedJob, limitedProj, err := e.dispatchWithinLimits(ctx, ex, spec, proj, worker)
+			if err != nil {
+				return store.Execution{}, jobs.Spec{}, false, err
+			}
+			if limitedProj {
+				heldProjects[ex.ProjectID] = true
+				continue
+			}
+			if limitedJob && ex.JobID != nil {
+				heldJobs[*ex.JobID] = true
+				continue
+			}
+			if !dispatched {
+				continue // claimed or cancelled meanwhile
+			}
+			return ex, spec, true, nil
+		}
+		if len(queued) < pageSize {
+			break
+		}
+		afterID = queued[len(queued)-1].ID
+	}
+	return store.Execution{}, jobs.Spec{}, false, nil
 }
 
 // dispatchWithinLimits marks an execution dispatched to worker unless its
-// job is at its concurrency limit. For a limited job, checking and marking
-// hold a lock every server respects (D-102), so servers sharing a
-// database can't both start the last allowed run.
-func (e *Engine) dispatchWithinLimits(ctx context.Context, ex store.Execution, spec jobs.Spec, worker string) (dispatched, limited bool, err error) {
+// project or job is at its concurrency limit (D-033, D-102). When both apply,
+// locks are always taken project-first then job to preserve lock ordering.
+func (e *Engine) dispatchWithinLimits(ctx context.Context, ex store.Execution, spec jobs.Spec, proj store.Project, worker string) (dispatched, limitedJob, limitedProj bool, err error) {
+	checkProj := ex.Kind != store.KindSystem && proj.MaxConcurrent > 0
+	checkJob := ex.JobID != nil && (spec.Concurrency == jobs.ConcurrencyQueue || spec.MaxConcurrent > 0)
 	mark := func() error {
 		dispatched, err = e.store.MarkExecutionDispatched(ctx, ex.ID, worker, store.Now())
 		return err
 	}
-	if ex.JobID == nil || (spec.Concurrency != jobs.ConcurrencyQueue && spec.MaxConcurrent == 0) {
-		return dispatched, false, mark()
+	if !checkProj && !checkJob {
+		return dispatched, false, false, mark()
 	}
-	err = e.store.WithLock(ctx, "job:"+*ex.JobID, func() error {
-		ok, err := e.withinLimits(ctx, ex, spec)
-		if err != nil || !ok {
-			limited = !ok
-			return err
+	runLocked := func() error {
+		if checkProj {
+			ok, err := e.withinProjectLimit(ctx, proj)
+			if err != nil || !ok {
+				limitedProj = !ok
+				return err
+			}
+		}
+		if checkJob {
+			ok, err := e.withinLimits(ctx, ex, spec)
+			if err != nil || !ok {
+				limitedJob = !ok
+				return err
+			}
 		}
 		return mark()
-	})
-	return dispatched, limited, err
+	}
+	if checkJob {
+		inner := runLocked
+		runLocked = func() error { return e.store.WithLock(ctx, "job:"+*ex.JobID, inner) }
+	}
+	if checkProj {
+		inner := runLocked
+		runLocked = func() error { return e.store.WithLock(ctx, "project:"+ex.ProjectID, inner) }
+	}
+	err = runLocked()
+	return dispatched, limitedJob, limitedProj, err
+}
+
+func (e *Engine) withinProjectLimit(ctx context.Context, proj store.Project) (bool, error) {
+	if proj.MaxConcurrent <= 0 {
+		return true, nil
+	}
+	n, err := e.store.CountProjectExecutions(ctx, proj.ID)
+	if err != nil {
+		return false, err
+	}
+	return n < int64(proj.MaxConcurrent), nil
 }
 
 // withinLimits applies the job's concurrency policy and max_concurrent (D-033).
@@ -309,6 +387,19 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	}
 	decrypted := map[string]*workerapi.Credential{}
 
+	hostKeys, err := e.store.ListHostKeys(ctx, ex.ProjectID)
+	if err != nil {
+		return workerapi.Plan{}, err
+	}
+	type hostPort struct {
+		host string
+		port int
+	}
+	knownKeys := make(map[hostPort]string, len(hostKeys))
+	for _, k := range hostKeys {
+		knownKeys[hostPort{k.Host, k.Port}] = k.PublicKey
+	}
+
 	var nodes []workerapi.Node
 	for _, n := range all {
 		if !expr.Match(filter.Target{Name: n.Name, Hostname: n.Hostname, Tags: n.Tags, Attributes: n.Attributes}) {
@@ -325,10 +416,8 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 		if n.HostKey != "" {
 			node.HostKeys = append(node.HostKeys, n.HostKey)
 		}
-		if k, err := e.store.GetHostKey(ctx, ex.ProjectID, n.Hostname, port); err == nil {
-			node.HostKeys = append(node.HostKeys, k.PublicKey)
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return workerapi.Plan{}, err
+		if pk, ok := knownKeys[hostPort{n.Hostname, port}]; ok {
+			node.HostKeys = append(node.HostKeys, pk)
 		}
 		if cred != nil {
 			wc, ok := decrypted[cred.ID]
@@ -353,7 +442,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 	// Credentials Ansible steps name (vault passwords, registry logins).
 	byName := make(map[string]store.Credential, len(creds))
 	for _, c := range creds {
-		byName[c.Name] = c
+		byName[strings.ToLower(c.Name)] = c
 	}
 	stepCreds := map[string]*workerapi.Credential{}
 	for _, st := range spec.Steps {
@@ -368,7 +457,7 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 			if stepCreds[name] != nil {
 				continue
 			}
-			c, ok := byName[name]
+			c, ok := byName[strings.ToLower(name)]
 			if !ok {
 				return workerapi.Plan{}, fmt.Errorf("credential %s no longer exists", name)
 			}
@@ -387,15 +476,20 @@ func (e *Engine) buildPlan(ctx context.Context, ex store.Execution, spec jobs.Sp
 		}
 	}
 	// A requeued execution resolves its targets again.
-	if err := e.store.DeleteExecutionNodes(ctx, ex.ID); err != nil {
-		return workerapi.Plan{}, err
-	}
-	for i, n := range nodes {
-		if err := e.store.CreateExecutionNode(ctx, store.ExecutionNode{
-			ExecutionID: ex.ID, Name: n.Name, Position: i, Hostname: n.Hostname, Status: store.ResultPending,
-		}); err != nil {
-			return workerapi.Plan{}, err
+	if err := e.store.WithTx(ctx, func(q store.Queries) error {
+		if err := q.DeleteExecutionNodes(ctx, ex.ID); err != nil {
+			return err
 		}
+		for i, n := range nodes {
+			if err := q.CreateExecutionNode(ctx, store.ExecutionNode{
+				ExecutionID: ex.ID, Name: n.Name, Position: i, Hostname: n.Hostname, Status: store.ResultPending,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return workerapi.Plan{}, err
 	}
 	return workerapi.Plan{
 		ExecutionID: ex.ID, Project: project.Name, Kind: ex.Kind, JobName: ex.JobName, Trigger: ex.Trigger,

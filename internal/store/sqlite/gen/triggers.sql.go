@@ -1176,6 +1176,22 @@ func (q *Queries) ListWebhooksByOrigin(ctx context.Context, originRepositoryID s
 	return items, nil
 }
 
+const pruneScheduleEvents = `-- name: PruneScheduleEvents :exec
+DELETE FROM schedule_events
+WHERE schedule_events.schedule_id = ?1 AND schedule_events.id NOT IN (
+    SELECT e.id FROM schedule_events e WHERE e.schedule_id = ?1 ORDER BY e.id DESC LIMIT ?2)
+`
+
+type PruneScheduleEventsParams struct {
+	ScheduleID string
+	KeepRows   int64
+}
+
+func (q *Queries) PruneScheduleEvents(ctx context.Context, arg PruneScheduleEventsParams) error {
+	_, err := q.db.ExecContext(ctx, pruneScheduleEvents, arg.ScheduleID, arg.KeepRows)
+	return err
+}
+
 const pruneWebhookDeliveries = `-- name: PruneWebhookDeliveries :exec
 DELETE FROM webhook_deliveries
 WHERE webhook_deliveries.webhook_id = ?1 AND webhook_deliveries.id NOT IN (

@@ -190,28 +190,40 @@ func (s *Service) webhookCredential(ctx context.Context, v *validator, p store.P
 	return &c.ID
 }
 
-type chainEdge struct{ from, to string }
+type chainEdge struct{ id, from, to string }
 
 // chainCycle returns the cycle that adding edge e to an acyclic set of
-// edges creates, as job names, or nil.
+// edges creates, as job names, or nil. Matching ignores case (D-104).
 func chainCycle(edges []chainEdge, e chainEdge) []string {
+	display := map[string]string{}
+	record := func(s string) string {
+		k := strings.ToLower(s)
+		if _, ok := display[k]; !ok && s != "" {
+			display[k] = s
+		}
+		return k
+	}
+	fromKey := record(e.from)
+	toKey := record(e.to)
 	next := map[string][]string{}
 	for _, x := range edges {
-		next[x.from] = append(next[x.from], x.to)
+		fk := record(x.from)
+		tk := record(x.to)
+		next[fk] = append(next[fk], tk)
 	}
 	// Is e.from reachable from e.to?
-	prev := map[string]string{e.to: ""}
-	queue := []string{e.to}
+	prev := map[string]string{toKey: ""}
+	queue := []string{toKey}
 	for len(queue) > 0 {
 		n := queue[0]
 		queue = queue[1:]
-		if n == e.from {
-			path := []string{n}
+		if n == fromKey {
+			path := []string{display[n]}
 			for p := prev[n]; p != ""; p = prev[p] {
-				path = append(path, p)
+				path = append(path, display[p])
 			}
 			slices.Reverse(path) // e.to ... e.from
-			return append([]string{e.from}, path...)
+			return append([]string{display[fromKey]}, path...)
 		}
 		for _, m := range next[n] {
 			if _, seen := prev[m]; !seen {
@@ -254,7 +266,7 @@ func (s *Service) checkChainRule(v *validator, spec triggers.ChainRuleSpec, look
 		checkTriggerOptions(v, "spec.options", spec.To, to, spec.Options, true)
 	}
 	if spec.From != "" && spec.To != "" {
-		if cycle := chainCycle(others, chainEdge{spec.From, spec.To}); cycle != nil {
+		if cycle := chainCycle(others, chainEdge{from: spec.From, to: spec.To}); cycle != nil {
 			v.add("spec.to", "this rule would make a cycle: %s", strings.Join(cycle, " → "))
 		}
 	}
@@ -284,9 +296,9 @@ func (s *Service) jobNames(ctx context.Context, projectID string) (map[string]st
 	return out, nil
 }
 
-func (s *Service) scheduleView(ctx context.Context, sc store.Schedule, names map[string]string) ScheduleView {
+func (s *Service) scheduleViewFrom(sc store.Schedule, names, repos map[string]string) ScheduleView {
 	en := sc.Enabled
-	v := ScheduleView{Schedule: sc, OriginRepository: s.originName(ctx, sc.Origin), Spec: triggers.ScheduleSpec{
+	v := ScheduleView{Schedule: sc, OriginRepository: originNameFrom(sc.Origin, repos), Spec: triggers.ScheduleSpec{
 		Job: names[sc.JobID], Cron: sc.Cron, Timezone: sc.Timezone, Options: sc.Options, Enabled: &en, Misfire: sc.Misfire,
 		MisfireGrace: jobs.Duration(sc.MisfireGrace),
 	}}
@@ -296,23 +308,46 @@ func (s *Service) scheduleView(ctx context.Context, sc store.Schedule, names map
 	return v
 }
 
-func (s *Service) webhookView(ctx context.Context, w store.Webhook, names map[string]string) WebhookView {
+func (s *Service) scheduleView(ctx context.Context, sc store.Schedule, names map[string]string) ScheduleView {
+	return s.scheduleViewFrom(sc, names, map[string]string{ptrString(sc.Origin.RepositoryID): s.originName(ctx, sc.Origin)})
+}
+
+func (s *Service) webhookViewFrom(w store.Webhook, names, creds, repos map[string]string) WebhookView {
 	en := w.Enabled
 	spec := triggers.WebhookSpec{Job: names[w.JobID], Auth: triggers.WebhookAuth{Type: w.AuthType, Header: w.AuthHeader, Key: w.SecretKey},
 		Filters: w.Filters, Options: w.Options, Enabled: &en}
 	if w.SecretCredentialID != nil {
+		spec.Auth.Credential = creds[*w.SecretCredentialID]
+	}
+	return WebhookView{Webhook: w, Spec: spec, OriginRepository: originNameFrom(w.Origin, repos), Path: HookPath(w.Token)}
+}
+
+func (s *Service) webhookView(ctx context.Context, w store.Webhook, names map[string]string) WebhookView {
+	creds := map[string]string{}
+	if w.SecretCredentialID != nil {
 		if c, err := s.store.GetCredential(ctx, *w.SecretCredentialID); err == nil {
-			spec.Auth.Credential = c.Name
+			creds[c.ID] = c.Name
 		}
 	}
-	return WebhookView{Webhook: w, Spec: spec, OriginRepository: s.originName(ctx, w.Origin), Path: HookPath(w.Token)}
+	return s.webhookViewFrom(w, names, creds, map[string]string{ptrString(w.Origin.RepositoryID): s.originName(ctx, w.Origin)})
+}
+
+func (s *Service) chainRuleViewFrom(r store.ChainRule, names, repos map[string]string) ChainRuleView {
+	en := r.Enabled
+	return ChainRuleView{ChainRule: r, OriginRepository: originNameFrom(r.Origin, repos), Spec: triggers.ChainRuleSpec{
+		From: names[r.FromJobID], To: names[r.ToJobID], On: r.On, Options: r.Options, Enabled: &en,
+	}}
 }
 
 func (s *Service) chainRuleView(ctx context.Context, r store.ChainRule, names map[string]string) ChainRuleView {
-	en := r.Enabled
-	return ChainRuleView{ChainRule: r, OriginRepository: s.originName(ctx, r.Origin), Spec: triggers.ChainRuleSpec{
-		From: names[r.FromJobID], To: names[r.ToJobID], On: r.On, Options: r.Options, Enabled: &en,
-	}}
+	return s.chainRuleViewFrom(r, names, map[string]string{ptrString(r.Origin.RepositoryID): s.originName(ctx, r.Origin)})
+}
+
+func ptrString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 // JobTriggers are the schedules, webhooks and chain rules of one job.
@@ -338,34 +373,42 @@ func (s *Service) ListJobTriggers(ctx context.Context, project, job string) (Job
 	if err != nil {
 		return JobTriggers{}, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return JobTriggers{}, err
+	}
+	creds, err := s.credentialNames(ctx, p.ID)
+	if err != nil {
+		return JobTriggers{}, err
+	}
 	var out JobTriggers
 	scs, err := s.store.ListSchedulesByJob(ctx, j.ID)
 	if err != nil {
 		return JobTriggers{}, err
 	}
 	for _, sc := range scs {
-		out.Schedules = append(out.Schedules, s.scheduleView(ctx, sc, names))
+		out.Schedules = append(out.Schedules, s.scheduleViewFrom(sc, names, repos))
 	}
 	whs, err := s.store.ListWebhooksByJob(ctx, j.ID)
 	if err != nil {
 		return JobTriggers{}, err
 	}
 	for _, w := range whs {
-		out.Webhooks = append(out.Webhooks, s.webhookView(ctx, w, names))
+		out.Webhooks = append(out.Webhooks, s.webhookViewFrom(w, names, creds, repos))
 	}
 	from, err := s.store.ListChainRulesFrom(ctx, j.ID)
 	if err != nil {
 		return JobTriggers{}, err
 	}
 	for _, r := range from {
-		out.ChainsFrom = append(out.ChainsFrom, s.chainRuleView(ctx, r, names))
+		out.ChainsFrom = append(out.ChainsFrom, s.chainRuleViewFrom(r, names, repos))
 	}
 	to, err := s.store.ListChainRulesTo(ctx, j.ID)
 	if err != nil {
 		return JobTriggers{}, err
 	}
 	for _, r := range to {
-		out.ChainsTo = append(out.ChainsTo, s.chainRuleView(ctx, r, names))
+		out.ChainsTo = append(out.ChainsTo, s.chainRuleViewFrom(r, names, repos))
 	}
 	return out, nil
 }
@@ -382,13 +425,17 @@ func (s *Service) ListSchedules(ctx context.Context, project string) ([]Schedule
 	if err != nil {
 		return nil, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	list, err := s.store.ListSchedules(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ScheduleView, 0, len(list))
 	for _, sc := range list {
-		out = append(out, s.scheduleView(ctx, sc, names))
+		out = append(out, s.scheduleViewFrom(sc, names, repos))
 	}
 	return out, nil
 }
@@ -559,7 +606,7 @@ func (s *Service) ScheduleEvents(ctx context.Context, project, name string, limi
 	if err != nil {
 		return nil, err
 	}
-	return s.store.ListScheduleEvents(ctx, sc.ID, limit)
+	return s.store.ListScheduleEvents(ctx, sc.ID, store.NormalizeLimit(limit))
 }
 
 // --- webhooks
@@ -574,13 +621,21 @@ func (s *Service) ListWebhooks(ctx context.Context, project string) ([]WebhookVi
 	if err != nil {
 		return nil, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	creds, err := s.credentialNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	list, err := s.store.ListWebhooks(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]WebhookView, 0, len(list))
 	for _, w := range list {
-		out = append(out, s.webhookView(ctx, w, names))
+		out = append(out, s.webhookViewFrom(w, names, creds, repos))
 	}
 	return out, nil
 }
@@ -826,7 +881,7 @@ func (s *Service) WebhookDeliveries(ctx context.Context, project, name string, l
 	if err != nil {
 		return nil, err
 	}
-	return s.store.ListWebhookDeliveries(ctx, w.ID, limit)
+	return s.store.ListWebhookDeliveries(ctx, w.ID, store.NormalizeLimit(limit))
 }
 
 // --- chain rules
@@ -841,13 +896,17 @@ func (s *Service) ListChainRules(ctx context.Context, project string) ([]ChainRu
 	if err != nil {
 		return nil, err
 	}
+	repos, err := s.repoNames(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	list, err := s.store.ListChainRules(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ChainRuleView, 0, len(list))
 	for _, r := range list {
-		out = append(out, s.chainRuleView(ctx, r, names))
+		out = append(out, s.chainRuleViewFrom(r, names, repos))
 	}
 	return out, nil
 }
@@ -877,9 +936,9 @@ func (s *Service) GetChainRule(ctx context.Context, project, name string) (Chain
 	return s.chainRuleView(ctx, r, names), nil
 }
 
-// chainEdges lists a project's chain rules as job-name edges, leaving out
-// the rule skip.
-func (s *Service) chainEdges(ctx context.Context, projectID, skip string) ([]chainEdge, error) {
+// chainEdges lists a project's chain rules and job-step edges as job-name
+// edges, leaving out the rule skipRule and job-step edges from skipJob.
+func (s *Service) chainEdges(ctx context.Context, projectID, skipRule string, skipJobs ...string) ([]chainEdge, error) {
 	names, err := s.jobNames(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -890,8 +949,32 @@ func (s *Service) chainEdges(ctx context.Context, projectID, skip string) ([]cha
 	}
 	var out []chainEdge
 	for _, r := range rules {
-		if r.ID != skip {
-			out = append(out, chainEdge{names[r.FromJobID], names[r.ToJobID]})
+		if r.ID != skipRule {
+			out = append(out, chainEdge{id: r.ID, from: names[r.FromJobID], to: names[r.ToJobID]})
+		}
+	}
+	jobList, err := s.store.ListJobs(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	skipSet := map[string]bool{}
+	for _, jn := range skipJobs {
+		if jn != "" {
+			skipSet[strings.ToLower(jn)] = true
+		}
+	}
+	for _, j := range jobList {
+		if skipSet[strings.ToLower(j.Name)] {
+			continue
+		}
+		sp, err := jobs.DecodeJSON(j.Spec)
+		if err != nil {
+			continue
+		}
+		for _, st := range sp.Steps {
+			if st.Job != nil && st.Job.Name != "" {
+				out = append(out, chainEdge{from: j.Name, to: st.Job.Name})
+			}
 		}
 	}
 	return out, nil
@@ -904,36 +987,41 @@ func (s *Service) CreateChainRule(ctx context.Context, project string, in ChainR
 		return ChainRuleView{}, err
 	}
 	name := strings.TrimSpace(in.Name)
-	var v validator
-	validResourceName(&v, "name", name)
-	in.Spec.Normalize()
-	edges, err := s.chainEdges(ctx, p.ID, "")
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	s.checkChainRule(&v, in.Spec, s.storedJobs(ctx, p.ID), edges)
-	if err := v.err(); err != nil {
-		return ChainRuleView{}, err
-	}
-	from, err := s.jobByName(ctx, p.ID, in.Spec.From)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	to, err := s.jobByName(ctx, p.ID, in.Spec.To)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	r, err := s.store.CreateChainRule(ctx, store.NewChainRule{
-		ProjectID: p.ID, Name: name, FromJobID: from.ID, ToJobID: to.ID, On: in.Spec.On, Options: in.Spec.Options, Enabled: *in.Spec.Enabled,
+	var out ChainRuleView
+	err = s.store.WithLock(ctx, "chain-rules:"+p.ID, func() error {
+		var v validator
+		validResourceName(&v, "name", name)
+		in.Spec.Normalize()
+		edges, err := s.chainEdges(ctx, p.ID, "")
+		if err != nil {
+			return err
+		}
+		s.checkChainRule(&v, in.Spec, s.storedJobs(ctx, p.ID), edges)
+		if err := v.err(); err != nil {
+			return err
+		}
+		from, err := s.jobByName(ctx, p.ID, in.Spec.From)
+		if err != nil {
+			return err
+		}
+		to, err := s.jobByName(ctx, p.ID, in.Spec.To)
+		if err != nil {
+			return err
+		}
+		r, err := s.store.CreateChainRule(ctx, store.NewChainRule{
+			ProjectID: p.ID, Name: name, FromJobID: from.ID, ToJobID: to.ID, On: in.Spec.On, Options: in.Spec.Options, Enabled: *in.Spec.Enabled,
+		})
+		if errors.Is(err, store.ErrConflict) {
+			return conflict("chain_rule_exists", "chain rule "+name+" already exists in project "+project)
+		}
+		if err != nil {
+			return err
+		}
+		s.audit(ctx, "chain_rule.create", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
+		out = s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name})
+		return nil
 	})
-	if errors.Is(err, store.ErrConflict) {
-		return ChainRuleView{}, conflict("chain_rule_exists", "chain rule "+name+" already exists in project "+project)
-	}
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	s.audit(ctx, "chain_rule.create", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
-	return s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name}), nil
+	return out, err
 }
 
 // UpdateChainRule changes a chain rule (job:edit).
@@ -942,37 +1030,42 @@ func (s *Service) UpdateChainRule(ctx context.Context, project, name string, in 
 	if err != nil {
 		return ChainRuleView{}, err
 	}
-	r, err := s.chainRuleByName(ctx, p.ID, name)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	if err := s.writable(ctx, "chain rule", r.Name, r.Origin); err != nil {
-		return ChainRuleView{}, err
-	}
-	var v validator
-	in.Spec.Normalize()
-	edges, err := s.chainEdges(ctx, p.ID, r.ID)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	s.checkChainRule(&v, in.Spec, s.storedJobs(ctx, p.ID), edges)
-	if err := v.err(); err != nil {
-		return ChainRuleView{}, err
-	}
-	from, err := s.jobByName(ctx, p.ID, in.Spec.From)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	to, err := s.jobByName(ctx, p.ID, in.Spec.To)
-	if err != nil {
-		return ChainRuleView{}, err
-	}
-	r.FromJobID, r.ToJobID, r.On, r.Options, r.Enabled = from.ID, to.ID, in.Spec.On, in.Spec.Options, *in.Spec.Enabled
-	if r, err = s.store.UpdateChainRule(ctx, r); err != nil {
-		return ChainRuleView{}, err
-	}
-	s.audit(ctx, "chain_rule.update", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
-	return s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name}), nil
+	var out ChainRuleView
+	err = s.store.WithLock(ctx, "chain-rules:"+p.ID, func() error {
+		r, err := s.chainRuleByName(ctx, p.ID, name)
+		if err != nil {
+			return err
+		}
+		if err := s.writable(ctx, "chain rule", r.Name, r.Origin); err != nil {
+			return err
+		}
+		var v validator
+		in.Spec.Normalize()
+		edges, err := s.chainEdges(ctx, p.ID, r.ID)
+		if err != nil {
+			return err
+		}
+		s.checkChainRule(&v, in.Spec, s.storedJobs(ctx, p.ID), edges)
+		if err := v.err(); err != nil {
+			return err
+		}
+		from, err := s.jobByName(ctx, p.ID, in.Spec.From)
+		if err != nil {
+			return err
+		}
+		to, err := s.jobByName(ctx, p.ID, in.Spec.To)
+		if err != nil {
+			return err
+		}
+		r.FromJobID, r.ToJobID, r.On, r.Options, r.Enabled = from.ID, to.ID, in.Spec.On, in.Spec.Options, *in.Spec.Enabled
+		if r, err = s.store.UpdateChainRule(ctx, r); err != nil {
+			return err
+		}
+		s.audit(ctx, "chain_rule.update", "chain_rule", r.Name, &p, map[string]any{"from": from.Name, "to": to.Name, "on": r.On, "enabled": r.Enabled})
+		out = s.chainRuleView(ctx, r, map[string]string{from.ID: from.Name, to.ID: to.Name})
+		return nil
+	})
+	return out, err
 }
 
 // SetChainRuleEnabled turns a chain rule on or off (job:edit).

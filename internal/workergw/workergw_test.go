@@ -476,7 +476,7 @@ func TestRepositoryContentOverGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.eng.UseSystem(nil, mirrors.Snapshot)
+	e.eng.UseSystem(nil, func(_ context.Context, id, sha string) (string, error) { return mirrors.Snapshot(id, sha) })
 
 	e.startWorker(config.Worker{Name: "w", JoinToken: e.joinToken(1, nil)})
 	spec := jobs.Spec{Targets: target, Steps: []jobs.Step{{Script: &jobs.Script{Path: "scripts/check.sh", Repository: "infra", Args: []string{"${node.name}"}}}}}
@@ -570,5 +570,29 @@ func TestReportRejectsNonTerminalFinishedStatus(t *testing.T) {
 	}
 	if got, _ := e.st.GetExecution(ctx, ex.ID); got.Status != store.ExecRunning {
 		t.Fatalf("execution status changed to %s", got.Status)
+	}
+}
+
+func TestRemoteWorkerReceivesLargePlan(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+
+	inv, err := e.st.GetInventoryByName(ctx, e.project.ID, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exceed gRPC's 4 MiB default message receive limit in the serialized Lease.
+	if _, err := e.st.CreateNode(ctx, store.NewNode{
+		InventoryID: inv.ID, Name: "big-01", Hostname: e.ssh.Host, Tags: []string{"large"},
+		Attributes: map[string]string{"blob": strings.Repeat("x", 5<<20)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	e.startWorker(config.Worker{Name: "w-large", DataDir: t.TempDir(), JoinToken: e.joinToken(1, nil)})
+	ex := e.queue(jobs.Spec{Targets: jobs.Targets{Inventory: "prod", Filter: "tags:large"}, Steps: []jobs.Step{{Command: "true"}}})
+	got := e.wait(ex.ID)
+	if got.Status != store.ExecSucceeded {
+		t.Fatalf("status = %s, error = %q", got.Status, got.Error)
 	}
 }

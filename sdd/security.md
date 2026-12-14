@@ -38,21 +38,21 @@ These five built-in roles are fixed in v1. There are no custom roles (D-041).
 | Permission | admin | project-admin | editor | operator | viewer |
 |------------|:-----:|:-------------:|:------:|:--------:|:------:|
 | View project resources and execution output | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Run jobs, cancel and retry executions | ✓ | ✓ | ✓ | ✓ | |
-| `adhoc:run` (ad-hoc commands) | ✓ | ✓ | ✓ | | |
+| Run jobs and cancel executions | ✓ | ✓ | ✓ | ✓ | |
+| `adhoc:run` (ad-hoc commands and ad-hoc retries) | ✓ | ✓ | ✓ | | |
 | Create and edit jobs, schedules, webhooks, chain rules | ✓ | ✓ | ✓ | | |
 | Create and edit static and `ansible-file` inventories | ✓ | ✓ | ✓ | | |
 | Reference credentials in jobs and inventories | ✓ | ✓ | ✓ | (only by running jobs) | |
 | Create, replace and delete credentials | ✓ | ✓ | | | |
 | Create `ansible-plugin` inventories | ✓ | ✓ | | | |
-| Accept changed SSH host keys | ✓ | ✓ | | | |
+| Forget trusted SSH host keys | ✓ | ✓ | | | |
 | Manage repositories | ✓ | ✓ | | | |
 | Manage project role bindings | ✓ | ✓ | | | |
 | Create and delete projects | ✓ | | | | |
 | Workers, join tokens, users, groups, settings, audit log | ✓ | | | | |
 
 - SEC-R1: Running ad-hoc commands (`adhoc:run`, D-021) is gated separately because it allows arbitrary commands. Operators don't have it. To allow it, bind the user as `editor`.
-- SEC-R2: Accepting a changed SSH host key (D-020) requires `project-admin`.
+- SEC-R2: Forgetting a trusted SSH host key (D-020, D-076) requires `project-admin`.
 
 Credential secrets are never readable by any role. Roles only allow *using* a credential in a job, or managing (replacing) it.
 
@@ -63,14 +63,14 @@ Credential secrets are never readable by any role. Roles only allow *using* a cr
 - SEC-S2: **Master key (D-063):** a base64 32-byte key from `secrets.master_key_file` (or `secrets.master_key`). With SQLite and nothing configured, `<data_dir>/master.key` (0600) is generated on first start, with a back-up warning. Postgres refuses to start without a configured key, because replicas must share it. A sealed canary setting makes a server started with the wrong key fail at startup with the key IDs involved. **Rotation:** set the new key, list the old one in `secrets.previous_master_key_files`, run `command-control admin secrets rewrap`, then remove the old key. `admin secrets generate-key` prints a new key. *(KMS-wrapped master keys come later.)*
 - SEC-S3: The API and UI never return secret values, only `secrets_set` (which secret fields are set). Updates are write-only and merge: omitted or blank secrets keep their stored value, and an explicit empty value (or the UI's remove checkbox) deletes an optional one. SSH private keys are parsed on save, and encrypted keys must come with a passphrase that decrypts them.
 
-### Provider interface
+### Provider interface *(planned)*
 ```go
 type SecretProvider interface {
     Name() string
     Resolve(ctx context.Context, ref SecretRef) (Secret, error)
 }
 ```
-v1 ships `builtin`. `vault` (HashiCorp) is the first external provider, in v1.x or v2.
+v1 ships `builtin` (`Keyring`). External providers (`vault`, etc.) are planned for v1.x or v2.
 
 ### Credential types (D-049)
 | Type | Fields |
@@ -92,7 +92,7 @@ Typed cloud credential types are deferred.
 ## Transport
 
 - HTTPS for the UI and API (built-in TLS, or terminated at a reverse proxy).
-- mTLS for worker gRPC (D-013). Worker identities come from join-token enrollment against the server's built-in CA, with auto-renewal and revocation (D-040, see [execution.md](execution.md#worker-enrollment-d-040)).
+- mTLS for worker gRPC (D-013). Worker identities come from join-token enrollment against the server's built-in CA (overridable via `grpc.ca.cert_file`/`key_file`, D-084), with auto-renewal and revocation (D-040, see [execution.md](execution.md#worker-enrollment-d-040)).
   - TLS 1.3 only. Workers verify the server against the pinned or stored CA and the `command-control://server` identity in its certificate (D-084). The server checks the worker's certificate against its CA and looks the worker up on every call, refusing revoked and deleted workers.
   - Webhook endpoints (`/repositories/{id}/sync-hook`, `/hooks/{token}`) need no user; their secret is the authentication. Job webhooks are rate-limited per webhook after authenticating, so the URL alone can't exhaust a webhook's budget, and recorded refusals are capped (D-093). Referencing a credential as a webhook's secret needs `credential:use`.
   - Repository and job webhook secrets are random, shown once, sealed with the master key (and re-sealed by `admin secrets rewrap`), and checked in constant time. Job webhooks may instead read their secret from a generic credential. Webhook payloads are untrusted: mapped values pass the option's validation and are quoted where commands use them (TRG-W4a). Repository URLs must be remote (`https`, `ssh`); the server refuses paths on its own disk.

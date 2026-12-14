@@ -268,7 +268,7 @@ func (c ChainRuleSpec) Validate(path string) (probs []Problem, options, outputs 
 // Fires reports whether a rule for on fires for a parent status. Canceled
 // executions start nothing; lost ones count as failed.
 func Fires(on, status string) bool {
-	failed := status == store.ExecFailed || status == store.ExecLost
+	failed := status == store.ExecFailed || status == store.ExecLost || status == store.ExecTimedOut
 	switch on {
 	case store.ChainOnSucceeded:
 		return status == store.ExecSucceeded

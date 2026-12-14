@@ -29,7 +29,7 @@ type SystemHooks interface {
 }
 
 // SnapshotFunc returns the path of a repository commit's snapshot.
-type SnapshotFunc func(repositoryID, commit string) (string, error)
+type SnapshotFunc func(ctx context.Context, repositoryID, commit string) (string, error)
 
 // UseSystem connects system execution results and repository snapshots.
 func (e *Engine) UseSystem(h SystemHooks, snapshots SnapshotFunc) {
@@ -93,7 +93,7 @@ func (e *Engine) Snapshot(ctx context.Context, executionID, repositoryID, commit
 	if !allowed {
 		return nil, fmt.Errorf("execution %s doesn't use repository %s at %s", executionID, repositoryID, commit)
 	}
-	path, err := e.snapshots(repositoryID, commit)
+	path, err := e.snapshots(ctx, repositoryID, commit)
 	if err != nil {
 		return nil, err
 	}

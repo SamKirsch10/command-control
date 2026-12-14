@@ -861,6 +861,8 @@ paths:
           in: query
           description: 'Node filter (D-044), e.g. `tags:web && env=prod`. Empty matches all.'
           schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: Matching nodes
@@ -1939,6 +1941,7 @@ components:
         id: { type: string }
         name: { type: string }
         description: { type: string }
+        max_concurrent: { type: integer, minimum: 0 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1957,11 +1960,13 @@ components:
       properties:
         name: { type: string, example: web }
         description: { type: string }
+        max_concurrent: { type: integer, minimum: 0 }
 
     UpdateProjectRequest:
       type: object
       properties:
         description: { type: string }
+        max_concurrent: { type: integer, minimum: 0 }
 
     RoleBinding:
       type: object
@@ -2308,6 +2313,7 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Node" }
+        next_cursor: { type: string }
 
     CreateNodeRequest:
       type: object
