@@ -24,7 +24,7 @@ The top-level namespace and RBAC boundary, and the only tenancy level in v1 (D-0
 
 ### Inventory
 A named collection of nodes inside a project.
-- `name` (unique per project ignoring case; may contain spaces, D-104), `kind` (`static` | `ansible-file` | `ansible-plugin`; only `static` exists so far), `description`, `host_key_policy` (`tofu` | `strict` | `insecure`), `default_username`, `default_port` (22), `default_credential_id`. Still to come: `source` (`local` | `git:<repo>`), `settings` (for example the file path in a repo), `last_sync_status`.
+- `name` (unique per project ignoring case; may contain spaces, D-104), `kind` (`static` | `ansible-file` | `ansible-plugin`), `description`, `host_key_policy` (`tofu` | `strict` | `insecure`), `default_username`, `default_port` (22), `default_credential_id`, `origin` (`repository_id`, `path`, `commit`), `source`, `last_sync_status`.
 
 ### KnownHostKey
 An SSH host key the system trusts (D-020).
@@ -36,7 +36,7 @@ A target host.
 
 ### Credential
 A typed secret. Plaintext is never returned by the API.
-- `id`, `project_id`, `name` (unique per project, immutable), `type` (see [security.md](security.md#credential-types-d-049)), `description`, `fields{}` (non-secret, plain JSON), `secret_keys[]` (which secrets are set), `secret_data` (sealed JSON of all secrets, D-064/D-065). `provider` (`builtin` | `vault` | …) for external secret references comes later.
+- `id`, `project_id`, `name` (unique per project, immutable), `type` (see [security.md](security.md#credential-types-d-049)), `description`, `fields{}` (non-secret, plain JSON), `secret_keys[]` (exposed as `secrets_set` in the API), `secret_data` (sealed JSON of all secrets, D-064/D-065). `provider` (`builtin` | `vault` | …) for external secret references comes later.
 
 ### Repository
 A Git source that holds job YAML, inventory files, playbooks and scripts.
@@ -47,7 +47,7 @@ A reusable definition of work. See [jobs.md](jobs.md).
 - `name`, `description`, `source`, `options[]`, `outputs{}` (D-026), `targets`, `strategy`, `steps[]`, `timeout`, `worker_selector`, `concurrency_policy`, `version`.
 
 ### Step
-One unit of work within a job, of type `command` | `script` | `ansible` (D-046). It has a stable `id` (slug) so its outputs can be referenced (D-022).
+One unit of work within a job, of type `command` | `script` | `ansible` | `job` | `sync` | `refresh` (D-046, D-111). It has a stable `id` (slug) so its outputs can be referenced (D-022).
 
 ### Option
 A typed input parameter of a job, which the user is prompted for at run time.
@@ -72,7 +72,7 @@ One request to a webhook: `received_at`, `status` (`accepted` | `filtered` | `sk
 
 ### Execution
 One run of a job. It is immutable once finished.
-- `id` (sortable, for example ULID *(proposed)*), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry` | `adhoc`, plus `interval` and `repository-sync` for inventory syncs), `triggered_by` (the user; null when a trigger started it), `triggered_by_name` (the user's or the trigger's name), `trigger_id` (the schedule, webhook or chain rule), `parent_execution_id` and `chain_depth` (for chained runs), `retry_of` (the lost or failed execution this retries, if any), `outputs{}` (declared job outputs once finished, D-026), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
+- `id` (ULID), `kind` (`job` | `adhoc` | `system`), `job_id` (null for ad-hoc and system executions), `job_snapshot` (definition at run time), `options` (resolved; secret values redacted), `trigger` (`manual` | `schedule` | `webhook` | `chain` | `retry` | `adhoc` | `step`, plus `interval` and `repository-sync` for inventory syncs), `triggered_by` (the user; null when a trigger started it), `triggered_by_name` (the user's or the trigger's name), `trigger_id` (the schedule, webhook or chain rule), `parent_execution_id`, `parent_step`, and `chain_depth` (for chained and step-action runs), `retry_of` (the lost or failed execution this retries, if any), `outputs{}` (declared job outputs once finished, D-026), `status`, `worker_id`, `queued_at`, `started_at`, `finished_at`, `exit_summary`.
 
 ### StepResult / NodeResult
 The status, timing, exit code and captured outputs (D-022) for each step on each node. These power the per-node result grid in the UI.
@@ -85,7 +85,7 @@ A registered worker process.
 - `id`, hashed `secret`, `uses_remaining`, `expires_at`, `pinned_labels{}`, `created_by`.
 
 ### User
-- `id`, `username` (lowercase, unique), `display_name`, `password_hash` (argon2id PHC; empty means password login is disabled), `is_admin`, `disabled`, `session_epoch`, `created_at`, `updated_at`, `last_login_at`, `oidc_issuer` and `oidc_subject` (the single sign-on identity, unique together; D-097).
+- `id`, `username` (lowercase, unique), `display_name`, `password_hash` (argon2id PHC; empty means password login is disabled), `is_admin`, `disabled`, `theme` (D-107), `timezone` (D-116), `session_epoch`, `created_at`, `updated_at`, `last_login_at`, `oidc_issuer` and `oidc_subject` (the single sign-on identity, unique together; D-097).
 
 ### ApiToken
 - `id` (ULID, embedded in the token string), `user_id`, `name` (unique per user), `secret_hash` (SHA-256), `expires_at`, `last_used_at`, `created_at`. Deleted with its user.

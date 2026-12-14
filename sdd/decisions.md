@@ -14,21 +14,21 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-008 | Secrets | Built-in encrypted store plus external provider interface | Decided |
 | D-009 | Workflows | Sequential steps in v1, DAG workflows later | Decided |
 | D-010 | v1 triggers | Manual, cron, webhooks, job chaining | Decided |
-| D-011 | v1 inventory | Static (UI/YAML) and Ansible inventory files | Decided |
+| D-011 | v1 inventory | Static (UI/YAML) and Ansible inventory files | Amended by D-029 |
 | D-012 | Scale target | Small to mid-sized teams | Decided |
-| D-013 | Worker communication | gRPC from worker to server, with mTLS | Decided |
-| D-014 | Log storage | Pluggable: DB, filesystem or S3 | Decided |
+| D-013 | Worker communication | gRPC from worker to server, with mTLS | Amended by D-083 |
+| D-014 | Log storage | Pluggable: DB, filesystem, S3 or GCS | Amended by D-102 |
 | D-015 | v1 interfaces | REST API with OpenAPI, CLI, Prometheus metrics | Decided |
 | D-016 | Naming and license | Binary `command-control`, MIT license | Superseded by D-082 |
 | D-017 | Templating syntax | Rundeck-style `${namespace.key}` substitution | Decided |
-| D-018 | Editing Git-sourced resources | Read-only in UI/API | Decided |
+| D-018 | Editing Git-sourced resources | Read-only in UI/API | Amended by D-113 |
 | D-019 | DB access | sqlc + goose, one query set per dialect | Decided |
 | D-020 | SSH host keys | TOFU by default, per-inventory `strict` / `insecure` | Decided |
 | D-021 | Ad-hoc commands | In v1 | Decided |
 | D-022 | Step outputs | `::set-output` marker lines | Decided |
 | D-023 | Container runtime | Shell out to `podman`/`docker` CLI | Decided |
 | D-024 | Ansible inventory parsing | `ansible-inventory --list` on a worker | Decided |
-| D-025 | Shell quoting | Auto POSIX-quote substitutions, `${raw:...}` opt-out | Decided |
+| D-025 | Shell quoting | Auto POSIX-quote substitutions, `${raw:...}` opt-out | Amended by D-071 |
 | D-026 | Chained job data | Declared job `outputs`, `${parent.outputs.*}` | Decided |
 | D-027 | Webhook mapping | `${payload.*}`, `${header.*}`, `${query.*}` plus simple filters | Decided |
 | D-028 | Ansible source | `runtime: auto`: host Ansible, else default EE image | Decided |
@@ -41,21 +41,21 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-035 | Windows targets | v2: OpenSSH + PowerShell and native WinRM | Decided |
 | D-036 | Ansible versions | Upstream-maintained ansible-core versions | Decided |
 | D-037 | Lost executions | Retry opt-in per job (`idempotent` + `retry_lost`) | Decided |
-| D-038 | Job editor | Forms plus a YAML tab | Decided |
+| D-038 | Job editor | Forms plus a YAML tab | Amended by D-069 |
 | D-039 | Hosting | `github.com/samkirsch10/command-control`, GHCR images | Decided |
-| D-040 | Worker enrollment | Join token, then a certificate from the server's built-in CA | Decided |
+| D-040 | Worker enrollment | Join token, then a certificate from the server's built-in CA | Amended by D-084 |
 | D-041 | RBAC | 5 fixed roles with a documented permission matrix, no custom roles | Decided |
 | D-042 | Multi-node step order | `step-first` (default) and `node-first` | Decided |
 | D-043 | Node failure | `stop` (default) or `continue`, no percentage threshold | Decided |
-| D-044 | Node filter syntax | Boolean DSL (`tags:web && env=prod`) | Decided |
+| D-044 | Node filter syntax | Boolean DSL (`tags:web && env=prod`) | Amended by D-089 |
 | D-045 | Resource YAML | K8s-style apiVersion/kind/metadata/spec envelope | Decided |
-| D-046 | v1 step types | `command`, `script`, `ansible` only | Decided |
-| D-047 | Option types | string, int, bool, enum, multi-enum, secret, node-list, node-filter (D-115) | Decided |
+| D-046 | v1 step types | `command`, `script`, `ansible` (plus `job`, `sync`, `refresh` via D-111) | Amended by D-111 |
+| D-047 | Option types | string, int, bool, enum, multi-enum, secret, node-list, node-filter (D-115) | Amended by D-115 |
 | D-048 | Privilege escalation | Become settings on the credential, `become` override per job or step | Decided |
 | D-049 | Credential types | ssh-key, ssh-password, ansible-vault, git, registry, generic | Decided |
 | D-050 | Schedule misfire | `skip` default, `run-once` with a grace window opt-in | Decided |
 | D-051 | Git layout and sync | `.command-control/` directory, push-webhook sync | Decided |
-| D-052 | Worker disconnect | Keep running, buffer to disk, `lost` after 5m grace | Decided |
+| D-052 | Worker disconnect | Keep running, buffer to disk, `lost` after 5m grace | Amended by D-085 |
 | D-053 | CLI and API conventions | `apply`, `/api/docs`, single-server CLI, simple JSON error envelope | Decided |
 | D-054 | Performance | Proposed targets adopted as v1 release gates | Decided |
 | D-055 | Package layout | Proposed layout adopted as the starting structure | Decided |
@@ -64,7 +64,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-058 | UI sessions | HMAC-signed cookies, revoked via a per-user session epoch | Decided |
 | D-059 | CSRF | Go `http.CrossOriginProtection` (Fetch metadata), no tokens | Decided |
 | D-060 | API token format | `cmdctl_<ULID>_<secret>`, SHA-256 hashed | Decided |
-| D-061 | Admin and groups | Global admin is a user flag; groups arrive with OIDC | Decided |
+| D-061 | Admin and groups | Global admin is a user flag; local and OIDC groups added in D-098 | Completed by D-098 |
 | D-062 | Milestone 2 UI scope | Login, sign-out and a home page on the htmx layout | Decided |
 | D-063 | Master key sourcing | Generated for SQLite when unset; required for Postgres | Decided |
 | D-064 | Envelope format | AES-256-GCM DEK and KEK, record-bound AAD, canary, rewrap rotation | Decided |
@@ -93,6 +93,33 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 | D-087 | Git sync as built | go-git mirrors on the server; workers fetch pinned commit snapshots from it | Decided |
 | D-088 | Inventory syncs as system executions | An internal task in the job spec; results reported by the worker | Decided |
 | D-089 | Bare words in node filters | Match a node name or a tag, like Ansible hosts and groups; amends D-044 | Decided |
+| D-090 | Schedule fire-time claiming | Conditional `next_fire_at` update replaces leader election (amends TRG-S2) | Decided |
+| D-091 | Webhook URLs, secrets & responses | 192-bit token URLs, constant-time HMAC/token auth, 50-entry delivery history | Decided |
+| D-092 | Chain rule semantics | `succeeded`/`failed`/`any` status matching, depth cap, cancel stops chaining | Decided |
+| D-093 | Webhook rate limiting | Per-webhook in-memory token bucket after auth; capped refusal recording (TRG-W6) | Decided |
+| D-094 | Client CLI conventions | Single-server `cli.yaml`, `-o table\|json\|yaml`, `--follow` exit codes | Decided |
+| D-095 | Server-side `apply` | Transactional all-or-nothing YAML reconciliation with `--dry-run`/`--diff` | Decided |
+| D-096 | `/api/docs` UI | Vendored Scalar API reference with tight per-page CSP | Decided |
+| D-097 | OIDC single sign-on | PKCE flow, `(issuer, sub)` identity, no username-based account linking | Amended by D-099, D-108 |
+| D-098 | Local & OIDC groups | Local and IdP-synced groups with project roles and admin-group support | Decided |
+| D-099 | SSO settings in DB | Sealed `auth.sso` setting edited in Admin UI/API (amends D-097) | Decided |
+| D-100 | Audit log | Append-only service-layer `audit_events` with 365-day default retention | Decided |
+| D-101 | Execution retention | Configurable age and per-job count limits on finished executions | Decided |
+| D-102 | Log stores & HA | `db`, `s3`, `gcs` chunk-to-object stores plus Postgres `command_control_events` relay | Decided |
+| D-103 | Project sidebar & Members | Split project pages with sidebar nav and unified Members role editor | Decided |
+| D-104 | Readable resource names | Case-insensitive unique Unicode/spaced names for jobs, inventories, triggers | Decided |
+| D-105 | Documentation site | Hugo + Hextra site generated from `docs/` to GitHub Pages | Decided |
+| D-106 | Demo-data screenshots | `chromedp` lossless WebP captures from live demo server (`tools/screenshots`) | Decided |
+| D-107 | User theme preference | Per-user `system`/`light`/`dark` persisted in DB using CSS `light-dark()` | Decided |
+| D-108 | Explicit SSO secret update | Keep/Replace/Remove radio controls prevent password-manager clobbering | Decided |
+| D-109 | Flash confirmations | Signed one-time `command_control_flash` cookie after form redirects | Decided |
+| D-110 | Admin Users & groups UI | Global admin management pages for users, local/OIDC groups, admin groups | Decided |
+| D-111 | Server-side action steps | `job`, `sync`, `refresh` steps via `StepAction` RPC with slot lending (amends D-046) | Decided |
+| D-112 | Export & Git adopt | `export` YAML generator and `sync --adopt` to attach local resources | Decided |
+| D-113 | Git job editor download | Edit UI validates and downloads patched repo YAML file (amends D-018) | Decided |
+| D-114 | Inventory `default_port` | Inventory `default_port` omitted from generated Ansible inventories | Decided |
+| D-115 | `node-filter` job options | Dynamic run-time node filter option narrowing targets (amends D-047) | Decided |
+| D-116 | User time zone preference | Per-user IANA `timezone` persisted on `users` for UI timestamp formatting | Decided |
 
 ---
 
@@ -156,6 +183,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 
 ## D-014: Pluggable log storage
 - **Decision:** A `LogStore` interface with database, filesystem and S3-compatible backends. Recent output for running executions is buffered in server memory for live tailing.
+- **Amended by D-102:** Added GCS (`gcs`) and unified `db`, `s3`, and `gcs` on a shared DB-staging-then-object design.
 
 ## D-015: v1 external interfaces
 - **Decision:** A versioned REST API (`/api/v1`) with an OpenAPI spec, a CLI client built into the same binary, and Prometheus `/metrics`.
@@ -273,8 +301,9 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** Go module and repo `github.com/samkirsch10/command-control`. Images `ghcr.io/samkirsch10/command-control` and `ghcr.io/samkirsch10/command-control-ee`.
 
 ## D-040: Join-token enrollment with a built-in CA
-- **Decision:** Admins create short-lived, single- or multi-use join tokens that embed the CA fingerprint. Workers send a CSR with the token and receive a short-lived client certificate from the server's built-in CA, which auto-renews and can be revoked in the UI. The CA key is stored encrypted in the DB so HA replicas share it. Bring-your-own PKI is not in v1.
-- **Alternatives:** bring your own PKI; both.
+- **Decision:** Admins create short-lived, single- or multi-use join tokens that embed the CA fingerprint. Workers send a CSR with the token and receive a short-lived client certificate from the server's built-in CA, which auto-renews and can be revoked in the UI. The CA key is stored encrypted in the DB so HA replicas share it.
+- **Amended by D-084:** Bring-your-own CA cert/key files are supported via `grpc.ca.cert_file`/`key_file`, though the server still signs worker certificates from that CA.
+- **Alternatives:** full external PKI; built-in CA only.
 - **See:** [execution.md](execution.md#worker-enrollment-d-040).
 
 ## D-041: Five fixed RBAC roles (review R-01)
@@ -296,11 +325,13 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** All YAML resources use `apiVersion: command-control/v1`, `kind`, `metadata` and `spec`, with multiple documents per file allowed. The same format serves Git sync and `apply`.
 
 ## D-046: Three step types in v1 (review R-03)
-- **Decision:** `command`, `script` and `ansible` only. Sub-job, worker-local, HTTP and approval steps are deferred, and reuse goes through chaining.
-- **Consequences:** Every job needs targets. Templating rules only concern node-scoped and Ansible steps.
+- **Decision:** `command`, `script` and `ansible` initially; worker-local, HTTP and approval steps are deferred.
+- **Amended by D-111:** Added three server-side action step types (`job`, `sync`, `refresh`), bringing v1 to six step types.
+- **Consequences:** Every job still needs targets. Templating rules only concern node-scoped and Ansible steps.
 
 ## D-047: Option types (review R-03)
 - **Decision:** string, int, bool, enum, multi-enum, secret, plus `node-list`. A `node-list` narrows the job's targets at run time and can never widen them. At most one per job.
+- **Amended by D-115:** Added `node-filter` options.
 - **Deferred:** options whose choices are fetched remotely, and file upload options.
 
 ## D-048: Become on the credential with job and step overrides (review R-05)
@@ -366,14 +397,14 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Decision:** `v1.<8-hex key id>.<base64url wrapped DEK>.<base64url nonce‖ciphertext>`, AES-256-GCM at both layers, with associated data `credential:<id>` or `setting:<key>`. A sealed canary (`secrets.canary`) checks the key at startup. The keyring opens values with the current key or any previous key and seals with the current one. `admin secrets rewrap` re-seals everything (in one transaction) for rotation.
 
 ## D-065: Credential storage and update semantics
-- **Decision:** Per-type field definitions (D-049) drive validation, the API (`GET /credential-types`) and the UI forms. Non-secret fields are plain JSON. All secrets are one sealed JSON object, and `secret_keys` lists which ones are set. Updates merge fields and secrets, where an empty value deletes. The type and name are immutable. SSH keys and passphrases are validated at save time.
+- **Decision:** Per-type field definitions (D-049) drive validation, the API (`GET /credential-types`) and the UI forms. Non-secret fields are plain JSON. All secrets are one sealed JSON object, and `secrets_set` in the API (`secret_keys` in the store) lists which ones are set. Updates merge fields and secrets, where an empty value deletes. The type and name are immutable. SSH keys and passphrases are validated at save time.
 
 ## D-066: Credential reference integrity
 - **Decision:** `inventories.default_credential_id` and `nodes.credential_id` are `DEFERRABLE INITIALLY DEFERRED` foreign keys. Deleting a credential in use fails (`409 credential_in_use`, with a reference count), while deleting a project cascades cleanly.
 - **Why deferred:** with an immediate check, Postgres evaluates the credential delete inside a project cascade before the referencing nodes are gone. The conformance suite caught this, and SQLite didn't show it.
 
 ## D-067: Node attributes and effective connection settings
-- **Decision:** Node attributes are string-to-string (filterable, easy to edit). Nested Ansible host vars (milestone 7) will be stored JSON-encoded. Effective settings: the node's port and username, else the inventory default, with the username finally falling back to the credential's `username`. The credential is the node's own, else the inventory default. The UI shows inherited values greyed out. Node, inventory and credential names are immutable (recreate to rename), and `new` is reserved because UI routes use it.
+- **Decision:** Node attributes are string-to-string (filterable, easy to edit); nested Ansible host vars are stored JSON-encoded (INV-A5). Effective settings: the node's port and username, else the inventory default, with the username finally falling back to the credential's `username`. The credential is the node's own, else the inventory default. The UI shows inherited values greyed out. Node, inventory and credential names are immutable (recreate to rename), and `new` is reserved because UI routes use it.
 
 ## D-068: Milestone 3 UI scope
 - **Decision:** Full CRUD forms: the project page (inventories, credentials, members), the inventory page with a live htmx node-filter preview, create and edit forms for inventories, nodes and credentials (generated from the credential type definitions), and delete confirmation pages. Controls are hidden when the caller lacks the permission, and the server enforces it regardless.
@@ -432,7 +463,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Consequences:** copies taken before the change remain MIT. Every distribution must ship `LICENSE` and `NOTICE`: the EE image is built from the repo root (`-f ee/Dockerfile`, with an allowlist `.dockerignore`) and puts them in `/usr/share/doc/command-control-ee/`. The server image and release archives must do the same.
 
 ## D-083: The worker protocol as built (amends D-013)
-- **Decision:** Five RPCs (`api/proto/commandcontrol/worker/v1/worker.proto`). Leases travel on the `Session` stream and carry the execution plan as JSON, which replaces a separate `GetExecutionPlan` call. Progress, including output batches, goes through one unary `Report` call per event instead of a `StreamLogs` client stream and `ReportResult`. A lease is confirmed by the `started` report, synchronously: a worker never runs an execution it couldn't confirm, and an unconfirmed lease is queued again after `grpc.lease_timeout`. Workers ask for work once per free slot, so dispatch stays a pull (D-072).
+- **Decision:** Started with five RPCs (`api/proto/commandcontrol/worker/v1/worker.proto`), later extended to seven with `FetchSnapshot` (D-087) and `StepAction` (D-111). Leases travel on the `Session` stream and carry the execution plan as JSON, which replaces a separate `GetExecutionPlan` call. Progress, including output batches, goes through one unary `Report` call per event instead of a `StreamLogs` client stream and `ReportResult`. A lease is confirmed by the `started` report, synchronously: a worker never runs an execution it couldn't confirm, and an unconfirmed lease is queued again after `grpc.lease_timeout`. Workers ask for work once per free slot, so dispatch stays a pull (D-072).
 - **Why:** the plan is already a Go type that changes with the server; JSON in a bytes field avoids mirroring it in protobuf. Unary reports make retries and the at-least-once buffer (D-085) simple: each journal entry is one call that either succeeded or didn't. Code generation uses `buf` and the protoc plugins as pinned `go tool`s, with no protoc install.
 - **Consequences:** a lease the session drops before delivery is queued again at once; one delivered but never confirmed waits for the lease timeout.
 
@@ -510,7 +541,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
   - SSO users create API tokens on the new **Account** page (which also lists their groups and roles, changes passwords for local users, and signs out everywhere), and use `command-control login <url> --token-stdin`.
 - **Why:** self-hosted deployments almost always have one identity provider. Refusing name-based linking is the safe default.
 - **Alternatives:** several providers; linking existing accounts by username or email.
-- **Consequences:** an existing local user who moves to SSO must be renamed or deleted by an admin first.
+- **Consequences:** an existing local user who moves to SSO must be deleted by an admin first (usernames are immutable).
 
 ## D-098: Groups as built (SEC-G1, SEC-G2)
 - **Decision:** Groups are `local` (created by admins, members added and removed by admins) or `oidc` (created the first time a sign-in's groups claim names them; membership is exactly the claim at each sign-in and can't be edited by hand; a sign-in without the claim leaves memberships alone). Names are unique per source. A group can have a role in each project (`/projects/{p}/group-role-bindings/{group}`), and members get the highest of their own role and their groups' roles. A group can be an admin group, which makes its members global admins (computed per request, so leaving the group takes effect at once). Groups are managed through the API (`/groups`), by ID or name; the project page lists group roles. The last-admin protection still counts only users with the admin flag.
@@ -600,7 +631,7 @@ Each entry records a decision, the alternatives considered, and the reason. New 
 - **Alternatives:** a `?saved=1` query parameter (as the Settings page has; fine for fixed text, but a message with names in the URL could be forged by a link); htmx partial updates.
 
 ## D-110: Admin → Users & groups
-- **Decision:** Global admins manage accounts and groups at `/admin/users`: a users table (sign-in method; global admin by flag or through named admin groups; disabled; last sign-in; Make admin and Disable per row), a New user form for password accounts, a groups table (kind, member count, admin group) and a New local group form. A user's page shows their groups and project roles and sets the admin flag, disables, renames, sets a password (password accounts only), signs out everywhere and deletes; your own page leaves out what would lock you out. A group's page toggles Admin group, adds and removes members of local groups (single sign-on groups' members come from the provider), lists its project roles and deletes it. A change that removes your own admin role sends you home. Every action confirms itself (D-109). The pages use the service calls the API uses, so the last-admin and self-delete rules hold.
+- **Decision:** Global admins manage accounts and groups at `/admin/users`: a users table (sign-in method; global admin by flag or through named admin groups; disabled; last sign-in; Make admin and Disable per row), a New user form for password accounts, a groups table (kind, member count, admin group) and a New local group form. A user's page shows their groups and project roles and sets the admin flag, disables, changes their display name, sets a password (password accounts only), signs out everywhere and deletes; your own page leaves out what would lock you out. A group's page toggles Admin group, adds and removes members of local groups (single sign-on groups' members come from the provider), lists its project roles and deletes it. A change that removes your own admin role sends you home. Every action confirms itself (D-109). The pages use the service calls the API uses, so the last-admin and self-delete rules hold.
 - **Why:** making an identity provider's group global admins, or disabling someone, needed the API.
 
 ## D-111: Job, sync and refresh steps
