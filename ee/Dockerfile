@@ -3,9 +3,7 @@
 # collections and Python packages:
 #
 #   FROM ghcr.io/samkirsch10/command-control-ee:latest
-#   USER 0
 #   RUN ansible-galaxy collection install -p /usr/share/ansible/collections community.proxmox
-#   USER 10001:0
 #
 # Install collections into a system path like that one: the container runs as
 # the worker's user, so a collection under /root/.ansible isn't found.
@@ -32,7 +30,6 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 COPY LICENSE NOTICE /usr/share/doc/command-control-ee/
 COPY ee/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV HOME=/runner/home ANSIBLE_HOME=/runner/home/.ansible
-USER 10001:0
 WORKDIR /runner/project
 ENTRYPOINT ["tini", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["ansible-playbook", "--version"]
