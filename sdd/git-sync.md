@@ -30,8 +30,8 @@ Repositories make "jobs-as-code" possible (D-004), and also supply playbooks, sc
 
 ## Editing Git-sourced resources (D-018)
 
-- GIT-8: Resources with `source: git:*` are **read-only** in the UI and API. Mutations return `409 Conflict`.
-- GIT-9: The UI shows the rendered YAML, the commit SHA, a link to the file in the repo's web UI (when the URL is recognizable: GitHub, GitLab, Gitea, Bitbucket), and a "sync now" button.
+- GIT-8: Resources with `source: git:*` are **read-only** in the UI and API. Mutations return `409 Conflict` (`POST /projects/{p}/apply` rejects them with `400`). Git-defined jobs can still be opened in the editor to validate and download a patched repository YAML file (D-113), and local resources can be attached via `sync --adopt` (D-112).
+- GIT-9: The UI shows the rendered YAML, the commit SHA, a link to the repository page inside `command-control`, and a Detach action.
 - GIT-10: Running, scheduling (for schedules defined in the DB) and viewing history are unaffected. Only the definition is locked.
 - GIT-11: To take ownership of a resource, a user can **detach** it, which makes it local. The YAML must then be deleted from the repo, or the next sync fails with a conflict.
 - GIT-12: If two repositories (or a repo and a local resource) define the same name, the sync fails for the newer definition. There are no silent overwrites.

@@ -10,7 +10,9 @@ One binary, `command-control`, with these subcommands (D-002):
 | `command-control worker` | Connects to a server, leases executions, runs SSH and Ansible steps |
 | `command-control standalone` | Server plus one embedded worker in one process. Defaults to SQLite and the filesystem log store |
 | `command-control <resource> <verb>` | CLI client against a remote server's REST API (see [interfaces.md](interfaces.md)) |
-| `command-control migrate` | Run database migrations explicitly *(proposed)* |
+| `command-control migrate` | Run or inspect database migrations explicitly (`migrate`, `migrate status`) |
+| `command-control admin` | Direct-DB administration (`user`, `secrets`, `worker token`) |
+| `command-control config show` | Print effective configuration with secrets redacted |
 | `command-control version` | Print version and build info |
 
 The embedded worker in `standalone` mode SHOULD go through the same worker interface as remote workers (an in-process gRPC connection or an equivalent in-memory transport), so there is only one code path.
@@ -72,32 +74,35 @@ The embedded worker in `standalone` mode SHOULD go through the same worker inter
 
 ## Package layout (D-055)
 
-This is the starting structure. It will be adjusted as code is written, with changes recorded here.
-
-Milestone 1 added `internal/buildinfo`, `internal/obs`, `internal/store/opener` and `internal/store/storetest`.
+Current repository layout:
 
 ```
 api/openapi.yaml          REST API contract, source of truth (D-031)
+api/embed.go              Embedded OpenAPI YAML
+api/proto/                Worker protocol .proto files
 cmd/command-control/      main, cobra commands
+ee/                       Default Ansible execution environment Dockerfile & entrypoint
+site/                     Hugo + Hextra documentation site (D-105)
+tools/screenshots/        Chromedp demo-data screenshot generator (D-106)
+tools/tests3/             Throwaway SeaweedFS runner for S3 logstore tests
+tools/vendorassets/       Downloads and verifies vendored browser assets (D-070)
 internal/buildinfo/       version/commit stamped via ldflags, VCS fallback
 internal/config/          YAML < env < flags loading (D-030)
 internal/obs/             slog setup, Prometheus registry, /healthz + /readyz, HTTP serve helper
 internal/server/          wiring for server mode
-internal/worker/          wiring for worker mode
+internal/worker/          wiring for worker mode, runner, and Ansible runner
 internal/api/             REST handlers implementing generated strict-server interfaces
 internal/api/gen/         oapi-codegen output (server + types)
 pkg/client/               oapi-codegen Go client (used by CLI)
-internal/service/         business logic shared by API and UI handlers
+internal/service/         business logic (including audit and trigger/schedule firing) shared by API and UI handlers
 internal/ui/              templates, htmx handlers, static assets (embed)
-internal/scheduler/
-internal/dispatch/
-internal/gateway/         gRPC server (server side)
-internal/executor/ssh/
-internal/executor/ansible/
-internal/gitsync/
-internal/inventory/
-internal/secrets/         builtin + provider interface
-internal/logstore/        fs today (db, s3 later) plus the live output hub
+internal/cron/            5-field cron and macro parser
+internal/names/           readable case-insensitive resource name validation (D-104)
+internal/resources/       D-045 YAML envelope parser/marshaler (Git sync, apply, export)
+internal/triggers/        schedule, webhook auth/filter/mapping, and chain rule evaluation
+internal/gitsync/         bare Git mirrors and pinned commit snapshot tarballs (D-087)
+internal/secrets/         envelope encryption and master key rotation
+internal/logstore/        filesystem, db, s3, gcs stores, Postgres LISTEN/NOTIFY relay, live output hub (D-102)
 internal/store/           Store/Queries interfaces, domain types, goose Migrator (D-019)
 internal/store/sqlite/    SQLite impl: migrations/, queries/, gen/ (sqlc)
 internal/store/postgres/  Postgres impl: migrations/, queries/, gen/ (sqlc)
@@ -112,8 +117,5 @@ internal/workerproto/     worker protocol (generated workerv1 + conversions)
 internal/pki/             worker CA, certificates, join tokens
 internal/executor/        Executor/Conn interface; ssh/ implementation and ssh/sshtest test server
 internal/inventory/       effective node settings; filter/ node filter language
-tools/vendorassets/       downloads and verifies vendored browser assets (D-070)
 internal/auth/            local, tokens, OIDC, RBAC
-internal/audit/
-proto/                    worker protocol .proto files
 ```

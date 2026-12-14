@@ -2,14 +2,14 @@
 
 All triggers create an execution with resolved, validated options. Each execution records what triggered it (D-010).
 
-*Implemented in milestone 8:* cron schedules, webhooks, job chaining and declared job outputs (D-026), managed on the job page, through the API (`/projects/{p}/schedules`, `/webhooks`, `/chain-rules`) and as Git resources. An execution started by a trigger has trigger `schedule`, `webhook` or `chain`, records the trigger's name instead of a user, and links to it in the UI. Not yet: the audit log (milestone 10), and `--follow` in the CLI (TRG-M3, milestone 9). TRG-M4 is the execution page's **Run again**, which pre-fills the options (secret options must be re-entered).
+*Implemented in milestone 8+:* cron schedules, webhooks, job chaining and declared job outputs (D-026), managed on the job page, through the API (`/projects/{p}/schedules`, `/webhooks`, `/chain-rules`) and as Git resources. An execution started by a trigger has trigger `schedule`, `webhook` or `chain`, records the trigger's name instead of a user, and links to it in the UI. TRG-M4 is the execution page's **Run again**, which pre-fills the options (secret options must be re-entered).
 
 ## Manual
 
 - TRG-M1: Users with `execute` permission can run a job from the UI, the REST API or the CLI.
 - TRG-M2: The UI shows a run form generated from the job's options.
 - TRG-M3: The CLI supports `--follow` to stream output until the execution completes.
-- TRG-M4: A "re-run" action re-uses the previous execution's options (secret options must be re-entered) *(proposed)*.
+- TRG-M4: A "re-run" action re-uses the previous execution's options (secret options must be re-entered).
 - TRG-M5: Ad-hoc commands are in v1 (D-021). See [jobs.md](jobs.md#ad-hoc-commands-d-021).
 
 ## Cron schedules
@@ -62,7 +62,7 @@ spec:
 ```
 - TRG-W5: The response returns `202` with `{"execution_id": …}`, `204` if a filter didn't pass, `401` for a missing or wrong secret, `404` for an unknown URL, `409` when the webhook is disabled or the job's `concurrency: skip` skips the run, and `422` when an option is invalid or can't be resolved, and `429` with `Retry-After` when the webhook is over its rate limit (TRG-W6). Bodies are limited to 5 MiB.
 - TRG-W5a: The last 50 requests of each webhook are kept with their result, HTTP status, execution and reason (which filter failed, which option was invalid), and shown on the webhook's page.
-- TRG-W6: Webhook invocations are rate-limited and audit-logged (D-093). *(The audit log comes in milestone 10.)*
+- TRG-W6: Webhook invocations are rate-limited (D-093), and accepted invocations that start an execution record `execution.start` in the audit log (`actor_type: trigger`, D-100); all deliveries (including filtered, skipped, rejected, and rate-limited requests) are recorded in the webhook's delivery history.
   - Each webhook accepts `webhooks.rate_limit` authenticated requests a minute (default 60), with bursts of up to `webhooks.burst` (default 20); `rate_limit: 0` turns the limit off. Over the limit, requests get `429` with `Retry-After`.
   - Only requests with the right secret count, so someone who knows the URL but not the secret can't use up a webhook's budget.
   - Refused requests (wrong secret, rate limited) are recorded in the webhook's history at most 10 times a minute, so a flood can't fill it.
