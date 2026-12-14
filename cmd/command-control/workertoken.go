@@ -56,6 +56,9 @@ func newWorkerTokenCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := secrets.VerifyCanary(cmd.Context(), st, ring); err != nil {
+				return err
+			}
 			ca, err := pki.LoadOrCreate(cmd.Context(), st, ring, res.Config.GRPC.CA.CertFile, res.Config.GRPC.CA.KeyFile)
 			if err != nil {
 				return err

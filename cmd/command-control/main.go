@@ -18,7 +18,9 @@ func main() {
 	if err := newRootCmd().ExecuteContext(ctx); err != nil {
 		var ee *exitError
 		if errors.As(err, &ee) {
-			fmt.Fprintln(os.Stderr, ee.msg)
+			if ee.msg != "" {
+				fmt.Fprintln(os.Stderr, ee.msg)
+			}
 			os.Exit(ee.code)
 		}
 		fmt.Fprintln(os.Stderr, "Error:", err)
